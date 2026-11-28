@@ -30,9 +30,13 @@ FFMPEG_VER=9.0.2
 FFMPEG_URL=https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz
 FFMPEG_SHA=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
 
-NVCH_VER=n13.1.15.0     # FFmpeg/nv-codec-headers (MIT), headers only
+# FFmpeg/nv-codec-headers (MIT), headers only. 13.0, not 13.1: FFmpeg's NVENC refuses to open on a driver whose
+# NVENC API is older than the headers' ("Function not implemented"), and 13.1 shut out NVIDIA drivers that only have
+# 13.0 (591.74 on an RTX 5070 Ti, 2026-11-28), so those PCs fell back to another GPU's encoder or none. A newer driver
+# runs 13.0 code as well, so the oldest API with the features we use is the right pin.
+NVCH_VER=n13.0.19.0
 NVCH_URL=https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/$NVCH_VER.tar.gz
-NVCH_SHA=2255bc74d038b95aa4be30f5f66322c2176acbdb90ada1851db6993536fbeaf7
+NVCH_SHA=86d15d1a7c0ac73a0eafdfc57bebfeba7da8264595bf531cf4d8db1c22940116
 
 AMF_VER=1.5.3           # GPUOpen AMF (MIT), the release's headers-only archive
 AMF_URL=https://github.com/GPUOpen-LibrariesAndSDKs/AMF/releases/download/v$AMF_VER/AMF-headers-v$AMF_VER.tar.gz
