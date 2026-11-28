@@ -66,6 +66,9 @@ public enum Theme {
     public static let sheetGlass = dyn(rgba(26, 28, 38, 0.80), rgba(250, 251, 254, 0.86))
     public static let toastGlass = dyn(rgba(26, 28, 38, 0.84), rgba(250, 251, 254, 0.88))
     public static let hudGlass = dyn(rgba(14, 15, 22, 0.74), rgba(250, 251, 254, 0.84))
+    /// Under an overlay on the live picture (with the glass tints above): no blur there, so a firmer base keeps text
+    /// legible (`overVideo`).
+    public static let overVideoBase = dyn(rgba(14, 15, 22, 0.60), rgba(250, 251, 254, 0.60))
     public static let dialogBg = dyn(rgba(32, 34, 46, 0.97), rgba(252, 252, 254, 0.97))
     public static let glassBorder = dyn(white(0.10), ink(0.08))
     public static let scrim = dyn(rgba(8, 9, 16, 0.5), ink(0.22))
