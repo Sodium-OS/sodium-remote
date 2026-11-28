@@ -89,6 +89,13 @@ impl Platform for QtWindows {
     }
 }
 
+/// `size`: [width, height] in pixels, the stream's size while the resolution is fixed (Settings › Display, "A fixed size").
+fn fixed_size(o: &Value) -> Option<(u32, u32)> {
+    let a = o.get("size")?.as_array()?;
+    let (w, h) = (a.first()?.as_u64()?, a.get(1)?.as_u64()?);
+    ((320..=7680).contains(&w) && (200..=4320).contains(&h)).then_some((w as u32, h as u32))
+}
+
 fn num(o: &Value, k: &str) -> Option<f64> {
     o.get(k).and_then(|v| v.as_f64())
 }
@@ -148,7 +155,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, _display: *mut std::ffi::c_void, hwnd: *mut
         takeover: o.get("takeover").and_then(|v| v.as_bool()).unwrap_or(false),
         input_log: None,
         zero_copy: true,
-        window: WindowOptions { title: "Sodium Remote".into(), fullscreen, hud: false, fixed: o.get("fixed").and_then(|v| v.as_bool()).unwrap_or(false), size: None, ppp: None },
+        window: WindowOptions { title: "Sodium Remote".into(), fullscreen, hud: false, fixed: o.get("fixed").and_then(|v| v.as_bool()).unwrap_or(false), size: fixed_size(o), ppp: None },
         codec: codec_choice(o.get("codec").and_then(|v| v.as_str()).unwrap_or("auto")),
         script: None,
         dump_frames: None,

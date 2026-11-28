@@ -89,6 +89,7 @@ void RemoteController::loadApp()
     m_bandwidth = s.value(QStringLiteral("bandwidthMbps")).toDouble(0);
     m_keyMapping = s.value(QStringLiteral("keyMapping")).toString(QStringLiteral("auto"));
     m_fixed = s.value(QStringLiteral("fixedResolution")).toBool(false);
+    m_fixedSize = s.value(QStringLiteral("fixedSize")).toString(QStringLiteral("1920x1200"));
     m_refresh = s.value(QStringLiteral("refreshHz")).toInt(0);
     m_previews = s.value(QStringLiteral("showPreviews")).toBool(true);
     m_hosts = o.value(QStringLiteral("hosts")).toObject().toVariantMap();
@@ -100,6 +101,7 @@ void RemoteController::saveApp()
                   {QStringLiteral("bandwidthMbps"), m_bandwidth},
                   {QStringLiteral("keyMapping"), m_keyMapping},
                   {QStringLiteral("fixedResolution"), m_fixed},
+                  {QStringLiteral("fixedSize"), m_fixedSize},
                   {QStringLiteral("refreshHz"), m_refresh},
                   {QStringLiteral("showPreviews"), m_previews}};
     QJsonObject o{{QStringLiteral("settings"), s}, {QStringLiteral("hosts"), QJsonObject::fromVariantMap(m_hosts)}};
@@ -135,6 +137,7 @@ void RemoteController::setHostInfo(const QString &id, const QString &key, const 
 SETTING(setCodec, m_codec, const QString &)
 SETTING(setBandwidthMbps, m_bandwidth, double)
 SETTING(setFixedResolution, m_fixed, bool)
+SETTING(setFixedSize, m_fixedSize, const QString &)
 SETTING(setRefreshHz, m_refresh, int)
 
 void RemoteController::setShowPreviews(bool on)
@@ -581,6 +584,13 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
                   {QStringLiteral("thumb"), m_previews ? thumbPath(hostId) : QString()}};
     if (m_refresh > 0)
         o.insert(QStringLiteral("fps"), m_refresh);
+    // A fixed size: the stream is that many pixels whatever the window does (the picture is scaled to the window).
+    if (m_fixed) {
+        const QStringList wh = m_fixedSize.split(QLatin1Char('x'));
+        const int w = wh.value(0).toInt(), h = wh.value(1).toInt();
+        if (w >= 320 && h >= 200 && w <= 7680 && h <= 4320)
+            o.insert(QStringLiteral("size"), QJsonArray{w, h});
+    }
     setState(QStringLiteral("connecting"));
     if (!m_lastHosts.isEmpty())
         onHosts(m_lastHosts);
