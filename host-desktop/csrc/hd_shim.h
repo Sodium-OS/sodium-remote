@@ -23,6 +23,9 @@ typedef struct {
     int fps;            // the stream's frame rate: one frame's budget is bitrate / fps
     int64_t bitrate;    // bits per second
     int threads;        // software encoders (0: their default)
+    // Windows: an ID3D11Device*. When set, the encoder takes NV12 D3D11 textures of that device (hd_enc_encode_d3d11)
+    // instead of BGRA in system memory. NULL: system memory.
+    void *d3d11_device;
 } hd_enc_config;
 
 // OpenH264 is loaded by path at run time, never linked. `path` is UTF-8 and absolute on Windows
@@ -44,6 +47,9 @@ int hd_enc_encode(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, int 
                   const uint8_t **out, int *out_len, int *is_key, double *convert_ms, double *encode_ms, char *err,
                   int errlen);
 void hd_enc_close(hd_enc *e);
+// Windows, an encoder opened with d3d11_device: encodes an NV12 ID3D11Texture2D* of that device, at the encoder's size.
+int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, const uint8_t **out, int *out_len, int *is_key,
+                        double *encode_ms, char *err, int errlen);
 // 1 when the encoder takes DMA-BUF pictures (a *_vaapi encoder on Linux).
 int hd_enc_takes_drm(const hd_enc *e);
 // Encodes a DMA-BUF picture (DRM fourcc, modifier, planes), converted and scaled to the

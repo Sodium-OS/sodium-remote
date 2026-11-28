@@ -10,6 +10,9 @@
 //!   (ours: another program's SudoVDA has a different one and is never opened);
 //! - ADD (width, height, refresh in Hz, the monitor's GUID, an EDID name and serial)
 //!   returns the adapter's LUID and the target id; the monitor is there at once;
+//! - SET_RENDER_ADAPTER takes a GPU's LUID: the monitors added after it render on that GPU
+//!   (`display::render_gpu`, the discrete card where there is one), so capture and encoding
+//!   stay on one GPU;
 //! - REMOVE takes the GUID;
 //! - UPDATE_MODE (protocol 0.3, our patch) gives a monitor a new preferred mode and target
 //!   modes in place;
@@ -31,7 +34,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, LUID};
 use windows::Win32::Graphics::Gdi::{
     CDS_TYPE, ChangeDisplaySettingsExW, DEVMODEW, DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY, DM_PELSHEIGHT, DM_PELSWIDTH,
-    ENUM_DISPLAY_SETTINGS_FLAGS, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplaySettingsExW,
+    EDS_RAWMODE, ENUM_DISPLAY_SETTINGS_FLAGS, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplaySettingsExW,
 };
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows::Win32::System::IO::DeviceIoControl;
@@ -49,6 +52,7 @@ const fn ctl(function: u32) -> u32 {
 }
 const IOCTL_ADD: u32 = ctl(0x800);
 const IOCTL_REMOVE: u32 = ctl(0x801);
+const IOCTL_SET_RENDER_ADAPTER: u32 = ctl(0x802);
 const IOCTL_GET_WATCHDOG: u32 = ctl(0x803);
 const IOCTL_UPDATE_MODE: u32 = ctl(0x804);
 const IOCTL_PING: u32 = ctl(0x888);
@@ -74,6 +78,11 @@ struct AddOut {
 #[repr(C)]
 struct RemoveParams {
     guid: GUID,
+}
+
+#[repr(C)]
+struct RenderAdapterParams {
+    adapter: LUID,
 }
 
 #[repr(C)]
@@ -202,17 +211,24 @@ impl Drop for SudoVda {
 const MODES_WITHIN: Duration = Duration::from_secs(1);
 
 /// The display's listed mode equal to `mode`, if there is one.
+///
+/// After UPDATE_MODE the new size is one of the target's modes but not one of the monitor's: Windows still filters
+/// the ordinary list against the modes the monitor described when it arrived. That list never has the new size, so
+/// this host always fell back to a new monitor (a topology change: the physical screen woke for a moment and the
+/// windows moved twice). `EDS_RAWMODE` lists the target's own modes, and `ChangeDisplaySettingsEx` takes them.
 fn listed(name: &[u16], mode: Mode) -> Option<DEVMODEW> {
-    let mut dm = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
-    for i in 0.. {
-        if !unsafe { EnumDisplaySettingsExW(PCWSTR(name.as_ptr()), ENUM_DISPLAY_SETTINGS_MODE(i), &mut dm, ENUM_DISPLAY_SETTINGS_FLAGS(0)) }.as_bool() {
-            return None;
+    [ENUM_DISPLAY_SETTINGS_FLAGS(0), EDS_RAWMODE].into_iter().find_map(|flags| {
+        let mut dm = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+        for i in 0.. {
+            if !unsafe { EnumDisplaySettingsExW(PCWSTR(name.as_ptr()), ENUM_DISPLAY_SETTINGS_MODE(i), &mut dm, flags) }.as_bool() {
+                return None;
+            }
+            if (dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency) == (mode.width, mode.height, mode.hz) {
+                return Some(dm);
+            }
         }
-        if (dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency) == (mode.width, mode.height, mode.hz) {
-            return Some(dm);
-        }
-    }
-    None
+        None
+    })
 }
 
 /// `s` as a NUL-terminated ASCII field.
@@ -226,6 +242,13 @@ fn field(s: &str) -> [u8; 14] {
 
 impl VirtualDisplay for SudoVda {
     fn create(&self, key: Key, mode: Mode) -> Result<Monitor> {
+        // Every add, not once: a GPU can come and go (an eGPU, a driver update) while the host runs.
+        if let Some(gpu) = super::display::render_gpu() {
+            match self.ioctl(IOCTL_SET_RENDER_ADAPTER, Some(&RenderAdapterParams { adapter: gpu.luid }), None::<&mut ()>) {
+                Ok(()) => eprintln!("sodium-remote-host: the matched display renders on {}", gpu.name),
+                Err(e) => eprintln!("sodium-remote-host: couldn't render the matched display on {}: {e:#}", gpu.name),
+            }
+        }
         let p = AddParams {
             width: mode.width,
             height: mode.height,
@@ -247,7 +270,11 @@ impl VirtualDisplay for SudoVda {
             let p = UpdateModeParams { guid: GUID::from_u128(m.key), width: mode.width, height: mode.height, refresh: mode.hz };
             match self.ioctl(IOCTL_UPDATE_MODE, Some(&p), None::<&mut ()>) {
                 Ok(()) => {
-                    // Windows takes the new target modes in its own time.
+                    // Windows reads the new target modes only when made to (see topology::reenumerate_modes), then in
+                    // its own time.
+                    if let Err(e) = super::topology::reenumerate_modes() {
+                        eprintln!("sodium-remote-host: in-place mode update: {e:#}");
+                    }
                     let until = Instant::now() + MODES_WITHIN;
                     while found.is_none() && Instant::now() < until {
                         std::thread::sleep(Duration::from_millis(50));
@@ -261,9 +288,16 @@ impl VirtualDisplay for SudoVda {
             }
         }
         let Some(mut dm) = found else { return Ok(false) };
+        match super::topology::only_at(m, mode.width, mode.height) {
+            Ok(()) => return Ok(true),
+            Err(e) => eprintln!("sodium-remote-host: in-place mode change: {e:#}; trying ChangeDisplaySettingsEx"),
+        }
         dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
         // No CDS_UPDATEREGISTRY: for now only, never saved.
         let r = unsafe { ChangeDisplaySettingsExW(PCWSTR(name.as_ptr()), Some(&dm), None, CDS_TYPE(0), None) };
+        if r != DISP_CHANGE_SUCCESSFUL {
+            eprintln!("sodium-remote-host: {}x{} @{} Hz: ChangeDisplaySettingsEx {}; adding a new display", mode.width, mode.height, mode.hz, r.0);
+        }
         Ok(r == DISP_CHANGE_SUCCESSFUL)
     }
 

@@ -16,8 +16,9 @@ use anyhow::{Context, Result, bail};
 use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO,
     DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,
-    DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ALL_PATHS, QDC_ONLY_ACTIVE_PATHS, QUERY_DISPLAY_CONFIG_FLAGS,
-    QueryDisplayConfig, SDC_ALLOW_CHANGES, SDC_APPLY, SDC_TOPOLOGY_EXTEND, SDC_USE_DATABASE_CURRENT, SDC_USE_SUPPLIED_DISPLAY_CONFIG,
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE, DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo,
+    GetDisplayConfigBufferSizes, QDC_ALL_PATHS, QDC_ONLY_ACTIVE_PATHS, QUERY_DISPLAY_CONFIG_FLAGS,
+    QueryDisplayConfig, SDC_ALLOW_CHANGES, SDC_APPLY, SDC_FORCE_MODE_ENUMERATION, SDC_TOPOLOGY_EXTEND, SDC_USE_DATABASE_CURRENT, SDC_USE_SUPPLIED_DISPLAY_CONFIG,
     SetDisplayConfig,
 };
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, HWND, LPARAM, LUID, POINT, POINTL, RECT};
@@ -117,6 +118,121 @@ pub fn gdi_of(m: &Monitor) -> Option<String> {
     find(&paths, m).and_then(source_gdi)
 }
 
+/// Makes `m` the only active display at `width`×`height` in one SetDisplayConfig with the configuration supplied and
+/// nothing saved: the mode change and the topology together. `ChangeDisplaySettingsEx` changed the mode alone, after
+/// which Windows applied its database's layout for the monitors present and woke the physical screen for a moment
+/// (each resize: "another display became active"), moving the windows across and back.
+pub fn only_at(m: &Monitor, width: u32, height: u32) -> Result<()> {
+    let (paths, modes) = query(QDC_ONLY_ACTIVE_PATHS)?;
+    let mut p = *find(&paths, m).context("the virtual display isn't active")?;
+    let mut keep: Vec<DISPLAYCONFIG_MODE_INFO> = vec![];
+    unsafe {
+        let s = p.sourceInfo.Anonymous.modeInfoIdx;
+        if s == DISPLAYCONFIG_PATH_MODE_IDX_INVALID || s as usize >= modes.len() {
+            bail!("the virtual display has no source mode");
+        }
+        let mut mode = modes[s as usize];
+        mode.Anonymous.sourceMode.position = POINTL { x: 0, y: 0 };
+        mode.Anonymous.sourceMode.width = width;
+        mode.Anonymous.sourceMode.height = height;
+        p.sourceInfo.Anonymous.modeInfoIdx = 0;
+        keep.push(mode);
+        // The target's timing for the new size: Windows picks it (SDC_ALLOW_CHANGES).
+        p.targetInfo.Anonymous.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+    }
+    p.flags |= DISPLAYCONFIG_PATH_ACTIVE;
+    let r = unsafe { SetDisplayConfig(Some(&[p]), Some(&keep), SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES) };
+    if r != 0 {
+        bail!("SetDisplayConfig ({width}x{height}): {r}");
+    }
+    Ok(())
+}
+
+/// Has Windows ask the display drivers for their modes again, applying the active configuration as it is (nothing
+/// moves or changes size). Needed after the virtual display's UPDATE_MODE: Windows otherwise keeps the target's old
+/// mode list, and the new size never appears.
+pub fn reenumerate_modes() -> Result<()> {
+    let (paths, modes) = query(QDC_ONLY_ACTIVE_PATHS)?;
+    let r = unsafe {
+        SetDisplayConfig(Some(&paths), Some(&modes), SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_FORCE_MODE_ENUMERATION)
+    };
+    if r != 0 {
+        bail!("SetDisplayConfig (mode enumeration): {r}");
+    }
+    Ok(())
+}
+
+// Windows' per-monitor scale, through DisplayConfig's undocumented DPI requests (what Settings › Display uses; the
+// same call Sunshine-family hosts make): the scale is set as a step relative to the monitor's recommended one, on the
+// list below. Windows keeps it per monitor (ours: per virtual monitor serial), so it is set on every new monitor.
+const DPI_GET: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-3);
+const DPI_SET: DISPLAYCONFIG_DEVICE_INFO_TYPE = DISPLAYCONFIG_DEVICE_INFO_TYPE(-4);
+/// Windows' scales, in percent, in the order its relative steps count.
+pub const SCALES: [u32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
+
+#[repr(C)]
+struct DpiGet {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    min_rel: i32,
+    cur_rel: i32,
+    max_rel: i32,
+}
+
+#[repr(C)]
+struct DpiSet {
+    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    rel: i32,
+}
+
+/// `m`'s scale and the range Windows allows at its size, in percent: (current, smallest, largest).
+fn scale_of(p: &DISPLAYCONFIG_PATH_INFO) -> Option<(u32, u32, u32)> {
+    let mut g = DpiGet { header: DISPLAYCONFIG_DEVICE_INFO_HEADER::default(), min_rel: 0, cur_rel: 0, max_rel: 0 };
+    g.header.r#type = DPI_GET;
+    g.header.size = size_of::<DpiGet>() as u32;
+    g.header.adapterId = p.sourceInfo.adapterId;
+    g.header.id = p.sourceInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut g.header) } != 0 {
+        return None;
+    }
+    // min_rel is minus the recommended scale's index (100% is always the smallest).
+    let rec = (-g.min_rel).max(0);
+    let at = |rel: i32| SCALES.get((rec + rel).clamp(0, SCALES.len() as i32 - 1) as usize).copied();
+    Some((at(g.cur_rel)?, at(g.min_rel)?, at(g.max_rel)?))
+}
+
+/// Sets `m`'s scale to `percent` (snapped to Windows' list and to what its size allows); the scale it has after.
+pub fn set_scale(m: &Monitor, percent: u32) -> Result<u32> {
+    let (paths, _) = query(QDC_ONLY_ACTIVE_PATHS)?;
+    let p = find(&paths, m).context("the virtual display isn't active")?;
+    let (cur, lo, hi) = scale_of(p).context("Windows doesn't say the display's scale")?;
+    let want = percent.clamp(lo, hi);
+    // The nearest step on the list.
+    let want = *SCALES.iter().min_by_key(|s| s.abs_diff(want)).expect("list");
+    if want == cur {
+        return Ok(cur);
+    }
+    let mut g = DpiGet { header: DISPLAYCONFIG_DEVICE_INFO_HEADER::default(), min_rel: 0, cur_rel: 0, max_rel: 0 };
+    g.header.r#type = DPI_GET;
+    g.header.size = size_of::<DpiGet>() as u32;
+    g.header.adapterId = p.sourceInfo.adapterId;
+    g.header.id = p.sourceInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut g.header) } != 0 {
+        bail!("reading the display's scale");
+    }
+    let rec = -g.min_rel;
+    let idx = SCALES.iter().position(|&s| s == want).expect("on the list") as i32;
+    let mut s = DpiSet { header: DISPLAYCONFIG_DEVICE_INFO_HEADER::default(), rel: idx - rec };
+    s.header.r#type = DPI_SET;
+    s.header.size = size_of::<DpiSet>() as u32;
+    s.header.adapterId = p.sourceInfo.adapterId;
+    s.header.id = p.sourceInfo.id;
+    let r = unsafe { DisplayConfigSetDeviceInfo(&s.header) };
+    if r != 0 {
+        bail!("setting the display's scale to {want}%: error {r}");
+    }
+    Ok(want)
+}
+
 fn as_bytes<T>(v: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
 }
@@ -158,6 +274,10 @@ fn shape(paths: &[DISPLAYCONFIG_PATH_INFO]) -> Vec<(u64, u32, u64, u32)> {
 }
 
 impl Topology for WinTopology {
+    fn set_scale(&self, m: &Monitor, percent: u32) -> Result<u32> {
+        set_scale(m, percent)
+    }
+
     fn display_of(&self, m: &Monitor) -> Option<u32> {
         let (paths, _) = query(QDC_ONLY_ACTIVE_PATHS).ok()?;
         if let Some(p) = find(&paths, m) {

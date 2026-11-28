@@ -50,9 +50,38 @@ struct GlassSurface: ViewModifier {
     }
 }
 
+/// A surface over the live picture: the glass tint on a firmer base, a hairline border, a soft shadow; no blur.
+/// An in-window blur (NSVisualEffectView, `.withinWindow`) samples the video layer under it, so the window server
+/// re-composites and blurs the picture before every frame can be shown: with the stats panel open that cost two
+/// refreshes on every frame (deadline to on screen 50 ms instead of 16.7) and dropped a sixth of them (measured on a
+/// MacBook Air, 2026-11-28).
+struct OverVideoSurface: ViewModifier {
+    var tint: Color
+    var radius: CGFloat
+    var shadow: Bool = true
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    Theme.overVideoBase
+                    tint
+                }
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            )
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.glassBorder, lineWidth: 1))
+            .shadow(color: shadow ? Theme.shadow : .clear, radius: shadow ? 18 : 0, x: 0, y: shadow ? 10 : 0)
+    }
+}
+
 extension View {
     func glassSurface(_ tint: Color, radius: CGFloat, shadow: Bool = true) -> some View {
         modifier(GlassSurface(tint: tint, radius: radius, shadow: shadow))
+    }
+
+    /// `glassSurface` for views drawn over the live picture (`OverVideoSurface`).
+    func overVideo(_ tint: Color, radius: CGFloat, shadow: Bool = true) -> some View {
+        modifier(OverVideoSurface(tint: tint, radius: radius, shadow: shadow))
     }
 }
 

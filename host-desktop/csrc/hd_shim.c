@@ -3,6 +3,7 @@
 // See hd_shim.h.
 #include "hd_shim.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,9 @@
 #include <libavutil/opt.h>
 #include <libavutil/imgutils.h>
 #include <libswscale/swscale.h>
+#include <libavutil/cpu.h>
+#include <libavutil/pixdesc.h>
+#include <pthread.h>
 #include <wels/codec_api.h>
 
 #ifdef HD_VAAPI
@@ -29,6 +33,10 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#define COBJMACROS
+#include <d3d11.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/hwcontext_d3d11va.h>
 #else
 #include <dlfcn.h>
 #endif
@@ -115,6 +123,8 @@ struct hd_enc {
     struct SwsContext *sws;
     int src_w, src_h;
     enum AVPixelFormat fmt;
+    // Same-size conversions run in horizontal bands on worker threads (band 0 on the caller): see convert_banded.
+    struct band_pool *bands;
     // FFmpeg
     AVCodecContext *ctx;
     AVFrame *frame;
@@ -126,6 +136,10 @@ struct hd_enc {
     AVFilterGraph *graph;
     AVFilterContext *src, *sink;
     AVFrame *hw;
+#endif
+#ifdef _WIN32
+    // D3D11 input (hd_enc_config.d3d11_device): the device and NV12 frames contexts the encoder was opened with.
+    AVBufferRef *d3d_dev, *d3d_frames;
 #endif
     int vaapi, drm_mode, drm_w, drm_h;
     uint32_t drm_fourcc;
@@ -320,6 +334,38 @@ static int open_ffmpeg(hd_enc *e, const hd_enc_config *cfg, char *err, int errle
         e->vaapi = 1;
     }
 #endif
+#ifdef _WIN32
+    if (cfg->d3d11_device) {
+        AVBufferRef *dev = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+        if (!dev) return -1;
+        AVD3D11VADeviceContext *d3 = ((AVHWDeviceContext *)dev->data)->hwctx;
+        d3->device = (ID3D11Device *)cfg->d3d11_device;
+        ID3D11Device_AddRef(d3->device);  // FFmpeg releases it with the context
+        int r = av_hwdevice_ctx_init(dev);
+        if (r < 0) {
+            av_buffer_unref(&dev);
+            set_err(err, errlen, "%s: D3D11 device: %s", cfg->name, r);
+            return -1;
+        }
+        e->d3d_dev = dev;
+        AVBufferRef *frames = av_hwframe_ctx_alloc(dev);
+        if (!frames) return -1;
+        AVHWFramesContext *fc = (AVHWFramesContext *)frames->data;
+        fc->format = AV_PIX_FMT_D3D11;
+        fc->sw_format = AV_PIX_FMT_NV12;
+        fc->width = cfg->width;
+        fc->height = cfg->height;
+        fc->initial_pool_size = 0;  // the frames are the capture's own textures
+        if ((r = av_hwframe_ctx_init(frames)) < 0) {
+            av_buffer_unref(&frames);
+            set_err(err, errlen, "%s: D3D11 frames: %s", cfg->name, r);
+            return -1;
+        }
+        e->d3d_frames = frames;
+        x->pix_fmt = AV_PIX_FMT_D3D11;
+        x->hw_frames_ctx = av_buffer_ref(frames);
+    }
+#endif
     x->bit_rate = cfg->bitrate;
     x->rc_max_rate = cfg->bitrate;
     x->rc_buffer_size = (int)(cfg->bitrate / cfg->fps);
@@ -376,9 +422,28 @@ static int open_ffmpeg(hd_enc *e, const hd_enc_config *cfg, char *err, int errle
     av_dict_free(&o);
     if (r < 0) {
         set_err(err, errlen, "%s: %s", cfg->name, r);
+#ifdef _WIN32
+        // FFmpeg's NVENC says only "Function not implemented" when the driver's NVENC API is older than the one
+        // FFmpeg was built for: name both, so a log line says which side to update.
+        if (strstr(cfg->name, "_nvenc") && r == AVERROR(ENOSYS)) {
+            HMODULE nv = LoadLibraryExW(L"nvEncodeAPI64.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            typedef int(__stdcall * max_fn)(uint32_t *);
+            max_fn f = nv ? (max_fn)(void (*)(void))GetProcAddress(nv, "NvEncodeAPIGetMaxSupportedVersion") : NULL;
+            uint32_t v = 0;
+            if (f && f(&v) == 0) {
+                size_t n = strlen(err);
+                snprintf(err + n, errlen > (int)n ? errlen - n : 0, " (the NVIDIA driver has NVENC API %u.%u; this FFmpeg may need newer)",
+                         v >> 4, v & 15);
+            }
+            if (nv) FreeLibrary(nv);
+        }
+#endif
         return -1;
     }
     e->fmt = e->vaapi ? AV_PIX_FMT_NV12 : x->pix_fmt;
+#ifdef _WIN32
+    if (e->d3d_frames) e->fmt = AV_PIX_FMT_NV12;  // the system-memory frame is never used
+#endif
     e->frame = av_frame_alloc();
     e->pkt = av_packet_alloc();
     if (!e->frame || !e->pkt) return -1;
@@ -480,6 +545,160 @@ int hd_enc_open(const hd_enc_config *cfg, hd_enc **out, char *err, int errlen) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------
+// Banded conversion. A same-size BGRA -> 4:2:0 conversion (the matched display's 1:1 picture) has no vertical
+// filter, so it splits into bands of an even number of rows, each converted by its own SwsContext on its own
+// thread. One thread converts about 1 GB/s of BGRA here, so a 2940x1838 picture took 20 ms on one and takes about
+// 5 on four. A scaled picture (the stream smaller than the screen) stays on the single context, whose filter
+// reaches across rows.
+
+#define HD_BANDS_MAX 8
+
+typedef struct band_pool {
+    int n;  // bands; workers = n - 1
+    pthread_t th[HD_BANDS_MAX];
+    int idx[HD_BANDS_MAX];
+    struct SwsContext *sws[HD_BANDS_MAX];
+    int w, h;  // the size the contexts are for
+    pthread_mutex_t mu;
+    pthread_cond_t go, done;
+    unsigned gen;
+    int pending, quit;
+    // The job.
+    const uint8_t *src;
+    int src_stride;
+    uint8_t *dst[4];
+    int dst_stride[4];
+    hd_enc *e;
+} band_pool;
+
+// How many bands: SODIUM_REMOTE_CONVERT_THREADS, else half the CPUs, at most 4 (more buys little: memory bound).
+static int band_count(void) {
+    const char *v = getenv("SODIUM_REMOTE_CONVERT_THREADS");
+    int n = v && *v ? atoi(v) : av_cpu_count() / 2;
+    if (!v || !*v) n = n > 4 ? 4 : n;
+    return n < 1 ? 1 : n > HD_BANDS_MAX ? HD_BANDS_MAX : n;
+}
+
+static void band_rows(const band_pool *bp, int i, int *r0, int *rows) {
+    int each = (bp->h / bp->n) & ~1;
+    *r0 = i * each;
+    *rows = i == bp->n - 1 ? bp->h - *r0 : each;
+}
+
+static void band_run(band_pool *bp, int i) {
+    int r0, rows;
+    band_rows(bp, i, &r0, &rows);
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(bp->e->fmt);
+    const uint8_t *src[4] = {bp->src + (size_t)r0 * bp->src_stride, NULL, NULL, NULL};
+    int src_stride[4] = {bp->src_stride, 0, 0, 0};
+    uint8_t *dst[4] = {0};
+    for (int p = 0; p < 4 && bp->dst[p]; p++) {
+        int shift = (p == 1 || p == 2) ? d->log2_chroma_h : 0;
+        dst[p] = bp->dst[p] + (size_t)(r0 >> shift) * bp->dst_stride[p];
+    }
+    sws_scale(bp->sws[i], src, src_stride, 0, rows, dst, bp->dst_stride);
+}
+
+static void *band_worker(void *arg) {
+    int i = *(int *)arg;
+    band_pool *bp = (band_pool *)((char *)arg - offsetof(band_pool, idx) - (size_t)i * sizeof(int));
+    unsigned seen = 0;
+    pthread_mutex_lock(&bp->mu);
+    for (;;) {
+        while (!bp->quit && bp->gen == seen) pthread_cond_wait(&bp->go, &bp->mu);
+        if (bp->quit) break;
+        seen = bp->gen;
+        pthread_mutex_unlock(&bp->mu);
+        band_run(bp, i);
+        pthread_mutex_lock(&bp->mu);
+        if (--bp->pending == 0) pthread_cond_signal(&bp->done);
+    }
+    pthread_mutex_unlock(&bp->mu);
+    return NULL;
+}
+
+static void band_pool_free(band_pool *bp) {
+    if (!bp) return;
+    pthread_mutex_lock(&bp->mu);
+    bp->quit = 1;
+    pthread_cond_broadcast(&bp->go);
+    pthread_mutex_unlock(&bp->mu);
+    for (int i = 1; i < bp->n; i++) pthread_join(bp->th[i], NULL);
+    for (int i = 0; i < bp->n; i++) sws_freeContext(bp->sws[i]);
+    pthread_mutex_destroy(&bp->mu);
+    pthread_cond_destroy(&bp->go);
+    pthread_cond_destroy(&bp->done);
+    free(bp);
+}
+
+// A pool for w x h pictures into e->fmt, or NULL (one band, or a failure: the caller converts in one piece).
+static band_pool *band_pool_new(hd_enc *e, int w, int h) {
+    int n = band_count();
+    while (n > 1 && h / n < 64) n--;
+    if (n < 2) return NULL;
+    band_pool *bp = calloc(1, sizeof *bp);
+    if (!bp) return NULL;
+    bp->n = n;
+    bp->w = w;
+    bp->h = h;
+    bp->e = e;
+    pthread_mutex_init(&bp->mu, NULL);
+    pthread_cond_init(&bp->go, NULL);
+    pthread_cond_init(&bp->done, NULL);
+    const int *coef = sws_getCoefficients(SWS_CS_ITU709);
+    for (int i = 0; i < n; i++) {
+        int r0, rows;
+        band_rows(bp, i, &r0, &rows);
+        bp->sws[i] = sws_getContext(w, rows, AV_PIX_FMT_BGRA, w, rows, e->fmt, SWS_POINT, NULL, NULL, NULL);
+        if (!bp->sws[i]) {
+            bp->n = i;
+            band_pool_free(bp);
+            return NULL;
+        }
+        sws_setColorspaceDetails(bp->sws[i], coef, 1, coef, 0, 0, 1 << 16, 1 << 16);
+    }
+    for (int i = 1; i < n; i++) {
+        bp->idx[i] = i;
+        if (pthread_create(&bp->th[i], NULL, band_worker, &bp->idx[i]) != 0) {
+            bp->n = i;  // the threads so far are joined; the contexts past them freed here
+            for (int k = i; k < n; k++) sws_freeContext(bp->sws[k]);
+            band_pool_free(bp);
+            return NULL;
+        }
+    }
+    return bp;
+}
+
+// Converts in bands when it can; 0 when it did, 1 when the caller should convert in one piece.
+static int convert_banded(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, uint8_t *dst[4], int dst_stride[4]) {
+    if (w != e->width || h != e->height || (h & 1)) return 1;
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(e->fmt);
+    if (!d || d->log2_chroma_h > 1) return 1;
+    band_pool *bp = e->bands;
+    if (!bp || bp->w != w || bp->h != h) {
+        band_pool_free(bp);
+        e->bands = bp = band_pool_new(e, w, h);
+        if (!bp) return 1;
+    }
+    pthread_mutex_lock(&bp->mu);
+    bp->src = bgra;
+    bp->src_stride = stride;
+    for (int p = 0; p < 4; p++) {
+        bp->dst[p] = dst[p];
+        bp->dst_stride[p] = dst_stride[p];
+    }
+    bp->pending = bp->n - 1;
+    bp->gen++;
+    pthread_cond_broadcast(&bp->go);
+    pthread_mutex_unlock(&bp->mu);
+    band_run(bp, 0);
+    pthread_mutex_lock(&bp->mu);
+    while (bp->pending > 0) pthread_cond_wait(&bp->done, &bp->mu);
+    pthread_mutex_unlock(&bp->mu);
+    return 0;
+}
+
 static int convert(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, char *err, int errlen) {
     if (!e->sws || w != e->src_w || h != e->src_h) {
         // Same size: a copy. Smaller (the stream follows the client's window): area averaging keeps text
@@ -516,6 +735,7 @@ static int convert(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, cha
             dst_stride[i] = e->frame->linesize[i];
         }
     }
+    if (convert_banded(e, bgra, w, h, stride, dst, dst_stride) == 0) return 0;
     sws_scale(e->sws, src, src_stride, 0, h, dst, dst_stride);
     return 0;
 }
@@ -534,6 +754,55 @@ int hd_enc_encode(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, int 
     *convert_ms = t1 - t0;
     *encode_ms = now_ms() - t1;
     return r;
+}
+
+#ifdef _WIN32
+static void release_texture(void *opaque, uint8_t *data) {
+    (void)data;
+    ID3D11Texture2D_Release((ID3D11Texture2D *)opaque);
+}
+#endif
+
+int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, const uint8_t **out, int *out_len, int *is_key,
+                        double *encode_ms, char *err, int errlen) {
+    *out = NULL;
+    *out_len = 0;
+    *is_key = 0;
+#ifdef _WIN32
+    if (!e->d3d_frames) {
+        set_err(err, errlen, "%s: not opened for D3D11 textures%s", e->name, 0);
+        return -1;
+    }
+    double t0 = now_ms();
+    AVFrame *f = av_frame_alloc();
+    if (!f) return -1;
+    f->format = AV_PIX_FMT_D3D11;
+    f->width = e->width;
+    f->height = e->height;
+    f->data[0] = (uint8_t *)texture;
+    f->data[1] = (uint8_t *)(intptr_t)0;  // the array slice
+    // A reference that keeps the texture alive while the encoder holds the frame.
+    ID3D11Texture2D_AddRef((ID3D11Texture2D *)texture);
+    f->buf[0] = av_buffer_create((uint8_t *)texture, 1, release_texture, texture, 0);
+    f->hw_frames_ctx = av_buffer_ref(e->d3d_frames);
+    if (!f->buf[0] || !f->hw_frames_ctx) {
+        if (!f->buf[0]) ID3D11Texture2D_Release((ID3D11Texture2D *)texture);
+        av_frame_free(&f);
+        return -1;
+    }
+    f->colorspace = AVCOL_SPC_BT709;
+    f->color_primaries = AVCOL_PRI_BT709;
+    f->color_trc = AVCOL_TRC_BT709;
+    f->color_range = AVCOL_RANGE_MPEG;
+    int r = encode_ffmpeg_frame(e, f, force_key, out, out_len, is_key, err, errlen);
+    av_frame_free(&f);
+    *encode_ms = now_ms() - t0;
+    return r;
+#else
+    (void)e; (void)texture; (void)force_key; (void)encode_ms;
+    set_err(err, errlen, "D3D11 textures: Windows only%s%s", "", 0);
+    return -1;
+#endif
 }
 
 void hd_enc_close(hd_enc *e) {
@@ -555,6 +824,11 @@ void hd_enc_close(hd_enc *e) {
     av_frame_free(&e->frame);
     av_packet_free(&e->pkt);
     sws_freeContext(e->sws);
+    band_pool_free(e->bands);
+#ifdef _WIN32
+    av_buffer_unref(&e->d3d_frames);
+    av_buffer_unref(&e->d3d_dev);
+#endif
     free(e);
 }
 

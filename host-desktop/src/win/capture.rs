@@ -28,7 +28,7 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_FEATURE_LEVEL_11_1,
 };
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
+    D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
     D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
@@ -68,6 +68,12 @@ pub struct DuplCapture {
     shape: Vec<u8>,
     /// `SODIUM_REMOTE_HOST_DEBUG`: acquire and copy timings every 2 s.
     debug: Option<Debug>,
+    /// GPU pictures for an encoder that takes them (`gpu`): the converter for the current sizes.
+    conv: Option<super::gpu::Converter>,
+    /// The GPU path failed on this capture: system memory only from now on.
+    gpu_failed: bool,
+    /// The system-memory picture missed frames (GPU pictures went out meanwhile): the next one is copied whole.
+    cpu_stale: bool,
 }
 
 #[derive(Default)]
@@ -87,19 +93,26 @@ impl DuplCapture {
         let out = outputs().into_iter().find(|o| o.display.info.id == display).with_context(|| format!("no display {display}"))?;
         let (mut device, mut context) = (None, None);
         let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_9_3];
-        unsafe {
-            D3D11CreateDevice(
-                &out.adapter,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                Some(&levels),
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )
-            .context("D3D11CreateDevice")?;
+        // With video support (the GPU path's converter) where the driver has it.
+        for flags in [D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_CREATE_DEVICE_BGRA_SUPPORT] {
+            let r = unsafe {
+                D3D11CreateDevice(
+                    &out.adapter,
+                    D3D_DRIVER_TYPE_UNKNOWN,
+                    HMODULE::default(),
+                    flags,
+                    Some(&levels),
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+            };
+            match r {
+                Ok(()) => break,
+                Err(e) if flags == D3D11_CREATE_DEVICE_BGRA_SUPPORT => return Err(e).context("D3D11CreateDevice"),
+                Err(_) => {}
+            }
         }
         let (device, context) = (device.context("no D3D11 device")?, context.context("no D3D11 context")?);
         let (w, h) = (out.rect.w as u32, out.rect.h as u32);
@@ -121,6 +134,9 @@ impl DuplCapture {
             meta: vec![],
             shape: vec![],
             debug: std::env::var_os("SODIUM_REMOTE_HOST_DEBUG").map(|_| Debug::default()),
+            conv: None,
+            gpu_failed: false,
+            cpu_stale: false,
         };
         match c.duplicate() {
             Ok(()) => {}
@@ -290,6 +306,26 @@ impl DuplCapture {
         }
     }
 
+    /// The acquired image as an NV12 GPU picture at `target`, for an encoder that takes them.
+    fn convert_gpu(&mut self, res: &IDXGIResource, target: (u32, u32)) -> Result<Arc<dyn Picture>> {
+        let tex: ID3D11Texture2D = res.cast()?;
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        unsafe { tex.GetDesc(&mut desc) };
+        if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
+            bail!("the desktop image is {:?}, not BGRA", desc.Format);
+        }
+        if (desc.Width, desc.Height) != (self.pic.width, self.pic.height) {
+            bail!("display {} is now {}x{}", self.display, desc.Width, desc.Height);
+        }
+        let sizes = ((desc.Width, desc.Height), target);
+        if self.conv.as_ref().is_none_or(|c| c.sizes() != sizes) {
+            self.conv = None;
+            self.conv = Some(super::gpu::Converter::new(&self.device, &self.context, sizes.0, sizes.1)?);
+            eprintln!("sodium-remote-host: capture: converting {}x{} to NV12 {}x{} on the GPU", sizes.0.0, sizes.0.1, sizes.1.0, sizes.1.1);
+        }
+        Ok(Arc::new(self.conv.as_mut().expect("converter").convert(&tex)?))
+    }
+
     fn pointer_shape(&mut self, dupl: &IDXGIOutputDuplication, size: u32) -> Option<CursorShape> {
         self.shape.resize(size as usize, 0);
         let mut need = 0u32;
@@ -352,11 +388,47 @@ impl Capture for DuplCapture {
         let r = (|| -> Result<()> {
             if info.LastPresentTime != 0 || self.whole {
                 if let Some(res) = &res {
-                    let whole = self.whole;
                     let rects = self.rects(&dupl, &info);
-                    let whole = whole || rects.is_none();
+                    // An encoder that takes GPU pictures: the whole image converted on the GPU, the changed rectangles
+                    // still reported as damage.
+                    let target = if self.sysmem || self.gpu_failed { None } else { super::gpu::target() };
+                    let mut busy = false;
+                    if let Some(target) = target {
+                        let t = Instant::now();
+                        match self.convert_gpu(res, target) {
+                            Ok(pic) => {
+                                if let Some(d) = &mut self.debug {
+                                    d.copy += t.elapsed();
+                                    d.frames += 1;
+                                    d.accumulated += info.AccumulatedFrames;
+                                }
+                                let damage = if self.whole { vec![] } else { rects.clone().unwrap_or_default() };
+                                self.whole = false;
+                                self.cpu_stale = true;
+                                u.frame = Some((pic, damage));
+                                u.at = Some(Instant::now());
+                            }
+                            Err(e) if format!("{e:#}").contains("is now") => return Err(e),
+                            // The encoder still holds every texture: skip this frame; the next one is converted whole
+                            // and counts as all changed.
+                            Err(e) if e.downcast_ref::<super::gpu::Busy>().is_some() => {
+                                self.whole = true;
+                                self.cpu_stale = true;
+                                busy = true;
+                            }
+                            Err(e) => {
+                                eprintln!("sodium-remote-host: capture: GPU pictures off for this capture: {e:#}");
+                                self.gpu_failed = true;
+                                self.conv = None;
+                            }
+                        }
+                    }
+                    // The converter stays while no encoder takes GPU pictures: an encoder's reopen (a new rate) clears
+                    // the target for a moment, and a new converter would cost a new pool.
+                    let cpu = u.frame.is_none() && !busy;
+                    let whole = cpu && (self.whole || std::mem::take(&mut self.cpu_stale) || rects.is_none());
                     let rects = rects.unwrap_or_default();
-                    if whole || !rects.is_empty() {
+                    if cpu && (whole || !rects.is_empty()) {
                         let t = Instant::now();
                         self.copy(&dupl, res, &rects, whole)?;
                         if let Some(d) = &mut self.debug {
@@ -390,7 +462,7 @@ impl Capture for DuplCapture {
                     d.accumulated as f64 / n as f64,
                     d.wait.as_secs_f64() * 1000.0 / n as f64,
                     d.copy.as_secs_f64() * 1000.0 / n as f64,
-                    if self.sysmem { "desktop image in system memory" } else { "staging texture" }
+                    if self.conv.is_some() { "NV12 on the GPU" } else if self.sysmem { "desktop image in system memory" } else { "staging texture" }
                 );
                 *d = Debug { since: Some(Instant::now()), ..Debug::default() };
             }
