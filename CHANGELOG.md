@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-29
+
+The Windows client: the stream bar on every connection, and a fixed resolution to choose. Settings on the Mac fits small windows.
+
 ### Added
 
 - **A fixed resolution of your choice.** Settings › Display has the two choices the design has: "Match the window", with its size now in pixels, and "A fixed size" with a list from 1280 × 720 to 3840 × 2160. The stream stays that size and the picture is scaled to the window.
