@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
 import QtQuick
+import QtQuick.Templates as T
 
 // The window controls on the right of every title bar (Components board, P3TitleBars):
 // the pin (Always on top), minimise, a square maximise, close; 30 x 28, gap 4, radius 8,
@@ -29,6 +30,9 @@ Row {
     property bool showMaximize: true
     /// Forces a look for galleries: "", hover, pressed.
     property string previewState: ""
+    /// Windows 11's caption buttons (RemoteXpClient XC1, RemoteXpClient2 XS1): 46 x 40, square, flush right, no
+    /// gap, 10 px glyphs drawn in 1 px lines; hover white 10%, close #E5484D with a white glyph. No pin.
+    property bool windowsStyle: false
     /// The native SodiumwmWindow (null with a SodiumUI plugin from before it existed).
     readonly property QtObject wm: _wm
     readonly property bool managed: _wm !== null && _wm.running && _wm.address !== ""
@@ -68,10 +72,82 @@ Row {
         function onFallbackNeeded() { controls._toggleToplevel() }
     }
 
-    spacing: metrics.gap
+    spacing: windowsStyle ? 0 : metrics.gap
 
+    // ---- Windows 11
+    component CaptionButton: T.Button {
+        id: cap
+        property bool danger: false
+        property string glyph: ""          // minimize, maximize, restore, close
+        property string forcedState: ""    // the max button's hover and pressed come from WindowChrome (HTMAXBUTTON)
+        readonly property bool showHover: forcedState === "hover" || (forcedState === "" && hovered && !down)
+        readonly property bool showDown: forcedState === "pressed" || (forcedState === "" && down)
+        readonly property color ink: danger && (showHover || showDown) ? "#ffffff"
+                                   : controls.active || showHover ? Theme.text : Theme.controlInactive
+        implicitWidth: 46
+        implicitHeight: controls.window && controls.window.titleBarHeight !== undefined ? controls.window.titleBarHeight : 40
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        background: Rectangle {
+            color: cap.danger ? (cap.showDown ? Theme.over(Theme.closeHover, Theme.pressOverlay) : cap.showHover ? Theme.closeHover : "transparent")
+                 : cap.showDown ? Theme.pressed : cap.showHover ? Theme.hover : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.fadeMs } }
+        }
+        contentItem: Item {
+            Item {
+                anchors.centerIn: parent
+                width: 10; height: 10
+                Rectangle { visible: cap.glyph === "minimize"; y: 5; width: 10; height: 1; color: cap.ink }
+                Rectangle {
+                    visible: cap.glyph === "maximize"
+                    anchors.fill: parent; radius: 1.5; color: "transparent"; border.width: 1; border.color: cap.ink
+                }
+                Rectangle {   // restore: the back window's corner, then the front window
+                    visible: cap.glyph === "restore"
+                    x: 2; y: 0; width: 8; height: 8; radius: 1.5; color: "transparent"; border.width: 1; border.color: cap.ink
+                }
+                Rectangle {
+                    visible: cap.glyph === "restore"
+                    x: 0; y: 2; width: 8; height: 8; radius: 1.5; color: Theme.surfaceSolid; border.width: 1; border.color: cap.ink
+                }
+                Repeater {
+                    model: cap.glyph === "close" ? [45, -45] : []
+                    Rectangle {
+                        required property var modelData
+                        anchors.centerIn: parent
+                        width: 13.6; height: 1; color: cap.ink; rotation: modelData; antialiasing: true
+                    }
+                }
+            }
+        }
+    }
+    CaptionButton {
+        visible: controls.windowsStyle && controls.showMinimize
+        glyph: "minimize"
+        Accessible.name: qsTr("Minimize")
+        onClicked: if (controls.window) controls.window.showMinimized()
+    }
+    CaptionButton {
+        id: capMax
+        visible: controls.windowsStyle && controls.showMaximize
+        glyph: controls.maximized ? "restore" : "maximize"
+        forcedState: controls._chrome !== null ? controls._chrome.maxState : ""
+        onXChanged: controls._publishMax()
+        onVisibleChanged: controls._publishMax()
+        Accessible.name: controls.maximized ? qsTr("Restore") : qsTr("Maximize")
+        onClicked: controls.toggleMaximize()
+    }
+    CaptionButton {
+        visible: controls.windowsStyle
+        glyph: "close"
+        danger: true
+        Accessible.name: qsTr("Close")
+        onClicked: if (controls.window) controls.window.close()
+    }
+
+    // ---- our own bar
     IconButton {
-        visible: controls.showPin && controls._wm !== null && controls._wm.running
+        visible: !controls.windowsStyle && controls.showPin && controls._wm !== null && controls._wm.running
         icon.name: "view-pin-symbolic"
         icon.width: controls.metrics.icon
         icon.height: controls.metrics.icon
@@ -84,7 +160,7 @@ Row {
         onClicked: if (controls._wm !== null) controls._wm.toggleOnTop()
     }
     IconButton {
-        visible: controls.showMinimize
+        visible: !controls.windowsStyle && controls.showMinimize
         icon.name: "window-minimize-symbolic"
         icon.width: controls.metrics.icon
         icon.height: controls.metrics.icon
@@ -97,9 +173,11 @@ Row {
     // here; its hover and pressed looks come from the non-client messages.
     readonly property var _chrome: window && window.chrome !== undefined && window.chrome !== null ? window.chrome : null
     function _publishMax() {
-        if (_chrome !== null && maxButton.visible && maxButton.width > 0)
-            _chrome.maxButton = maxButton.mapToItem(null, 0, 0, maxButton.width, maxButton.height)
+        const b = windowsStyle ? capMax : maxButton
+        if (_chrome !== null && b.visible && b.width > 0)
+            _chrome.maxButton = b.mapToItem(null, 0, 0, b.width, b.height)
     }
+    onWindowsStyleChanged: _publishMax()
     onXChanged: _publishMax()
     onWidthChanged: _publishMax()
     on_ChromeChanged: _publishMax()
@@ -111,7 +189,7 @@ Row {
 
     IconButton {
         id: maxButton
-        visible: controls.showMaximize
+        visible: !controls.windowsStyle && controls.showMaximize
         onXChanged: controls._publishMax()
         onVisibleChanged: controls._publishMax()
         icon.name: controls.maximized ? "window-restore-symbolic" : "window-maximize-symbolic"
@@ -139,6 +217,7 @@ Row {
         }
     }
     IconButton {
+        visible: !controls.windowsStyle
         icon.name: "window-close-symbolic"
         icon.width: controls.metrics.icon
         icon.height: controls.metrics.icon

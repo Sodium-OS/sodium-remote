@@ -18,6 +18,12 @@ ColumnLayout {
     signal exportRequested()
     /// One line to say after Import… or Export… (an error); cleared by the next action.
     property string notice: ""
+    /// A label over the no-server card, when another way to connect leads the page (SmartRoute's own-server mode:
+    /// "Your own server").
+    property string sectionTitle: ""
+    /// That layout's card: smaller, with Add a server… and Import… side by side as secondary actions and no guide
+    /// link, so it doesn't compete with the way to connect above it (SmartRoute's SettingsServerOwn board).
+    property bool secondary: false
 
     readonly property var server: Remote.server
     readonly property bool configured: Remote.serverConfigured
@@ -28,39 +34,75 @@ ColumnLayout {
 
     spacing: 16
 
-    // ---- no server
-    SettingsRowGroup {
+    // ---- no server: the board's empty card (RemoteRelServer RS1), 230 px, with one primary action and the guide;
+    // "No server" is a normal state, so nothing in it is red or amber. Under it, what a server is for.
+    Text {
+        visible: !page.configured && page.sectionTitle !== ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 4
+        Layout.bottomMargin: -8
+        text: page.sectionTitle
+        font: Theme.font("label"); color: Theme.text3
+    }
+    Rectangle {
+        objectName: "server-none"
         visible: !page.configured
         Layout.fillWidth: true
-        footer: qsTr("Sodium Remote doesn’t contact any server until you add one. A server helps computers on different networks find each other, and relays the picture when they can’t connect directly.")
-        ControlRow {
-            objectName: "server-none"
-            Layout.fillWidth: true
-            text: qsTr("No server")
-            description: qsTr("Computers on this network and by address still work.")
-            Icon { name: "network-server-symbolic"; size: 20; color: Theme.text3 }
+        implicitHeight: page.secondary ? emptyCard.implicitHeight + 38 : Math.max(230, emptyCard.implicitHeight + 40)
+        radius: Theme.corner(14)
+        color: Theme.card
+        border.width: 1
+        border.color: Theme.cardBorder
+        EmptyView {
+            id: emptyCard
+            anchors.fill: parent
+            iconName: "network-server-symbolic"
+            title: qsTr("No server")
+            text: qsTr("Computers on this network and by address still work.")
+            Button {
+                objectName: "server-add"
+                text: qsTr("Add a server…")
+                variant: page.secondary ? "secondary" : "primary"
+                compact: true
+                icon.name: "list-add-symbolic"
+                onClicked: page.addRequested()
+            }
+            Button {
+                visible: page.secondary
+                objectName: "server-import-card"
+                compact: true
+                text: qsTr("Import…")
+                onClicked: page.importRequested()
+            }
+            Button {
+                visible: !page.secondary
+                objectName: "server-guide"
+                variant: "ghost"
+                compact: true
+                text: qsTr("How to run your own server")
+                icon.name: "external-link-symbolic"
+                palette.buttonText: Theme.accentInk
+                onClicked: Remote.openSelfHosting()
+            }
         }
     }
-    // A Flow, so the buttons wrap onto a second line when the sheet is narrow instead of pushing it wider.
-    Flow {
+    Text {
         visible: !page.configured
         Layout.fillWidth: true
-        spacing: 12
-        Button {
-            objectName: "server-add"
-            text: qsTr("Add a server…")
-            variant: "primary"
-            icon.name: "list-add-symbolic"
-            onClicked: page.addRequested()
-        }
-        Button {
-            objectName: "server-guide"
-            variant: "ghost"
-            text: qsTr("How to run your own server")
-            palette.buttonText: Theme.accentInk
-            onClicked: Remote.openSelfHosting()
-        }
-        Button { objectName: "server-import"; text: qsTr("Import…"); onClicked: page.importRequested() }
+        Layout.topMargin: -6
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        text: qsTr("Sodium Remote doesn’t contact any server until you add one. A server helps computers on different networks find each other, and relays the picture when they can’t connect directly.")
+        font: Theme.font("caption", { weight: 400 }); color: Theme.text2; wrapMode: Text.Wrap
+        lineHeight: 17; lineHeightMode: Text.FixedHeight
+    }
+    // Import… (a server.toml someone gave you): not on the board, so it sits quietly below (in the card when secondary).
+    Button {
+        visible: !page.configured && !page.secondary
+        objectName: "server-import"
+        compact: true
+        text: qsTr("Import…")
+        onClicked: page.importRequested()
     }
 
     // ---- a server

@@ -45,9 +45,9 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: panel.implicitHeight
         radius: Theme.corner(14)
-        color: Theme.raised
+        color: Theme.card
         border.width: 1
-        border.color: Theme.hairline
+        border.color: Theme.cardBorder
         clip: true
         ColumnLayout {
             id: panel
@@ -59,9 +59,11 @@ ColumnLayout {
             delegate: Rectangle {
                 required property int index
                 y: panel.visibleChildren[index + 1] ? panel.visibleChildren[index + 1].y : 0
-                width: parent.width
+                // The boards' row separators: white 6 %, inset 16 px at both ends (RemoteXpClient2, RemoteXpHost).
+                x: 16
+                width: parent.width - 32
                 height: 1
-                color: Theme.hairline
+                color: Theme.cardBorder
             }
         }
     }

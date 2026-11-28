@@ -24,6 +24,10 @@ Item {
     function lastUsed(secs) {
         return secs > 0 ? qsTr("Last used %1").arg(Format.relativeTime(new Date(secs * 1000))) : qsTr("Never used")
     }
+    /// "Direct · 9 ms" for the controlled card: the host controller has no route or round trip for the client yet, so this
+    /// stays empty (a slot: fill it from `Host.controller.route` / `rtt_ms` once the engine sends them).
+    readonly property string controllerRoute: ""
+
     function clock(s) {
         const m = Math.floor(s / 60), r = s % 60
         return m + ":" + (r < 10 ? "0" : "") + r
@@ -44,25 +48,36 @@ Item {
             width: parent.width - 40
             spacing: 14
 
-            // ---- being controlled
+            // ---- being controlled (RemoteXpHost XT4): a group card, padding 16 18, a 36 px accent circle, 15 / 600 and a
+            // 12.5 / 18 line "Since 10:42 · Direct · 9 ms", the soft red Disconnect at the right
             Rectangle {
                 objectName: "controlled-card"
                 visible: Host.controlled
                 Layout.fillWidth: true
-                implicitHeight: ctl.implicitHeight + 28
-                radius: 12
-                color: Theme.accentSoft
+                implicitHeight: ctl.implicitHeight + 32
+                radius: Theme.corner(14)
+                color: Theme.card
                 border.width: 1
-                border.color: Theme.hairline
+                border.color: Theme.cardBorder
                 RowLayout {
                     id: ctl
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 14
-                    Icon { name: "sodiumshell-remote-symbolic"; size: 28; color: Theme.accent }
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
+                    anchors.topMargin: 16
+                    anchors.bottomMargin: 16
+                    spacing: 16
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        radius: 18
+                        color: Theme.accentSoft
+                        Icon { anchors.centerIn: parent; name: "sodiumshell-remote-symbolic"; size: 16; color: Theme.accentInk }
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        spacing: 3
                         WrappedLabel {
                             Layout.fillWidth: true
                             text: qsTr("%1 is controlling this computer").arg(Host.controller.name ?? "")
@@ -70,9 +85,15 @@ Item {
                             color: Theme.text
                         }
                         Text {
+                            // "Since 10:42 · Direct · 9 ms": the time when the engine sends it, then the route word and
+                            // the round trip once the host controller has them (`page.controllerRoute`, empty for now).
+                            readonly property var parts: [page.since(Host.controller.since ?? 0), page.controllerRoute].filter(s => s !== "")
+                            visible: parts.length > 0
                             Layout.fillWidth: true
-                            text: page.since(Host.controller.since ?? 0)
-                            font: Theme.font("caption")
+                            text: parts.join(" · ")
+                            font: Theme.font("small")
+                            lineHeight: 18
+                            lineHeightMode: Text.FixedHeight
                             color: Theme.text2
                             wrapMode: Text.Wrap
                         }
@@ -88,7 +109,10 @@ Item {
                     }
                     Button {
                         objectName: "disconnect-button"
+                        Layout.alignment: Qt.AlignVCenter
                         variant: "destructive"
+                        compact: true
+                        implicitHeight: 32
                         text: qsTr("Disconnect")
                         onClicked: Host.disconnectClient()
                     }
@@ -103,13 +127,15 @@ Item {
                     description: page.unavailable ? qsTr("Not available on this desktop")
                                                   : page.linux ? qsTr("Computers you’ve paired can see this screen and use its keyboard and mouse. Your desktop asks for permission when a device first connects.")
                                                   : qsTr("Computers you’ve paired can see this screen and use its keyboard and mouse.")
+                    // XT1–XT4: the On (success) / Off (neutral) chip, 12 px, then the switch
                     RowLayout {
-                        spacing: 10
-                        Text {
+                        spacing: 12
+                        StatusChip {
+                            objectName: "allow-state"
                             visible: !page.unavailable
+                            Layout.alignment: Qt.AlignVCenter
+                            tone: page.on ? "success" : "neutral"
                             text: Host.state === "starting" ? qsTr("Starting…") : page.on ? qsTr("On") : qsTr("Off")
-                            font: Theme.font("caption")
-                            color: page.on ? Theme.accent : Theme.text3
                         }
                         Switch {
                             objectName: "allow-switch"
@@ -244,14 +270,23 @@ Item {
                 onActionTriggered: Host.softwareVideo = true
             }
 
-            // ---- off: what that means
-            EmptyView {
+            // ---- off: what that means (XT1: a 150 px group card with the empty view centred in it)
+            Rectangle {
+                objectName: "off-card"
                 visible: !Host.enabled && !page.unavailable
                 Layout.fillWidth: true
-                Layout.preferredHeight: 150
-                iconName: "system-lock-screen-symbolic"
-                title: qsTr("Remote control is off")
-                text: qsTr("Nobody can connect to this computer. Paired devices stay paired.")
+                Layout.preferredHeight: Math.max(150, offView.implicitHeight + 24)
+                radius: Theme.corner(14)
+                color: Theme.card
+                border.width: 1
+                border.color: Theme.cardBorder
+                EmptyView {
+                    id: offView
+                    anchors.fill: parent
+                    iconName: "system-lock-screen-symbolic"
+                    title: qsTr("Remote control is off")
+                    text: qsTr("Nobody can connect to this computer. Paired devices stay paired.")
+                }
             }
 
             // ---- pairing
@@ -264,63 +299,92 @@ Item {
                     ColumnLayout {
                         id: pairCol
                         anchors.fill: parent
-                        anchors.margins: 14
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 14
+                        anchors.bottomMargin: 14
                         spacing: 12
-                        // a code is open
+                        // a code is open (XT2): the 12.5 / 17 instruction, 43 × 52 digits (3 + 3, 12 px between the groups)
+                        // with "Expires in 4:32" and a 14 px spinner beside them, then New code and Close pairing at the left
                         ColumnLayout {
                             visible: Host.pairing.state === "open" || Host.pairing.state === "wrong"
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 0
                             WrappedLabel {
                                 Layout.fillWidth: true
                                 text: qsTr("On the other computer, choose Add a computer and type this code.")
-                                font: Theme.font("body")
+                                font: Theme.font("small")
                                 color: Theme.text2
                             }
                             Flow {
                                 Layout.fillWidth: true
+                                Layout.topMargin: 12
                                 spacing: 16
                                 Row {
+                                    id: digits
                                     spacing: 8
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: qsTr("Pairing code %1").arg((Host.pairing.code ?? "").split("").join(" "))
                                     Repeater {
                                         model: 6
-                                        Rectangle {
+                                        Item {
+                                            id: box
                                             required property int index
-                                            width: 40; height: 52
-                                            radius: 10
-                                            color: Theme.fill
-                                            border.width: 1
-                                            border.color: Theme.hairline
-                                            Text {
-                                                objectName: "code-digit-" + parent.index
-                                                anchors.centerIn: parent
-                                                text: (Host.pairing.code ?? "").charAt(parent.index)
-                                                font: Theme.font("mono", { size: 26, weight: Font.DemiBold })
-                                                color: Theme.text
+                                            // a 12 px spacer between the two groups of three (8 + 12 + 8 between the boxes, as the board's flex gap)
+                                            width: 43 + (index === 2 ? 20 : 0); height: 52
+                                            Rectangle {
+                                                width: 43; height: 52
+                                                radius: 10
+                                                color: Theme.fill
+                                                Text {
+                                                    objectName: "code-digit-" + box.index
+                                                    anchors.centerIn: parent
+                                                    text: (Host.pairing.code ?? "").charAt(box.index)
+                                                    font: Theme.font("title", { size: 26, weight: 600, numeric: true })
+                                                    color: Theme.text
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                Text {
-                                    objectName: "code-expires"
-                                    anchors.verticalCenter: undefined
-                                    text: qsTr("Expires in %1").arg(page.clock(Host.pairingSecondsLeft))
-                                    font: Theme.font("caption")
-                                    color: Theme.text2
-                                    wrapMode: Text.Wrap
+                                Item {
+                                    width: expiresRow.implicitWidth
+                                    height: digits.height
+                                    Row {
+                                        id: expiresRow
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+                                        Spinner { size: 14; anchors.verticalCenter: parent.verticalCenter }
+                                        Text {
+                                            objectName: "code-expires"
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: qsTr("Expires in %1").arg(page.clock(Host.pairingSecondsLeft))
+                                            font: Theme.font("caption", { weight: 400, numeric: true })
+                                            color: Theme.text2
+                                        }
+                                    }
                                 }
                             }
-                            ButtonRow {
-                                Layout.fillWidth: true
-                                Button { text: qsTr("New code"); icon.name: "view-refresh-symbolic"; onClicked: Host.openPairing() }
-                                Button { text: qsTr("Close pairing"); onClicked: Host.closePairing() }
+                            RowLayout {
+                                Layout.topMargin: 14
+                                spacing: 8
+                                Button { compact: true; text: qsTr("New code"); icon.name: "view-refresh-symbolic"; onClicked: Host.openPairing() }
+                                Button { compact: true; text: qsTr("Close pairing"); onClicked: Host.closePairing() }
                             }
                         }
-                        // no code open
+                        // no code open (XT3): a 36 px lock tile, 13.5 / 600 and 12 / 17, the primary Pair a device… (32 px)
                         RowLayout {
                             visible: !(Host.pairing.state === "open" || Host.pairing.state === "wrong")
                             Layout.fillWidth: true
                             spacing: 14
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                implicitWidth: 36
+                                implicitHeight: 36
+                                radius: 8
+                                color: Theme.fill
+                                Icon { anchors.centerIn: parent; name: "system-lock-screen-symbolic"; size: 16; color: Theme.text }
+                            }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
@@ -330,18 +394,29 @@ Item {
                                     objectName: "pairing-heading"
                                     Layout.fillWidth: true
                                     text: parent.wrongCodes ? qsTr("Pairing closed") : qsTr("No pairing code is open")
-                                    font: Theme.font("heading")
+                                    font: Theme.font("body", { size: 13.5, weight: 600 })
                                     color: Theme.text
                                 }
-                                WrappedLabel {
+                                Text {
                                     Layout.fillWidth: true
                                     text: parent.wrongCodes ? qsTr("Someone typed three wrong codes, so pairing closed. Nobody can pair until you open it again.")
                                                             : qsTr("A code works once, for 5 minutes, and three wrong tries withdraw it.")
-                                    font: Theme.font("body")
+                                    font: Theme.font("caption", { weight: 400 })
+                                    lineHeight: 17
+                                    lineHeightMode: Text.FixedHeight
                                     color: Theme.text2
+                                    wrapMode: Text.Wrap
                                 }
                             }
-                            Button { objectName: "pair-button"; variant: "primary"; text: qsTr("Pair a device…"); onClicked: Host.openPairing() }
+                            Button {
+                                objectName: "pair-button"
+                                Layout.alignment: Qt.AlignVCenter
+                                variant: "primary"
+                                compact: true
+                                implicitHeight: 32
+                                text: qsTr("Pair a device…")
+                                onClicked: Host.openPairing()
+                            }
                         }
                     }
                 }
@@ -361,18 +436,25 @@ Item {
                     wrapMode: Text.Wrap
                 }
                 Repeater {
+                    // Not a row itself: hidden, so the group's hairlines fall only between the devices (the delegates
+                    // are the panel's children, not the Repeater's, and stay visible).
+                    visible: false
                     model: Host.paired
+                    // XT1, XT4: a 32 px tile with the OS glyph (laptop for a Mac), "macOS · Last used today, 10:42", the
+                    // Connected now chip and a red text Remove
                     ControlRow {
                         required property var modelData
                         Layout.fillWidth: true
+                        iconName: modelData.os === "mac" ? "computer-laptop-symbolic" : "video-display-symbolic"
                         text: modelData.name
                         description: (Fmt.osName(modelData.os ?? "") !== "" ? Fmt.osName(modelData.os) + " · " : "") + page.lastUsed(modelData.lastConnected ?? 0)
                         RowLayout {
-                            spacing: 8
-                            Text { visible: modelData.live; text: qsTr("Connected now"); font: Theme.font("caption"); color: Theme.accent }
+                            spacing: 6
+                            StatusChip { visible: !!modelData.live; Layout.alignment: Qt.AlignVCenter; tone: "accent"; text: qsTr("Connected now") }
                             Button {
                                 objectName: "remove-" + modelData.id
-                                variant: "destructive"
+                                Layout.alignment: Qt.AlignVCenter
+                                variant: "destructiveText"
                                 compact: true
                                 text: qsTr("Remove")
                                 Accessible.name: qsTr("Remove %1").arg(modelData.name)
@@ -437,10 +519,14 @@ Item {
             SettingsRowGroup {
                 visible: !page.linux
                 title: qsTr("Network")
-                // the firewall rule
+                // the firewall rule (XT6): a 32 px tile, warning for Public / blocked / waiting, accent with a check once
+                // allowed, and the Allowed chip
                 ControlRow {
                     visible: Host.networkPublic
                     Layout.fillWidth: true
+                    iconName: "network-wired-symbolic"
+                    iconColor: Theme.warning
+                    tileColor: Theme.warningSoft
                     text: qsTr("This network is Public")
                     description: qsTr("Remote control needs a Private network. Set this network to Private in Windows network settings.")
                     Button { text: qsTr("Network settings"); onClicked: Host.openNetworkSettings() }
@@ -448,6 +534,9 @@ Item {
                 ControlRow {
                     visible: !Host.networkPublic && Host.firewall === "blocked"
                     Layout.fillWidth: true
+                    iconName: "dialog-warning-symbolic"
+                    iconColor: Theme.warning
+                    tileColor: Theme.warningSoft
                     text: qsTr("The firewall is blocking %1").arg(page.brand)
                     description: qsTr("Other computers on your network can’t reach this one until you allow it.")
                     Button { objectName: "allow-firewall"; variant: "primary"; text: qsTr("Allow…"); onClicked: Host.allowFirewall() }
@@ -455,16 +544,23 @@ Item {
                 ControlRow {
                     visible: !Host.networkPublic && Host.firewall === "wait"
                     Layout.fillWidth: true
+                    iconName: "dialog-warning-symbolic"
+                    iconColor: Theme.warning
+                    tileColor: Theme.warningSoft
                     text: qsTr("Waiting for Windows to ask…")
                     description: qsTr("Other computers on your network can’t reach this one until you allow it.")
-                    Spinner { color: Theme.accent }
+                    Spinner { size: 18 }
                 }
                 ControlRow {
+                    objectName: "firewall-allowed"
                     visible: !Host.networkPublic && Host.firewall === "ok"
                     Layout.fillWidth: true
+                    iconName: "object-select-symbolic"
+                    iconColor: Theme.accentInk
+                    tileColor: Theme.accentSoft
                     text: qsTr("Allowed on private networks")
                     description: qsTr("Windows Firewall allows it. Public networks stay blocked.")
-                    Icon { name: "object-select-symbolic"; size: 18; color: Theme.accent }
+                    StatusChip { tone: "success"; iconName: "object-select-symbolic"; text: qsTr("Allowed") }
                 }
                 ControlRow {
                     visible: Host.address !== ""
@@ -474,7 +570,7 @@ Item {
                     I18nAudit.userContent: true
                     Row {
                         spacing: 6
-                        Button { objectName: "copy-address"; text: qsTr("Copy"); onClicked: Host.copyAddress(false) }
+                        Button { objectName: "copy-address"; compact: true; text: qsTr("Copy"); onClicked: Host.copyAddress(false) }
                         IconButton {
                             id: addressMore
                             objectName: "address-more"
@@ -492,6 +588,7 @@ Item {
                 visible: page.linux && !page.unavailable
                 title: qsTr("Limits")
                 Repeater {
+                    visible: false   // not a row: see Paired devices
                     // The lock line depends on the desktop: GNOME ends the session on lock, KDE keeps it and shows the lock screen.
                     model: {
                         const lines = [qsTr("This computer keeps its own resolution. The picture is scaled to fit the other computer’s window."),
@@ -517,14 +614,23 @@ Item {
                 }
             }
 
-            Text {
+            // XT4: a 14 px lock in text 3, 8 px, then 12 / 17 text 2
+            RowLayout {
                 visible: !page.linux
                 Layout.fillWidth: true
                 Layout.leftMargin: 4
-                text: qsTr("Lock, sign-in and UAC screens can’t be shown or controlled remotely.")
-                font: Theme.font("caption")
-                color: Theme.text2
-                wrapMode: Text.Wrap
+                Layout.rightMargin: 4
+                spacing: 8
+                Icon { Layout.alignment: Qt.AlignTop; Layout.topMargin: 1; name: "system-lock-screen-symbolic"; size: 14; color: Theme.text3 }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Lock, sign-in and UAC screens can’t be shown or controlled remotely.")
+                    font: Theme.font("caption", { weight: 400 })
+                    lineHeight: 17
+                    lineHeightMode: Text.FixedHeight
+                    color: Theme.text2
+                    wrapMode: Text.Wrap
+                }
             }
         }
     }

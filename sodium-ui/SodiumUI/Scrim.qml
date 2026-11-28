@@ -7,7 +7,11 @@ import QtQuick
 // and follows the window's squircle corners at the bottom. Fades with its popup
 // (P4Motion DL2): in linearly over 120 ms, out on the exit curve (160 ms); with Reduce
 // motion 120 ms both ways. Internal: ContentDialog and Sheet use it as their
-// T.Overlay.modal (Qt sets its opacity to 1 and 0; this Behavior animates that).
+// T.Overlay.modeless (Qt sets its opacity to 1 and 0; this Behavior animates that).
+//
+// Those popups aren't modal, because a modal popup takes every press in the window, the title bar's
+// too, and the window could no longer be moved. The scrim blocks the body itself (`blocking`): presses,
+// hover and the wheel stop here, and only the dimmed part does it, so the title bar above stays live.
 Item {
     id: scrim
 
@@ -16,6 +20,8 @@ Item {
     property real dimTop: 0
     /// The window's corner radius (0: square, e.g. a full-screen layer).
     property real radius: 0
+    /// Input under the dim goes nowhere (the popup's own content is above the scrim and unaffected).
+    property bool blocking: true
 
     Behavior on opacity {
         id: fade
@@ -50,6 +56,14 @@ Item {
             visible: scrim.radius <= 0
             anchors.fill: parent
             color: scrim.color
+        }
+        MouseArea {
+            anchors.fill: parent
+            enabled: scrim.blocking && scrim.visible
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            preventStealing: true
+            onWheel: wheel => wheel.accepted = true
         }
     }
 }

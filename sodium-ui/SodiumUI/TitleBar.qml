@@ -45,8 +45,13 @@ Item {
     /// Its WindowControls (maximise state and sodiumwm: `controls.maximized`, `controls.wm`).
     readonly property alias controls: windowControls
     readonly property var metrics: Theme.metrics.titleBar
+    /// A sheet or content dialog is open over the window body (AppWindow.popupsOpen): the bar's content and trailing
+    /// actions are off; dragging, the double click and the window controls keep working.
+    readonly property bool blocked: !!window && (window.popupsOpen ?? 0) > 0
+    /// Windows 11 chrome (AppWindow.titleBarHeight): a 40 px bar whose caption buttons sit flush against the right edge.
+    readonly property bool windowsCaption: !!window && window.chrome !== undefined && window.chrome !== null
 
-    implicitHeight: metrics.height
+    implicitHeight: window && window.titleBarHeight !== undefined ? window.titleBarHeight : metrics.height
     implicitWidth: 320
 
     /// Maximise or restore (through sodiumwm while it runs: WindowControls).
@@ -84,7 +89,7 @@ Item {
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: bar.metrics.paddingLeft
-        anchors.rightMargin: bar.metrics.paddingRight
+        anchors.rightMargin: bar.windowsCaption && bar.showControls ? 0 : bar.metrics.paddingRight
         spacing: bar.metrics.gap
 
         StyledText {
@@ -102,19 +107,28 @@ Item {
         RowLayout {
             id: contentRow
             visible: children.length > 0
+            enabled: !bar.blocked
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: bar.metrics.gap
+        }
+        // The content row is only as wide as its items (a layout's maximum is its children's), so without this the
+        // leftover width would land after the window controls, which must sit flush right.
+        Item {
+            visible: contentRow.visible
+            Layout.fillWidth: true
         }
 
         RowLayout {
             id: trailingRow
             visible: children.length > 0
+            enabled: !bar.blocked
             spacing: bar.metrics.gap
         }
 
         Rectangle {
-            visible: trailingRow.children.length > 0 && bar.showControls
+            // Windows 11's bar has no separator before its caption buttons.
+            visible: trailingRow.children.length > 0 && bar.showControls && !bar.windowsCaption
             Layout.preferredWidth: bar.metrics.separator[0]
             Layout.preferredHeight: bar.metrics.separator[1]
             Layout.leftMargin: 4
@@ -130,6 +144,8 @@ Item {
             showMinimize: bar.showMinimize
             showMaximize: bar.showMaximize
             previewState: bar.previewState
+            windowsStyle: bar.windowsCaption
+            Layout.fillHeight: bar.windowsCaption
         }
     }
 

@@ -29,6 +29,11 @@ Item {
     default property Item control
     /// Lines the label may take beside the control before the control moves under it (2).
     property int labelLines: metrics.labelLines ?? 2
+    /// A leading 32 px tile (radius 8, white 7 %) with this 16 px glyph, before the text (paired devices, the network row:
+    /// RemoteXpHost XT3, XT4). `iconColor` and `tileColor` tint it (the network row's accent tile).
+    property string iconName: ""
+    property color iconColor: Theme.text
+    property color tileColor: Theme.fill
 
     readonly property var metrics: Theme.metrics.controls.controlRow ?? ({ paddingX: 16, paddingY: 11, gap: 12, minHeight: 46, labelLines: 2, descriptionGap: 2 })
     readonly property real _controlWidth: control && control.visible ? control.implicitWidth : 0
@@ -46,9 +51,10 @@ Item {
     StyledText {
         id: probe
         visible: false
-        width: root._besideWidth
+        width: root._besideWidth - (root.iconName !== "" ? 44 : 0)
         text: root.text
         style: "body"
+        font: Theme.font("body", { size: 13.5 })
         wrapMode: Text.Wrap
     }
 
@@ -63,6 +69,19 @@ Item {
         columnSpacing: root.metrics.gap
         rowSpacing: 8
 
+        RowLayout {
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignVCenter
+        spacing: 12
+        Rectangle {
+            visible: root.iconName !== ""
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: 32
+            implicitHeight: 32
+            radius: 8
+            color: root.tileColor
+            Icon { anchors.centerIn: parent; name: root.iconName; size: 16; color: root.iconColor }
+        }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
@@ -73,6 +92,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.text
                 style: "body"
+                font: Theme.font("body", { size: 13.5 })   // the boards' row label (RemoteXpClient2, RemoteXpHost)
             }
             StyledText {
                 Layout.fillWidth: true
@@ -82,6 +102,7 @@ Item {
                 color: Theme.text2
                 wrapMode: Text.Wrap
             }
+        }
         }
         Item {
             id: controlSlot
