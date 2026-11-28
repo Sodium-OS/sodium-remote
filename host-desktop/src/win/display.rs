@@ -133,3 +133,52 @@ pub fn outputs() -> Vec<Output> {
 pub fn list() -> Vec<Display> {
     outputs().into_iter().map(|o| o.display).collect()
 }
+
+/// A GPU that can render the matched display: its LUID and name.
+#[derive(Clone, Debug)]
+pub struct RenderGpu {
+    pub luid: windows::Win32::Foundation::LUID,
+    pub name: String,
+}
+
+const VENDOR_NVIDIA: u32 = 0x10DE;
+const VENDOR_AMD: u32 = 0x1002;
+const VENDOR_INTEL: u32 = 0x8086;
+
+/// The GPU the matched display should render on: the hardware GPU (NVIDIA, AMD or Intel) with the
+/// most dedicated video memory, which on a PC with a discrete card and an integrated one is the
+/// discrete card, so capture and its video encoder (NVENC, AMF) work on the same GPU that draws the
+/// desktop. Left to itself, Windows renders an indirect display on whichever adapter it likes (often
+/// the integrated one), and every frame then crosses between GPUs.
+///
+/// `SODIUM_REMOTE_RENDER_GPU`: part of a GPU's name ("Intel", "RTX") picks that GPU instead; "off"
+/// leaves the choice to Windows.
+pub fn render_gpu() -> Option<RenderGpu> {
+    use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_FLAG_SOFTWARE;
+    let want = std::env::var("SODIUM_REMOTE_RENDER_GPU").ok().filter(|s| !s.is_empty());
+    if want.as_deref().is_some_and(|w| w.eq_ignore_ascii_case("off")) {
+        return None;
+    }
+    let factory = unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }.ok()?;
+    let mut best: Option<(u64, RenderGpu)> = None;
+    for a in 0.. {
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(a) }) else { break };
+        let Ok(d) = (unsafe { adapter.GetDesc1() }) else { continue };
+        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || ![VENDOR_NVIDIA, VENDOR_AMD, VENDOR_INTEL].contains(&d.VendorId) {
+            continue;
+        }
+        let name = wide(&d.Description);
+        let gpu = RenderGpu { luid: d.AdapterLuid, name: name.clone() };
+        if let Some(w) = &want {
+            if name.to_lowercase().contains(&w.to_lowercase()) {
+                return Some(gpu);
+            }
+            continue;
+        }
+        let vram = d.DedicatedVideoMemory as u64;
+        if best.as_ref().is_none_or(|(v, _)| vram > *v) {
+            best = Some((vram, gpu));
+        }
+    }
+    best.map(|(_, g)| g)
+}
