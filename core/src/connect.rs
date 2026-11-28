@@ -1435,7 +1435,10 @@ impl HostBrain {
         match c {
             HostCmd::OpenPairing(code, reply) => {
                 let old = self.window.as_mut().and_then(|w| w.rdv_pairing.take());
-                self.close_window("cancelled");
+                // A new code replaces the open one without a PairingClosed: that event travels to the app on another
+                // path than the new window's code and could arrive after it, leaving the app showing "No pairing code
+                // is open" (and its code file deleted) while the new window is open.
+                self.end_window();
                 let code = code.unwrap_or_else(pairing::new_code);
                 let w = HostWindow::new(self.key.clone(), self.name.clone(), code.clone(), Instant::now());
                 self.window = Some(Window { w, rdv_pairing: None, lan_conn: None });
@@ -1554,7 +1557,14 @@ impl HostBrain {
     }
 
     fn close_window(&mut self, reason: &str) {
-        let Some(w) = self.window.take() else { return };
+        if self.end_window() {
+            self.emit(HostEvent::PairingClosed { reason: reason.into() });
+        }
+    }
+
+    /// Ends the pairing window, if one is open, without saying so; whether there was one.
+    fn end_window(&mut self) -> bool {
+        let Some(w) = self.window.take() else { return false };
         if let (Some(p), Some(rdv)) = (w.rdv_pairing, self.rdv()) {
             tokio::spawn(async move {
                 let _ = rdv.pair_close(&p).await;
@@ -1568,7 +1578,7 @@ impl HostBrain {
         if let Some(a) = &mut self.advertiser {
             let _ = a.set_pairing(false);
         }
-        self.emit(HostEvent::PairingClosed { reason: reason.into() });
+        true
     }
 
     fn after_attempt(&mut self) {
