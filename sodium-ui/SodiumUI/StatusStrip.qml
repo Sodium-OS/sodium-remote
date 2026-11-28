@@ -18,6 +18,8 @@ Item {
 
     property string leftText: ""
     property string rightText: ""
+    /// The trailing text's colour: text 3, or a state's (amber "unreachable" in Remote, RemoteRelPaths RP2).
+    property color rightColor: Theme.text3
     /// Custom content in a RowLayout (replaces the two texts).
     default property alias content: row.data
     readonly property var metrics: Theme.metrics.statusStrip
@@ -63,7 +65,7 @@ Item {
             Layout.fillWidth: strip.wrapped
             text: strip.rightText
             style: "status"
-            color: Theme.text3
+            color: strip.rightColor
             wrapMode: Text.Wrap
         }
     }

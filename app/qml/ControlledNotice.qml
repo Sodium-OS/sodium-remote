@@ -13,11 +13,12 @@ Window {
 
     property string who: ""
     property real since: 0
+    readonly property string brand: "Sodium Remote"
 
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    width: 372
-    height: body.implicitHeight + 32
+    width: 360
+    height: body.implicitHeight + 26
     visible: false
     objectName: "controlled-notice"
 
@@ -45,8 +46,10 @@ Window {
         resizable: false
     }
 
+    // RemoteXpPresence XP2: 360 wide, radius 8 (DWM's own corner), padding 12 14 14, the Acrylic backdrop under the fill.
     Rectangle {
         anchors.fill: parent
+        radius: 8
         color: chrome.backdropActive ? Theme.menu : Theme.surfaceSolid
         border.width: 1
         border.color: Theme.hairline
@@ -54,31 +57,84 @@ Window {
 
     ColumnLayout {
         id: body
-        x: 16
-        y: 16
-        width: parent.width - 32
-        spacing: 10
+        x: 14
+        y: 12
+        width: parent.width - 28
+        spacing: 0
+        // the source line: the 16 px app tile, "Sodium Remote" 12 px text 2, and the 24 px close
         RowLayout {
-            spacing: 10
-            Icon { name: "sodiumshell-remote-symbolic"; size: 22; color: Theme.accent }
-            WrappedLabel {
+            Layout.fillWidth: true
+            spacing: 8
+            Rectangle {
+                implicitWidth: 16
+                implicitHeight: 16
+                radius: 5
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#8E9BFF" }
+                    GradientStop { position: 1; color: "#4E5CD8" }
+                }
+                Icon { anchors.centerIn: parent; name: "sodiumshell-remote-symbolic"; size: 10; color: "#ffffff" }
+            }
+            Text {
                 Layout.fillWidth: true
-                text: qsTr("%1 is controlling this computer").arg(win.who)
-                font: Theme.font("heading")
-                color: Theme.text
+                text: win.brand
+                font: Theme.font("caption", { weight: 400 })
+                color: Theme.text2
+                elide: Text.ElideRight
+            }
+            IconButton {
+                objectName: "notice-close"
+                implicitWidth: 24
+                implicitHeight: 24
+                icon.name: "window-close-symbolic"
+                icon.width: 12
+                icon.height: 12
+                tooltip: qsTr("Dismiss")
+                onClicked: win.hide()
             }
         }
-        Text {
+        WrappedLabel {
             Layout.fillWidth: true
+            Layout.topMargin: 8
+            text: qsTr("%1 is controlling this computer").arg(win.who)
+            font: Theme.font("heading", { size: 14 })
+            color: Theme.text
+        }
+        Text {
+            // The board says "Connected at 10:42 over a direct path.": the route needs the host controller to send it (announce() gets
+            // the name and the time only), so the time alone for now.
+            Layout.fillWidth: true
+            Layout.topMargin: 3
             text: win.since > 0 ? qsTr("Connected at %1. You can still use the keyboard and mouse.").arg(Format.timeOfDay(new Date(win.since * 1000))) : qsTr("You can still use the keyboard and mouse.")
-            font: Theme.font("body")
+            font: Theme.font("small")
+            lineHeight: 17
+            lineHeightMode: Text.FixedHeight
             color: Theme.text2
             wrapMode: Text.Wrap
         }
-        ButtonRow {
+        // two equal-width 32 px buttons, 8 px apart
+        RowLayout {
             Layout.fillWidth: true
-            Button { objectName: "notice-disconnect"; variant: "destructive"; compact: true; text: qsTr("Disconnect"); onClicked: { Host.disconnectClient(); win.hide() } }
-            Button { objectName: "notice-dismiss"; compact: true; text: qsTr("Dismiss"); onClicked: win.hide() }
+            Layout.topMargin: 12
+            spacing: 8
+            uniformCellSizes: true
+            Button {
+                objectName: "notice-disconnect"
+                Layout.fillWidth: true
+                variant: "destructive"
+                compact: true
+                implicitHeight: 32
+                text: qsTr("Disconnect")
+                onClicked: { Host.disconnectClient(); win.hide() }
+            }
+            Button {
+                objectName: "notice-dismiss"
+                Layout.fillWidth: true
+                compact: true
+                implicitHeight: 32
+                text: qsTr("Dismiss")
+                onClicked: win.hide()
+            }
         }
     }
 }

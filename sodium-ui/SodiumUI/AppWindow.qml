@@ -41,6 +41,13 @@ Window {
     property var chrome: null
     /// "mica" (list and settings windows) or "acrylic"; "none" is an opaque window.
     property string backdrop: "mica"
+    /// How many sheets and content dialogs are open over the body (Sheet, ContentDialog keep it). While any is, the
+    /// title bar's own content and actions are off, but the bar still moves the window and its controls still work.
+    property int popupsOpen: 0
+    /// The title bar's height: Windows 11's 40 px bar with its caption buttons where the native WindowChrome draws
+    /// the frame (RemoteXpClient XC1: "a 40 px bar … the 46 px caption buttons flush right"), our 48 px bar elsewhere.
+    /// TitleBar takes it, and Sheet and ContentDialog dim and hang from under it.
+    readonly property real titleBarHeight: chrome !== null ? (Theme.metrics.titleBar.windowsHeight ?? 40) : Theme.metrics.titleBar.height
     Component.onCompleted: {
         if (Qt.platform.os === "windows") {
             try {

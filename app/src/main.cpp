@@ -119,6 +119,11 @@ int main(int argc, char *argv[])
         return rh_matched_display_admin(action.constData(), log.constData());
     }
 #endif
+#ifdef Q_OS_WIN
+    // Text as Windows draws it (DirectWrite), the way the boards render in a browser. Qt Quick's own distance-field text
+    // draws Inter visibly lighter and greyer on Windows (the same as QML_DISABLE_DISTANCEFIELD=1).
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+#endif
     QGuiApplication app(argc, argv);
     app.setApplicationName(QString::fromLatin1(brand::AppBinaryName));
     app.setApplicationVersion(QStringLiteral(REMOTE_VERSION));

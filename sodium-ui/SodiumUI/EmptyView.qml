@@ -81,12 +81,26 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
-        RowLayout {
+        // The actions side by side, or one above the other, each centered, when the row doesn't fit the width.
+        GridLayout {
             id: actionRow
+            readonly property real rowWidth: {
+                let w = 0, n = 0
+                for (const c of children)
+                    if (c.visible) { w += c.implicitWidth; n++ }
+                return w + Math.max(0, n - 1) * columnSpacing
+            }
+            readonly property bool stacked: rowWidth > view.width - 2 * view.metrics.padding
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 6
             visible: children.length > 0
-            spacing: 8
+            columns: stacked ? 1 : Math.max(1, children.length)
+            columnSpacing: 8
+            rowSpacing: 6
+            onChildrenChanged: {
+                for (const c of children)
+                    c.Layout.alignment = Qt.AlignHCenter
+            }
         }
     }
 }

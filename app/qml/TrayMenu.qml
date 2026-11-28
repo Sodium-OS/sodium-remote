@@ -5,9 +5,10 @@ import QtQuick.Layouts
 import QtQuick.Window
 import SodiumUI
 
-// The tray icon's menu: who is connected (a card with a red Disconnect) or the state, then
-// Open Sodium Remote, Allow remote control, Pair a device…, Start at login, Quit. Its own small window with an
-// Acrylic backdrop (DWMSBT_TRANSIENTWINDOW), not a Win32 menu; it closes when it loses the focus.
+// The tray icon's menu (RemoteXpPresence XP1): the app and its state, who is connected (a card with a soft red
+// Disconnect), then Open Sodium Remote, Allow remote control, Pair a device…, Start at login, Quit, each with a leading
+// glyph. Its own small window with an Acrylic backdrop (DWMSBT_TRANSIENTWINDOW), not a Win32 menu; it closes when it
+// loses the focus.
 Window {
     id: win
 
@@ -16,7 +17,7 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
     width: 288
-    height: col.implicitHeight + 16
+    height: col.implicitHeight + 12
     visible: false
     objectName: "tray-menu"
 
@@ -25,7 +26,7 @@ Window {
     // from it, next to the icon and inside the work area.
     function popupAt(ax, ay, wx, wy, ww, wh) {
         const m = 8
-        const h = col.implicitHeight + 16   // not `height` yet: it only follows while the window is shown
+        const h = col.implicitHeight + 12   // not `height` yet: it only follows while the window is shown
         const clampX = v => Math.max(wx + m, Math.min(v, wx + ww - width - m))
         const clampY = v => Math.max(wy + m, Math.min(v, wy + wh - h - m))
         if (ay < wy) {                      // taskbar on top
@@ -51,99 +52,186 @@ Window {
         resizable: false
     }
 
+    // RemoteXpPresence XP1: 288 wide, padding 6, the window's own fill over the Acrylic backdrop. The board's radius is 14,
+    // but DWM rounds this window at its fixed 8 px (DWMWCP_ROUND), so the fill and its hairline follow DWM's corner.
     Rectangle {
         anchors.fill: parent
+        radius: 8
         color: chrome.backdropActive ? Theme.menu : Theme.surfaceSolid
         border.width: 1
         border.color: Theme.hairline
     }
 
+    // An item: 30 px, radius 7, padding 0 10, a 16 px leading glyph (or check), 10 px, 13 px text.
     component Item2: Rectangle {
         id: item
         property string label
-        property bool check: false
-        property bool checked: false
+        /// The leading glyph; empty leaves the column blank (an unchecked check item).
+        property string iconName: ""
         signal triggered()
         Layout.fillWidth: true
-        implicitHeight: 34
-        radius: 8
-        color: mouse.containsMouse ? Theme.fill : "transparent"
+        implicitHeight: 30
+        radius: 7
+        color: enabled && mouse.containsMouse ? Theme.hover : "transparent"
+        Accessible.role: Accessible.MenuItem
+        Accessible.name: label
+        Accessible.onPressAction: if (enabled) item.triggered()
+        Icon {
+            anchors.verticalCenter: parent.verticalCenter
+            x: 10
+            visible: item.iconName !== ""
+            name: item.iconName
+            size: 16
+            color: item.enabled ? Theme.text : Theme.textMuted
+        }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            x: 12
-            width: parent.width - 24 - (item.check ? 24 : 0)
+            x: 36
+            width: parent.width - 46
             text: item.label
-            font: Theme.font("body")
-            color: Theme.text
-            wrapMode: Text.Wrap
+            font: Theme.font("menu")
+            color: item.enabled ? Theme.text : Theme.textMuted
+            elide: Text.ElideRight
         }
-        Icon {
-            visible: item.check && item.checked
-            anchors.verticalCenter: parent.verticalCenter
-            x: parent.width - 30
-            name: "object-select-symbolic"
-            size: 16
-            color: Theme.accent
-        }
-        MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; onClicked: { item.triggered(); } }
+        MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; enabled: item.enabled; onClicked: item.triggered() }
+    }
+    component Separator: Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: 8
+        Layout.rightMargin: 8
+        Layout.topMargin: 5
+        Layout.bottomMargin: 5
+        implicitHeight: 1
+        color: Theme.divider
     }
 
     ColumnLayout {
         id: col
-        x: 8
-        y: 8
-        width: parent.width - 16
-        spacing: 2
+        x: 6
+        y: 6
+        width: parent.width - 12
+        spacing: 0
 
-        // the state, or who is connected
-        Rectangle {
+        // the header: the 30 px app tile, "Sodium Remote" 13 / 600 and the state line with its 6 px dot
+        RowLayout {
             Layout.fillWidth: true
-            implicitHeight: stateCol.implicitHeight + 20
-            radius: 10
-            color: Host.controlled ? Theme.accentSoft : Theme.fill
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.topMargin: 8
+            Layout.bottomMargin: 8
+            spacing: 10
+            Rectangle {
+                implicitWidth: 30
+                implicitHeight: 30
+                radius: 9
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#8E9BFF" }
+                    GradientStop { position: 1; color: "#4E5CD8" }
+                }
+                Icon { anchors.centerIn: parent; name: "sodiumshell-remote-symbolic"; size: 15; color: "#ffffff" }
+            }
             ColumnLayout {
-                id: stateCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
+                Layout.fillWidth: true
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: win.brand
+                    font: Theme.font("body", { weight: 600 })
+                    color: Theme.text
+                    elide: Text.ElideRight
+                }
                 RowLayout {
-                    spacing: 8
+                    Layout.fillWidth: true
+                    spacing: 6
                     Rectangle {
-                        width: 8; height: 8; radius: 4
-                        color: Host.controlled || Host.state === "on" ? "#34D399" : Theme.text3
+                        implicitWidth: 6; implicitHeight: 6; radius: 3
+                        color: Host.controlled ? Theme.accentInk : Host.state === "on" ? Theme.success : Theme.text3
                     }
                     Text {
+                        objectName: "tray-state"
                         Layout.fillWidth: true
                         text: Host.controlled ? qsTr("%1 is connected").arg(Host.controller.name ?? "")
                             : Host.state === "on" ? qsTr("Remote control is on") : qsTr("Remote control is off")
-                        font: Theme.font("heading")
-                        color: Theme.text
-                        wrapMode: Text.Wrap
+                        font: Theme.font("caption", { weight: 400 })
+                        lineHeight: 16
+                        lineHeightMode: Text.FixedHeight
+                        color: Theme.text2
+                        elide: Text.ElideRight
                     }
                 }
-                Text {
-                    visible: Host.controlled
+            }
+        }
+        // while controlled: who, since when, and the soft red Disconnect at the right
+        Rectangle {
+            visible: Host.controlled
+            Layout.fillWidth: true
+            Layout.leftMargin: 4
+            Layout.rightMargin: 4
+            Layout.topMargin: 2
+            Layout.bottomMargin: 6
+            implicitHeight: who.implicitHeight + 20
+            radius: 10
+            color: Theme.fill
+            RowLayout {
+                id: who
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 10
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: Host.controlled && (Host.controller.since ?? 0) > 0 ? qsTr("Since %1").arg(Format.timeOfDay(new Date(Host.controller.since * 1000))) : ""
-                    font: Theme.font("caption")
-                    color: Theme.text2
+                    spacing: 0
+                    Text {
+                        Layout.fillWidth: true
+                        text: Host.controller.name ?? ""
+                        font: Theme.font("small", { weight: 600 })
+                        lineHeight: 17
+                        lineHeightMode: Text.FixedHeight
+                        color: Theme.text
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        visible: text !== ""
+                        Layout.fillWidth: true
+                        text: Host.controlled && (Host.controller.since ?? 0) > 0 ? qsTr("Since %1").arg(Format.timeOfDay(new Date(Host.controller.since * 1000))) : ""
+                        font: Theme.font("caption", { weight: 400 })
+                        lineHeight: 16
+                        lineHeightMode: Text.FixedHeight
+                        color: Theme.text2
+                    }
                 }
                 Button {
-                    visible: Host.controlled
                     objectName: "tray-disconnect"
-                    Layout.fillWidth: true
-                    variant: "destructiveSolid"
+                    Layout.alignment: Qt.AlignVCenter
+                    variant: "destructive"
                     compact: true
                     text: qsTr("Disconnect")
                     onClicked: { Host.disconnectClient(); win.hide() }
                 }
             }
         }
-        Item2 { label: qsTr("Open %1").arg(win.brand); onTriggered: { win.hide(); Win.openMain() } }
-        Item2 { label: qsTr("Allow remote control"); check: true; checked: Host.enabled; onTriggered: { Host.setEnabled(!Host.enabled); win.hide() } }
-        Item2 { visible: Host.state === "on"; Layout.preferredHeight: visible ? 34 : 0; label: qsTr("Pair a device…"); onTriggered: { win.hide(); Win.pairDevice() } }
-        Item2 { label: qsTr("Start at login"); check: true; checked: Host.startAtLogin; onTriggered: Host.setStartAtLogin(!Host.startAtLogin) }
-        Rectangle { Layout.fillWidth: true; Layout.topMargin: 2; Layout.bottomMargin: 2; height: 1; color: Theme.divider }
-        Item2 { label: qsTr("Quit %1").arg(win.brand); onTriggered: Win.quit() }
+        Item2 { iconName: "sodiumshell-remote-symbolic"; label: qsTr("Open %1").arg(win.brand); onTriggered: { win.hide(); Win.openMain() } }
+        Separator { }
+        Item2 {
+            objectName: "tray-allow"
+            iconName: Host.enabled ? "object-select-symbolic" : "system-lock-screen-symbolic"
+            label: qsTr("Allow remote control")
+            Accessible.role: Accessible.CheckBox
+            Accessible.checkable: true
+            Accessible.checked: Host.enabled
+            onTriggered: { Host.setEnabled(!Host.enabled); win.hide() }
+        }
+        // dimmed while hosting is off (XP1 Off): it opens a code only once remote control is on
+        Item2 { objectName: "tray-pair"; enabled: Host.state === "on"; iconName: "list-add-symbolic"; label: qsTr("Pair a device…"); onTriggered: { win.hide(); Win.pairDevice() } }
+        Item2 {
+            objectName: "tray-login"
+            iconName: Host.startAtLogin ? "object-select-symbolic" : ""
+            label: qsTr("Start at login")
+            Accessible.role: Accessible.CheckBox
+            Accessible.checkable: true
+            Accessible.checked: Host.startAtLogin
+            onTriggered: Host.setStartAtLogin(!Host.startAtLogin)
+        }
+        Separator { }
+        Item2 { iconName: "application-exit-symbolic"; label: qsTr("Quit %1").arg(win.brand); onTriggered: Win.quit() }
     }
 }

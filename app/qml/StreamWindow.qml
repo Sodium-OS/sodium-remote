@@ -30,6 +30,18 @@ Window {
     function openMenu(which) { which === "keyboard" ? bar.openKeyboard() : which === "displays" ? bar.openDisplays() : bar.closeMenus() }
     readonly property string state: Remote.sessionState
     readonly property bool showsPicture: state === "streaming" || state === "reconnecting"
+    /// Connecting: the card shows after 600 ms (RemoteXpClient2 XS4), so a quick connection never flashes it.
+    readonly property bool connecting: state === "connecting" || state === "connected"
+    property bool connectingCardDue: false
+    onConnectingChanged: {
+        connectingCardDue = false
+        if (connecting)
+            connectingDelay.restart()
+        else
+            connectingDelay.stop()
+    }
+    /// The path, as the bar's chip says it ("LAN · 2 ms"): the connecting card's value for "Pick the fastest path".
+    readonly property string routeText: Fmt.routeChip(Remote.route, Remote.rttMs)
     /// In full screen the bar hides until the pointer reaches the top edge, or the keyboard was given back.
     property bool reveal: false
     readonly property bool barShown: !fullscreen || reveal || !Remote.capture || bar.menuOpen
@@ -63,7 +75,8 @@ Window {
         Remote.updateView(0, videoY, width, Math.max(1, height - videoY), devicePixelRatio, fullscreen)
         const rects = []
         if (barShown)
-            rects.push({ x: 0, y: 0, w: width, h: barHeight })
+            rects.push(bar.pill ? { x: Math.floor(bar.x), y: 0, w: Math.ceil(bar.width) + 1, h: barHeight }
+                                : { x: 0, y: 0, w: width, h: barHeight })
         // A menu, the secure-screen card or a card over the picture: the pointer belongs to the app, not the computer.
         // On Windows an open menu takes only its own rectangle (and shadow), so the picture stays visible around it; a
         // press in the picture then closes the menu (the engine reports it) and goes no further.
@@ -114,6 +127,11 @@ Window {
     onClosing: Remote.clearSession()
 
     Timer {
+        id: connectingDelay
+        interval: 600
+        onTriggered: win.connectingCardDue = true
+    }
+    Timer {
         id: startTimer
         interval: 150
         onTriggered: {
@@ -137,6 +155,9 @@ Window {
         function onSessionChanged() {
             if (Remote.sessionState === "idle" && win.visible && !win.retrying)
                 win.hide()
+            // The reconnecting pill takes the toast's place.
+            if (Remote.sessionState === "reconnecting")
+                backToast.visible = false
             win.pushView()
         }
         function onSecureChanged() {
@@ -154,10 +175,10 @@ Window {
     Item {
         anchors.fill: parent
 
-        // Solid until there is a picture to show through.
+        // Solid until there is a picture to show through (the boards' #07080C behind the cards).
         Rectangle {
             anchors.fill: parent
-            color: "#000000"
+            color: "#07080C"
             visible: !win.showsPicture
         }
 
@@ -169,15 +190,18 @@ Window {
 
             ConnectingCard {
                 anchors.centerIn: parent
-                width: Math.min(400, parent.width - 48)
-                visible: win.state === "connecting" || win.state === "connected"
+                width: Math.min(implicitWidth, parent.width - 48)
+                visible: win.connecting && win.connectingCardDue
                 hostName: Remote.hostName
                 phase: win.state === "connected" ? 1 : 0
+                // What the controller knows: the path once connected. The other values, the network line and the
+                // path candidates wait for engine events.
+                values: ["", win.state === "connected" ? win.routeText : "", "", ""]
                 onCancelled: Remote.disconnectSession()
             }
             FailureCard {
                 anchors.centerIn: parent
-                width: Math.min(400, parent.width - 48)
+                width: Math.min(implicitWidth, parent.width - 48)
                 visible: win.state === "failed" || win.state === "ended"
                 failure: Remote.failure
                 hostName: Remote.hostName
@@ -190,98 +214,74 @@ Window {
             }
         }
 
-        // The "reconnecting" pill over the picture.
-        Rectangle {
+        // The "reconnecting" pill over the picture (RemoteXpClient2 XS7): 36 px, a spinner, 13 / 500.
+        StatusToast {
+            objectName: "reconnecting-pill"
             visible: win.state === "reconnecting"
             anchors.horizontalCenter: parent.horizontalCenter
             y: win.videoY + 14
-            implicitWidth: pillText.implicitWidth + 28
-            implicitHeight: 32
-            radius: 16
-            color: Theme.surfaceSolid
-            border.width: 1
-            border.color: Theme.hairline
-            Text {
-                id: pillText
-                anchors.centerIn: parent
-                text: Remote.route === "lost" ? qsTr("Connection lost · retrying") : qsTr("Reconnecting…")
-                font: Theme.font("body")
-                color: Theme.text
-            }
+            pill: true
+            busy: true
+            text: Remote.route === "lost" ? qsTr("Connection lost · retrying") : qsTr("Reconnecting…")
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
 
         // The secure screen (a lock, sign-in or UAC screen on the computer): nothing to show or drive.
+        // RemoteXpHud XH6, XH9: a 380 px stream card with the amber lock tile, and "Waiting for the desktop…" with a
+        // spinner under the sentence. (The picture is a native surface: no blur behind the card, a dimming scrim.)
         Rectangle {
             objectName: "secure-screen"
             anchors.fill: parent
             anchors.topMargin: win.videoY
             visible: Remote.secureScreen && win.showsPicture
             color: Qt.rgba(0, 0, 0, 0.72)
-            Rectangle {
+            StreamCard {
                 anchors.centerIn: parent
-                width: Math.min(460, parent.width - 48)
-                implicitHeight: secureCol.implicitHeight + 48
-                height: implicitHeight
-                radius: 16
-                color: Theme.dialog
-                border.width: 1
-                border.color: Theme.hairline
-                ColumnLayout {
-                    id: secureCol
-                    anchors.fill: parent
-                    anchors.margins: 24
-                    spacing: 10
-                    Icon { Layout.alignment: Qt.AlignHCenter; name: "system-lock-screen-symbolic"; size: 32; color: Theme.warning }
-                    WrappedLabel {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("%1 is showing a secure screen").arg(Remote.hostName)
-                        font: Theme.font("heading")
-                        color: Theme.text
-                    }
+                implicitWidth: 380
+                width: Math.min(implicitWidth, parent.width - 48)
+                tone: "warning"
+                iconName: "system-lock-screen-symbolic"
+                title: qsTr("%1 is showing a secure screen").arg(Remote.hostName)
+                text: Remote.hostOs === "mac"
+                    ? qsTr("Its lock screen can’t be shown or controlled from here. The session resumes when the desktop is back.")
+                    : qsTr("Its lock, sign-in or UAC screen can’t be shown or controlled from here. The session resumes when the desktop is back.")
+                RowLayout {
+                    // Under the sentence: right of the tile (40) and the gap (14), 12 px below.
+                    Layout.leftMargin: 54
+                    Layout.topMargin: 12
+                    spacing: 8
+                    Spinner { size: 14; running: parent.visible }
                     Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        text: Remote.hostOs === "mac"
-                            ? qsTr("Its lock screen can’t be shown or controlled from here. The session resumes when the desktop is back.")
-                            : qsTr("Its lock, sign-in or UAC screen can’t be shown or controlled from here. The session resumes when the desktop is back.")
-                        font: Theme.font("body")
+                        text: qsTr("Waiting for the desktop…")
+                        font: Theme.font("caption", { weight: 400 })
                         color: Theme.text2
                     }
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("Waiting for the desktop…")
-                        font: Theme.font("caption")
-                        color: Theme.text3
-                    }
-                    ButtonRow {
-                        Layout.fillWidth: true
-                        Button { text: qsTr("Disconnect"); onClicked: Remote.disconnectSession() }
-                    }
                 }
+                actions: [
+                    Button { compact: true; text: qsTr("Disconnect"); onClicked: Remote.disconnectSession() }
+                ]
             }
         }
 
         // Toasts: "Back on the desktop", and the full-screen hint.
-        Rectangle {
+        // RemoteXpHud XH7: the 40 px toast with a green check and a dismiss button.
+        StatusToast {
             id: backToast
+            objectName: "back-toast"
             onVisibleChanged: win.pushView()
             function show() { visible = true; backTimer.restart() }
             visible: false
             anchors.horizontalCenter: parent.horizontalCenter
             y: win.videoY + 14
-            implicitWidth: backText.implicitWidth + 32
-            implicitHeight: 36
-            radius: 12
-            color: Theme.surfaceSolid
-            border.width: 1
-            border.color: Theme.hairline
-            Text { id: backText; anchors.centerIn: parent; text: qsTr("Back on %1’s desktop").arg(Remote.hostName); font: Theme.font("body"); color: Theme.text }
+            iconName: "object-select-symbolic"
+            iconColor: Theme.success
+            text: qsTr("Back on %1’s desktop").arg(Remote.hostName)
+            dismissable: true
+            onDismissed: visible = false
             Timer { id: backTimer; interval: 3000; onTriggered: backToast.visible = false }
         }
-        Rectangle {
+        StatusToast {
             id: hint
             onVisibleChanged: win.pushView()
             objectName: "fullscreen-hint"
@@ -289,25 +289,18 @@ Window {
             visible: false
             anchors.horizontalCenter: parent.horizontalCenter
             y: win.videoY + 64
-            implicitWidth: hintText.implicitWidth + 32
-            implicitHeight: 36
-            radius: 12
-            color: Theme.surfaceSolid
-            border.width: 1
-            border.color: Theme.hairline
-            Text {
-                id: hintText
-                anchors.centerIn: parent
-                text: qsTr("Press %1 to leave the stream.").arg(Fmt.leaveChord)
-                font: Theme.font("body")
-                color: Theme.text
-            }
+            iconName: "input-keyboard-symbolic"
+            text: qsTr("Press %1 to leave the stream.").arg(Fmt.leaveChord)
             Timer { id: hintTimer; interval: 4000; onTriggered: hint.visible = false }
         }
 
+        // The bar, or in full screen the pill centred at the top (its own width).
         StreamBar {
             id: bar
-            width: parent.width
+            width: pill ? implicitWidth : parent.width
+            x: pill ? Math.round((parent.width - width) / 2) : 0
+            onXChanged: if (pill) win.pushView()
+            onWidthChanged: if (pill) win.pushView()
             y: win.barShown ? 0 : -height
             window: win
             fullscreen: win.fullscreen

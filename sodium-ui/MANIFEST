@@ -5,15 +5,15 @@
 #                        recorded the hash it was derived from.
 #
 # QML closure (39 files, with motion.js and popup.js)
-copy SodiumUI/AppWindow.qml
+derived SodiumUI/AppWindow.qml
 copy SodiumUI/Banner.qml
-copy SodiumUI/Button.qml
+derived SodiumUI/Button.qml
 copy SodiumUI/Caret.qml
 copy SodiumUI/ButtonRow.qml
-copy SodiumUI/ContentDialog.qml
-copy SodiumUI/ControlRow.qml
+derived SodiumUI/ContentDialog.qml
+derived SodiumUI/ControlRow.qml
 copy SodiumUI/DropDownButton.qml
-copy SodiumUI/EmptyView.qml
+derived SodiumUI/EmptyView.qml
 copy SodiumUI/FocusRing.qml
 copy SodiumUI/Glass.qml
 copy SodiumUI/Icon.qml
@@ -25,26 +25,26 @@ copy SodiumUI/MenuSection.qml
 copy SodiumUI/MenuSeparator.qml
 copy SodiumUI/ResizeEdges.qml
 copy SodiumUI/Reveal.qml
-copy SodiumUI/Scrim.qml
+derived SodiumUI/Scrim.qml
 copy SodiumUI/ScrollBar.qml
-copy SodiumUI/SegmentedControl.qml
-copy SodiumUI/SettingsRowGroup.qml
-copy SodiumUI/Sheet.qml
+derived SodiumUI/SegmentedControl.qml
+derived SodiumUI/SettingsRowGroup.qml
+derived SodiumUI/Sheet.qml
 copy SodiumUI/Spinner.qml
 copy SodiumUI/Spring.qml
 copy SodiumUI/StateFill.qml
-copy SodiumUI/StatusStrip.qml
+derived SodiumUI/StatusStrip.qml
 copy SodiumUI/StyledText.qml
 copy SodiumUI/Switch.qml
 copy SodiumUI/TextField.qml
-copy SodiumUI/Theme.qml
-copy SodiumUI/TitleBar.qml
+derived SodiumUI/Theme.qml
+derived SodiumUI/TitleBar.qml
 copy SodiumUI/Tooltip.qml
-copy SodiumUI/WindowControls.qml
+derived SodiumUI/WindowControls.qml
 copy SodiumUI/WrappedLabel.qml
 copy SodiumUI/motion.js
 copy SodiumUI/popup.js
-copy SodiumUI/theme.default.json
+derived SodiumUI/theme.default.json
 copy SodiumUI/shaders/glass.frag
 copy SodiumUI/shaders/tint.frag
 derived SodiumUI/qmldir
