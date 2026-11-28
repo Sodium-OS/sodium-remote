@@ -38,7 +38,9 @@ Item {
         ColumnLayout {
             id: content
             x: page.padX
-            y: 16
+            // With no computers, the empty state (and the nearby list under it) is centred in the window, as the
+            // first run and the sign-in are; when it's taller than the window it starts at the top and scrolls.
+            y: Remote.computers.count === 0 ? Math.max(16, Math.round((flick.height - implicitHeight) / 2)) : 16
             width: flick.width - 2 * page.padX
             spacing: 18
 

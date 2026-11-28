@@ -112,6 +112,12 @@ Item {
             Layout.fillHeight: true
             spacing: bar.metrics.gap
         }
+        // The content row is only as wide as its items (a layout's maximum is its children's), so without this the
+        // leftover width would land after the window controls, which must sit flush right.
+        Item {
+            visible: contentRow.visible
+            Layout.fillWidth: true
+        }
 
         RowLayout {
             id: trailingRow

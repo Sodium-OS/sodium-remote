@@ -36,15 +36,15 @@ Sheet {
     readonly property var bandwidthSteps: [0, 5, 10, 20, 40, 80]
     readonly property var refreshSteps: [0, 30, 60, 90, 120, 144]
 
-    // The Remote boards' sheet (RemoteXpClient2 XS1–XS3, RemoteRelServer RS1): 680 wide, 8 px under the title bar with
-    // all four corners round; Sheet keeps it 16 px inside the window's sides. A header line with Done, then the section
-    // list on the left and the section on the right. As tall as the section shown needs (never shorter than the list),
-    // and past what the window has, the section scrolls.
+    // The Remote boards' sheet (RemoteXpClient2 XS1–XS3, RemoteRelServer RS1): 680 x 560, 8 px under the title bar with
+    // all four corners round. One size for every section, as the Mac's sheet; Sheet bounds it by the window (16 px clear
+    // at the sides and bottom), and a section taller than the space scrolls. A header line with Done, then the section
+    // list on the left and the section on the right.
     topGap: 8
     dropDistance: 0            // it appears in place; nothing about it says it came from the bar
     minimumWidth: 680
     maximumWidth: 680
-    preferredHeight: header.implicitHeight + 30 + 1 + Math.max(nav.implicitHeight + 20, pages.implicitHeight + 34)
+    preferredHeight: 560
 
     /// The section list: name, icon, tab index (Audio, on the boards, has nothing to set in this app yet).
     readonly property var sections: [

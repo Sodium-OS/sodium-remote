@@ -18,9 +18,12 @@ ColumnLayout {
     signal exportRequested()
     /// One line to say after Import… or Export… (an error); cleared by the next action.
     property string notice: ""
-    /// One more action of a build's own, a Button, placed with the page's buttons (after Import… with no server,
-    /// after Export… with one) so it lines up with them instead of sitting on a row of its own.
-    property Component extraAction: null
+    /// A label over the no-server card, when another way to connect leads the page (SmartRoute's own-server mode:
+    /// "Your own server").
+    property string sectionTitle: ""
+    /// That layout's card: smaller, with Add a server… and Import… side by side as secondary actions and no guide
+    /// link, so it doesn't compete with the way to connect above it (SmartRoute's SettingsServerOwn board).
+    property bool secondary: false
 
     readonly property var server: Remote.server
     readonly property bool configured: Remote.serverConfigured
@@ -33,15 +36,23 @@ ColumnLayout {
 
     // ---- no server: the board's empty card (RemoteRelServer RS1), 230 px, with one primary action and the guide;
     // "No server" is a normal state, so nothing in it is red or amber. Under it, what a server is for.
+    Text {
+        visible: !page.configured && page.sectionTitle !== ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 4
+        Layout.bottomMargin: -8
+        text: page.sectionTitle
+        font: Theme.font("label"); color: Theme.text3
+    }
     Rectangle {
         objectName: "server-none"
         visible: !page.configured
         Layout.fillWidth: true
-        implicitHeight: Math.max(230, emptyCard.implicitHeight + 40)
+        implicitHeight: page.secondary ? emptyCard.implicitHeight + 38 : Math.max(230, emptyCard.implicitHeight + 40)
         radius: Theme.corner(14)
-        color: Theme.fill
+        color: Theme.card
         border.width: 1
-        border.color: Theme.hairline
+        border.color: Theme.cardBorder
         EmptyView {
             id: emptyCard
             anchors.fill: parent
@@ -51,12 +62,20 @@ ColumnLayout {
             Button {
                 objectName: "server-add"
                 text: qsTr("Add a server…")
-                variant: "primary"
+                variant: page.secondary ? "secondary" : "primary"
                 compact: true
                 icon.name: "list-add-symbolic"
                 onClicked: page.addRequested()
             }
             Button {
+                visible: page.secondary
+                objectName: "server-import-card"
+                compact: true
+                text: qsTr("Import…")
+                onClicked: page.importRequested()
+            }
+            Button {
+                visible: !page.secondary
                 objectName: "server-guide"
                 variant: "ghost"
                 compact: true
@@ -77,13 +96,13 @@ ColumnLayout {
         font: Theme.font("caption", { weight: 400 }); color: Theme.text2; wrapMode: Text.Wrap
         lineHeight: 17; lineHeightMode: Text.FixedHeight
     }
-    // Import… (a server.toml someone gave you) and a build's own action: not on the board, so they sit quietly below.
-    Flow {
-        visible: !page.configured
-        Layout.fillWidth: true
-        spacing: 8
-        Button { objectName: "server-import"; compact: true; text: qsTr("Import…"); onClicked: page.importRequested() }
-        Loader { active: page.extraAction !== null && !page.configured; sourceComponent: page.extraAction }
+    // Import… (a server.toml someone gave you): not on the board, so it sits quietly below (in the card when secondary).
+    Button {
+        visible: !page.configured && !page.secondary
+        objectName: "server-import"
+        compact: true
+        text: qsTr("Import…")
+        onClicked: page.importRequested()
     }
 
     // ---- a server
@@ -199,7 +218,6 @@ ColumnLayout {
         spacing: 12
         Button { objectName: "server-import"; text: qsTr("Import…"); onClicked: page.importRequested() }
         Button { objectName: "server-export"; text: qsTr("Export…"); onClicked: page.exportRequested() }
-        Loader { active: page.extraAction !== null && page.configured; sourceComponent: page.extraAction }
         Item { Layout.fillWidth: true }
         Button {
             variant: "ghost"
