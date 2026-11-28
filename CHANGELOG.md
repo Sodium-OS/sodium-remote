@@ -4,6 +4,26 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-29
+
+Windows hosts on real hardware: NVENC that opens, a matched display that resizes in place at the client's scale, the picture encoded straight from the GPU, and about half the latency (tested on an RTX 5070 Ti PC with a MacBook Air client over Wi-Fi: capture to on screen 74 ms at 31 fps in 0.2.1, 32 ms at 60 fps now, in full screen).
+
+### Fixed
+
+- **NVENC opens on NVIDIA drivers with NVENC API 13.0.** The Windows build used 13.1 headers, and FFmpeg refuses NVENC on an older driver ("Function not implemented"), so such PCs (driver 591.74 among them) encoded with Quick Sync on the integrated GPU or in software. The headers are 13.0 now; a host whose NVENC won't open says which API version the driver has.
+- **The matched display renders on the discrete GPU**, not whichever adapter Windows picks (often the integrated one, so every frame crossed between GPUs).
+- **The matched display resizes in place.** Every resize used to add a new monitor, and each mode change woke the physical screen for a moment, moving windows across and back; maximized windows now follow the new size and the physical screen stays off.
+- **Windows' scaling follows the client** on the matched display: 200% on a Retina Mac (it was 100%, so everything looked half-size), one step larger or smaller with "UI size", on connect and on every resize.
+- **"New code" keeps a pairing window open.** It (and "Pair a device" while a window was open) showed "No pairing code is open" and deleted the code file while a window was open.
+- **No more stall every few seconds while the picture moves.** A Windows host re-opened its encoder for every rise in the network budget, a 50–90 ms stall and a keyframe each time; it now does so only when the encoder is short of rate.
+- **Mac: the expanded stats no longer slow the picture down.** With the panel over the picture every frame was shown two refreshes late and some were dropped; the panel now opens in its own window beside the stream (over it only when there is no room, then refreshing once a second).
+
+### Changed
+
+- **Windows: the picture stays on the GPU.** The desktop image is converted to the encoder's format by the GPU's video processor (in BT.709, as the stream says) and handed to NVENC as a GPU texture: no copy to system memory and no conversion on the CPU (about 10 ms less per frame). Other encoders, and any frame that can't take this path, use system memory as before; `SODIUM_REMOTE_GPU_INPUT=0` turns it off.
+- **Windows: lower latency.** The matched display refreshes at twice the client's rate (120 Hz for a 60 Hz client) while the stream keeps the client's rate, so each frame is fresher; a captured frame is encoded at once instead of waiting for the next frame interval (about 8 ms); conversions that stay on the CPU run on several threads.
+
+
 ## [0.2.1] - 2026-11-27
 
 The first binaries since 0.1.0: everything in 0.2.0 below (matched display on Windows hosts, Windows sessions that resize and go full screen, sharp Intel Quick Sync), plus fixes that let a Windows host register and pair through a server on the first try.

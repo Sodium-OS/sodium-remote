@@ -91,7 +91,10 @@ impl Refresh {
 
 /// For an encoder whose rate is fixed at open: when to open a new one at core's target.
 /// A drop to under 60% of the encoder's rate acts at once (the link can't carry it);
-/// any other change of more than a third (up or down) acts once it has lasted 2 s.
+/// any other change of more than a third acts once it has lasted 2 s, and a rise only when the encoder is
+/// using at least 80% of its rate (`used`, the last second's output): a re-open is a stall of 50–90 ms and a
+/// keyframe (NVENC, 2026-11-29: every 1–2 s during a full-screen animation, for rises from 76 to 108 to 151 Mbit/s
+/// while it used 63–84), so a rise must buy quality the encoder was short of.
 /// Each re-open costs a keyframe, so never more than one per 500 ms.
 #[derive(Clone, Copy, Debug)]
 pub struct RateFollower {
@@ -106,9 +109,10 @@ impl RateFollower {
     }
 
     /// Whether to re-open at `target` now. When true, `current` is `target`.
-    pub fn reopen(&mut self, target: u64, now: Instant) -> bool {
+    pub fn reopen(&mut self, target: u64, used: u64, now: Instant) -> bool {
         let r = target as f64 / self.current.max(1) as f64;
-        let off = !(0.75..=1.33).contains(&r);
+        let starved = used as f64 >= 0.8 * self.current as f64;
+        let off = r < 0.75 || (r > 1.33 && starved);
         if !off {
             self.off_since = None;
             return false;
@@ -292,13 +296,19 @@ mod tests {
         let t0 = Instant::now();
         let ms = |n| t0 + Duration::from_millis(n);
         let mut f = RateFollower::new(8_000_000);
-        assert!(!f.reopen(9_000_000, t0), "within a third");
-        assert!(!f.reopen(20_000_000, ms(100)));
-        assert!(!f.reopen(20_000_000, ms(2000)));
-        assert!(f.reopen(20_000_000, ms(2100)), "up after 2 s");
+        assert!(!f.reopen(9_000_000, 10_000_000, t0), "within a third");
+        assert!(!f.reopen(20_000_000, 10_000_000, ms(100)));
+        assert!(!f.reopen(20_000_000, 10_000_000, ms(2000)));
+        assert!(f.reopen(20_000_000, 10_000_000, ms(2100)), "up after 2 s");
         assert_eq!(f.current, 20_000_000);
-        assert!(!f.reopen(4_000_000, ms(2300)), "at most one per 500 ms");
-        assert!(f.reopen(4_000_000, ms(2600)), "a big drop acts at once");
+        assert!(!f.reopen(4_000_000, 0, ms(2300)), "at most one per 500 ms");
+        assert!(f.reopen(4_000_000, 0, ms(2600)), "a big drop acts at once");
+        // A rise the encoder isn't short of: it keeps its rate.
+        let mut g = RateFollower::new(10_000_000);
+        assert!(!g.reopen(30_000_000, 5_000_000, t0));
+        assert!(!g.reopen(30_000_000, 5_000_000, ms(5000)), "using half its rate: no re-open");
+        assert!(!g.reopen(30_000_000, 9_000_000, ms(5100)));
+        assert!(g.reopen(30_000_000, 9_000_000, ms(7200)), "short of rate for 2 s: up");
     }
 
     #[test]

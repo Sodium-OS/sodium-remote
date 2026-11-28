@@ -95,6 +95,23 @@ pub fn matched_mode(window: (u32, u32), refresh_mhz: u32, decoder_max: (u32, u32
     }
 }
 
+/// The matched display's UI scale for a client, in percent: its own density (`pixels_per_point`: 2 on a Retina Mac,
+/// so Windows looks the size it would on the Mac), one of Windows' steps up or down for "Larger" and "Smaller", and
+/// None for "Same as desk" (the scale Windows chose itself).
+pub fn matched_scale(pixels_per_point: f32, ui: remote_core::msg::UiSize) -> Option<u32> {
+    use remote_core::msg::UiSize;
+    const STEPS: [u32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
+    let ppp = if pixels_per_point.is_finite() && pixels_per_point >= 1.0 { pixels_per_point } else { 1.0 };
+    let base = STEPS.iter().enumerate().min_by_key(|(_, s)| s.abs_diff((ppp * 100.0).round() as u32)).map(|(i, _)| i).expect("list");
+    let i = match ui {
+        UiSize::MatchMac => base,
+        UiSize::Larger => (base + 1).min(STEPS.len() - 1),
+        UiSize::Smaller => base.saturating_sub(1),
+        UiSize::SameAsDesk => return None,
+    };
+    Some(STEPS[i])
+}
+
 /// A virtual monitor's own identity (SudoVDA: its GUID). A new one for every monitor.
 pub type Key = u128;
 
@@ -146,6 +163,11 @@ pub trait Topology: Send + Sync {
     fn restore(&self, saved: &[u8]) -> Result<()>;
     /// Moves visible windows that are on no active monitor to the primary.
     fn rescue_windows(&self);
+    /// Sets `m`'s UI scale (percent; the OS snaps it to its own steps) and returns the scale it has after. The default:
+    /// no scaling here, 100%.
+    fn set_scale(&self, _m: &Monitor, _percent: u32) -> Result<u32> {
+        Ok(100)
+    }
 }
 
 /// The journal: the monitors to remove and the topology to apply again after a crash.
@@ -351,6 +373,12 @@ impl Matched {
         self.monitor.map(|m| m.mode)
     }
 
+    /// The UI scale of the virtual monitor, in percent (snapped by the OS); the scale it has after.
+    pub fn set_scale(&self, percent: u32) -> Result<u32> {
+        let m = self.monitor.context("no virtual display")?;
+        self.topo.set_scale(&m, percent)
+    }
+
     /// A new mode: in place when the driver can, else a new monitor that becomes the only
     /// display before the old one goes. On failure the old monitor stays.
     pub fn set_mode(&mut self, mode: Mode, within: Duration) -> Result<()> {
@@ -472,6 +500,13 @@ mod tests {
     #[test]
     fn the_mode_is_even_at_least_800_by_600_and_at_most_120_hz() {
         assert_eq!(matched_mode((1733, 1091), 59_940, (0, 0)), Mode { width: 1732, height: 1090, hz: 60 });
+        use remote_core::msg::UiSize;
+        assert_eq!(matched_scale(2.0, UiSize::MatchMac), Some(200));
+        assert_eq!(matched_scale(1.741, UiSize::MatchMac), Some(175));
+        assert_eq!(matched_scale(2.0, UiSize::Larger), Some(225));
+        assert_eq!(matched_scale(1.0, UiSize::Smaller), Some(100));
+        assert_eq!(matched_scale(0.0, UiSize::MatchMac), Some(100));
+        assert_eq!(matched_scale(2.0, UiSize::SameAsDesk), None);
         assert_eq!(matched_mode((640, 480), 144_000, (0, 0)), Mode { width: 800, height: 600, hz: 120 });
         assert_eq!(matched_mode((0, 0), 0, (0, 0)), Mode { width: 800, height: 600, hz: 60 });
         assert_eq!(matched_mode((3840, 2160), 60_000, (1920, 1080)), Mode { width: 1920, height: 1080, hz: 60 });

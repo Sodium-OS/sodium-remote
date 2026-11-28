@@ -347,7 +347,7 @@ struct StreamToastView: View {
         .padding(.leading, 14)
         .padding(.trailing, 6)
         .frame(height: 40)
-        .glassSurface(Theme.toastGlass, radius: 12)
+        .overVideo(Theme.toastGlass, radius: 12)
     }
 }
 
@@ -368,7 +368,7 @@ struct StreamPillHost: View {
                 .padding(.leading, 12)
                 .padding(.trailing, 14)
                 .frame(height: 36)
-                .glassSurface(Theme.toastGlass, radius: 18)
+                .overVideo(Theme.toastGlass, radius: 18)
             } else {
                 Color.clear.frame(width: 0, height: 0)
             }
@@ -390,7 +390,7 @@ struct StreamResizeBadge: View {
                     .foregroundColor(Theme.text)
                     .padding(.horizontal, 12)
                     .frame(height: 30)
-                    .glassSurface(Theme.toastGlass, radius: 15, shadow: false)
+                    .overVideo(Theme.toastGlass, radius: 15, shadow: false)
             } else {
                 Color.clear.frame(width: 0, height: 0)
             }
@@ -759,7 +759,7 @@ struct StreamHudPillHost: View {
                         .padding(.leading, 10)
                         .padding(.trailing, 12)
                         .frame(height: 28)
-                        .glassSurface(Theme.hudGlass, radius: 14)
+                        .overVideo(Theme.hudGlass, radius: 14)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -799,7 +799,7 @@ struct StreamHudPanel: View {
         .padding(.top, 12)
         .padding(.bottom, 14)
         .frame(width: 380)
-        .glassSurface(Theme.hudGlass, radius: 16)
+        .overVideo(Theme.hudGlass, radius: 16)
     }
 }
 

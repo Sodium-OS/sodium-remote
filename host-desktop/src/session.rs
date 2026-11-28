@@ -975,7 +975,7 @@ impl Shared {
             }
             Msg::Settings(st) => {
                 let old = std::mem::replace(&mut self.live.lock().unwrap().settings, st);
-                if old.refresh_mhz != st.refresh_mhz && self.live.lock().unwrap().virtual_display.is_some() {
+                if (old.refresh_mhz != st.refresh_mhz || old.ui_size != st.ui_size) && self.live.lock().unwrap().virtual_display.is_some() {
                     self.schedule_matched_mode();
                 } else if old.codec != st.codec || old.refresh_mhz != st.refresh_mhz {
                     self.restart_stream();
@@ -1009,7 +1009,8 @@ impl Shared {
                 });
             }
             // A physical display: no UI size or home monitor mode (Welcome says so).
-            Msg::HomeMonitor(_) | Msg::Vsync(_) | Msg::Stats(_) | Msg::Hello(_) => {}
+            Msg::Vsync(r) => self.align_phase(&r),
+            Msg::HomeMonitor(_) | Msg::Stats(_) | Msg::Hello(_) => {}
             other => eprintln!("sodium-remote-host: ignoring {}", format!("{other:?}").split(['(', ' ', '{']).next().unwrap_or("")),
         }
     }
@@ -1047,7 +1048,7 @@ impl Shared {
         let topo = self.backend.topology();
         let wanted = topo.is_some() && vdisplay::wanted(&self.opts.data);
         let refresh = if hello.settings.refresh_mhz != 0 { hello.settings.refresh_mhz } else { hello.display.refresh_mhz };
-        let mode = vdisplay::matched_mode((hello.display.width, hello.display.height), refresh, (hello.decode.max_width, hello.decode.max_height));
+        let mode = vdisplay::matched_mode((hello.display.width, hello.display.height), capture_refresh(refresh), (hello.decode.max_width, hello.decode.max_height));
         let mut g = self.matched.lock().unwrap();
         let id = match g.as_mut() {
             // Turned off since the last connection.
@@ -1081,6 +1082,49 @@ impl Shared {
             self.wait_listed(id);
         }
         self.live.lock().unwrap().virtual_display = id;
+        if id.is_some() {
+            self.apply_matched_scale(hello.display.pixels_per_point, hello.settings.ui_size);
+        }
+    }
+
+    /// Phase alignment on a matched display that refreshes faster than the stream (`capture_refresh`): Windows' frame
+    /// clock can't be moved (SodiumOS moves REMOTE-1's, `phase`), but with captures twice per stream frame the media loop
+    /// can take the later one. When even the client's 5th-percentile frame was ready more than a capture period (plus
+    /// 1 ms) before its drawing deadline, the cadence moves one capture period later: the client's wait for its vsync
+    /// shrinks by that much. The client reports about once a second; clock drift brings the slack back over time.
+    fn align_phase(&self, r: &msg::VsyncReport) {
+        // Off unless SODIUM_REMOTE_PHASE=1: against a Mac the report's lead (about 15 ms) didn't match the lead in the
+        // client's own frames log (about 6 ms), so the cadence kept moving later every second and some frames missed
+        // their vsync (2026-11-29). The 120 Hz capture and the capture-anchored cadence alone took capture → on screen
+        // from 54 to 44 ms.
+        if r.frames < 10 || !std::env::var("SODIUM_REMOTE_PHASE").is_ok_and(|v| v == "1") {
+            return;
+        }
+        let Some(hz) = self.matched.lock().unwrap().as_ref().and_then(|m| m.mode()).map(|m| m.hz) else { return };
+        let g = self.media.lock().unwrap();
+        let Some(media) = g.as_ref() else { return };
+        if hz < 2 * media.setup().fps {
+            return;
+        }
+        let capture_us = 1_000_000 / hz as i64;
+        if (r.lead_p05_us as i64) >= capture_us + 1_000 {
+            media.postpone(Duration::from_micros(capture_us as u64));
+            if std::env::var_os("SODIUM_REMOTE_HOST_DEBUG").is_some() {
+                eprintln!("sodium-remote-host: phase: client lead p50 {} / p05 {} us: frames go {capture_us} us later", r.lead_p50_us, r.lead_p05_us);
+            }
+        }
+    }
+
+    /// The matched display's UI scale for the client's density and "UI size" (`vdisplay::matched_scale`).
+    fn apply_matched_scale(&self, pixels_per_point: f32, ui: msg::UiSize) {
+        let Some(want) = vdisplay::matched_scale(pixels_per_point, ui) else { return };
+        let g = self.matched.lock().unwrap();
+        let Some(m) = g.as_ref() else { return };
+        match m.set_scale(want) {
+            Ok(got) if got != want => eprintln!("sodium-remote-host: matched display: scale {got}% (asked {want}%, the most this size allows)"),
+            Ok(got) => eprintln!("sodium-remote-host: matched display: scale {got}%"),
+            Err(e) => eprintln!("sodium-remote-host: matched display: scale: {e:#}"),
+        }
     }
 
     /// Until the capture's list of displays has `id` (about 1 s at most).
@@ -1104,12 +1148,19 @@ impl Shared {
 
     /// True when the matched display changed mode.
     fn apply_matched_mode(&self) -> bool {
-        let mode = {
+        let (mode, ppp, ui) = {
             let l = self.live.lock().unwrap();
             let Some(h) = l.hello.as_ref() else { return false };
             let refresh = if l.settings.refresh_mhz != 0 { l.settings.refresh_mhz } else { h.display.refresh_mhz };
-            vdisplay::matched_mode(l.window, refresh, (h.decode.max_width, h.decode.max_height))
+            (vdisplay::matched_mode(l.window, capture_refresh(refresh), (h.decode.max_width, h.decode.max_height)), h.display.pixels_per_point, l.settings.ui_size)
         };
+        let changed = self.apply_matched_mode_to(mode);
+        // Windows may move a monitor's scale when its size changes (and limits it on small sizes): set it every time.
+        self.apply_matched_scale(ppp, ui);
+        changed
+    }
+
+    fn apply_matched_mode_to(&self, mode: vdisplay::Mode) -> bool {
         // Not while the media loop opens an encoder at the scaled size: the mode change disturbs the GPU.
         if let Some(media) = self.media.lock().unwrap().as_ref() {
             media.settle(Duration::from_secs(3));
@@ -1392,4 +1443,15 @@ mod reason_tests {
         assert_eq!(ended_reason(true), msg::DisconnectReason::HostLocked);
         assert_eq!(ended_reason(false), msg::DisconnectReason::EndedAtComputer);
     }
+}
+
+/// The matched display's refresh for a stream at `refresh_mhz` (0: unknown, 60 Hz): twice the client's, up to 120 Hz, so
+/// Windows composes the desktop twice per stream frame (fresher pictures, and a later capture to choose for the
+/// client's vsync: `align_phase`). `SODIUM_REMOTE_MATCHED_DOUBLE=0` keeps the client's rate.
+fn capture_refresh(refresh_mhz: u32) -> u32 {
+    let r = if refresh_mhz == 0 { 60_000 } else { refresh_mhz };
+    if std::env::var("SODIUM_REMOTE_MATCHED_DOUBLE").is_ok_and(|v| v == "0") || r > 60_500 {
+        return r;
+    }
+    r * 2
 }
