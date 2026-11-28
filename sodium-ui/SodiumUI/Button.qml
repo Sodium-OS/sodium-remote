@@ -25,7 +25,7 @@ T.Button {
     // the name without the translator's break marks (decision 92); a name of your own replaces it
     Accessible.name: I18n.stripBreakMarks(text)
 
-    /// primary | secondary | ghost | destructive | destructiveSolid
+    /// primary | secondary | ghost | destructive | destructiveText (red text, no fill: "Remove" in a row) | destructiveSolid
     property string variant: "secondary"
     property bool compact: false
     /// Forces a look for galleries and screenshots: "", hover, pressed, focus.
@@ -40,17 +40,19 @@ T.Button {
         secondary: Theme.text,
         ghost: Theme.accentInk,
         destructive: Theme.dangerText,
+        destructiveText: Theme.dangerText,
         destructiveSolid: "#ffffff"
     })[variant] ?? Theme.text)
     // rest, hover, pressed
     readonly property var fills: {
         if (!enabled)
-            return variant === "ghost" ? ["transparent", "transparent", "transparent"]
+            return variant === "ghost" || variant === "destructiveText" ? ["transparent", "transparent", "transparent"]
                                        : [Theme.disabledFill, Theme.disabledFill, Theme.disabledFill]
         switch (variant) {
         case "primary":
             return [Theme.accent, Theme.over(Theme.accent, Theme.liftOverlay), Theme.over(Theme.accent, Theme.pressOverlay)]
         case "ghost":
+        case "destructiveText":
             return ["transparent", Theme.hover, Theme.pressed]
         case "destructive":
             return [Theme.dangerSoft, Theme.dangerSoftHover, Theme.dangerSoftPressed]

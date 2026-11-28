@@ -44,7 +44,8 @@ AppWindow {
         TitleBar {
             Layout.fillWidth: true
             title: qsTr("Remote")
-            // Windows only: the app icon and name before the tabs, as the board's Windows chrome has them.
+            // Windows only: the app icon and name before the tabs, as the board's Windows chrome has them
+            // (RemoteXpClient XC1: the 20 px tile, 4 px, "Sodium Remote" in 13 / 600, 12 px, then the tabs).
             Image {
                 visible: Qt.platform.os === "windows"
                 source: "../windows/icon.svg"
@@ -53,10 +54,11 @@ AppWindow {
                 Layout.preferredHeight: 20
             }
             Text {
-                visible: Qt.platform.os === "windows"
+                // Below 600 px the caption buttons need the room: the icon stays, the name goes.
+                visible: Qt.platform.os === "windows" && win.width >= 600
                 text: Fmt.otherHostAppName
-                font: Theme.font("heading")
-                color: win.active ? Theme.text : Theme.text3
+                font: Theme.font("windowTitle")
+                color: win.active ? Theme.text : Theme.titleInactive
                 Layout.leftMargin: -4
                 Layout.rightMargin: 4
             }
@@ -66,6 +68,7 @@ AppWindow {
                 visible: win.hasHost
                 objectName: "main-tabs"
                 tabs: true
+                segmentHeight: Qt.platform.os === "windows" ? 26 : metrics.height
                 model: [qsTr("Computers"), qsTr("This computer")]
                 currentIndex: win.tab
                 onActivated: i => win.setTab(i)
@@ -73,7 +76,8 @@ AppWindow {
             trailing: [
                 Button {
                     objectName: "add-button"
-                    visible: win.width >= 640
+                    // Windows 11's bar has the + alone (RemoteXpClient XC1); ours spells it out where there's room.
+                    visible: Qt.platform.os !== "windows" && win.width >= 640
                     compact: true
                     icon.name: "list-add-symbolic"
                     text: qsTr("Add a computer")
@@ -82,7 +86,7 @@ AppWindow {
                 // In a narrow window (the 480 px minimum) the title bar has room for the icon only, in every language.
                 IconButton {
                     objectName: "add-button-narrow"
-                    visible: win.width < 640
+                    visible: Qt.platform.os === "windows" || win.width < 640
                     icon.name: "list-add-symbolic"
                     tooltip: qsTr("Add a computer")
                     onClicked: add.begin()
@@ -112,15 +116,28 @@ AppWindow {
             Layout.fillHeight: visible
             onConnectRequested: (id, fs) => win.connectTo(id, fs)
             onAddRequested: add.begin()
+            onAddressRequested: add.beginWithAddress()
             onPairRequested: id => { add.begin(); const n = Remote.nearby.get(id); add.startPairing(id, n.name ?? "", "") }
             onRenameRequested: id => { renameDialog.hostId = id; renameField.text = Remote.computers.get(id).name ?? ""; renameDialog.open() }
             onForgetRequested: id => { forgetDialog.hostId = id; forgetDialog.hostName = Remote.computers.get(id).name ?? ""; forgetDialog.open() }
         }
 
+        // The right end (RemoteRelPaths RP1, RP2): the server by name and whether it answers, amber when it doesn't; empty
+        // with no server. The round trip ("· 8 ms") waits for the controller to pass the rendezvous event's rtt on.
         StatusStrip {
             Layout.fillWidth: true
+            readonly property string serverName: Remote.server.official ? qsTr("Sodium Remote service") : (Remote.server.host ?? "")
             leftText: qsTr("This computer: %1 · ID %2").arg(Remote.deviceName).arg(Remote.selfCode)
-            rightText: Remote.relayOnline ? qsTr("Remote server online") : ""
+            rightText: {
+                if (!Remote.serverConfigured || serverName === "")
+                    return Remote.relayOnline ? qsTr("Remote server online") : ""
+                //: The status strip: the remote server answers. %1 is its name, for example "sg.example.org"
+                if (Remote.serverState === "online") return qsTr("%1 reachable").arg(serverName)
+                //: The status strip: the remote server doesn't answer. %1 is its name
+                if (Remote.serverState === "offline") return qsTr("%1 unreachable").arg(serverName)
+                return ""
+            }
+            rightColor: Remote.serverConfigured && Remote.serverState === "offline" ? Theme.warning : Theme.text3
         }
     }
 
@@ -141,7 +158,7 @@ AppWindow {
     }
 
     // "Show previews" was just turned off: the saved pictures are gone.
-    Rectangle {
+    StatusToast {
         id: previewsToast
         objectName: "previews-toast"
         function show() { visible = true; previewsTimer.restart() }
@@ -149,20 +166,11 @@ AppWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 56
-        width: Math.min(parent.width - 32, previewsText.implicitWidth + 32)
-        height: previewsText.implicitHeight + 20
-        radius: 12
-        color: Theme.surfaceSolid
-        border.width: 1
-        border.color: Theme.hairline
-        Text {
-            id: previewsText
-            anchors.centerIn: parent
-            width: parent.width - 32
-            horizontalAlignment: Text.AlignHCenter
-            text: qsTr("Previews are off. The saved pictures were deleted.")
-            font: Theme.font("body"); color: Theme.text; wrapMode: Text.Wrap
-        }
+        iconName: "object-select-symbolic"
+        iconColor: Theme.success
+        dismissable: true
+        text: qsTr("Previews are off. The saved pictures were deleted.")
+        onDismissed: visible = false
         Timer { id: previewsTimer; interval: 3500; onTriggered: previewsToast.visible = false }
     }
     Connections { target: Remote; function onPreviewsTurnedOff() { previewsToast.show() } }
@@ -172,15 +180,26 @@ AppWindow {
         id: codecDialog
         objectName: "codec-dialog"
         title: qsTr("Downloading a video codec")
+        iconName: "folder-download-symbolic"
+        minimumWidth: 440
         text: qsTr("This computer has no hardware video encoder, so Sodium Remote is downloading OpenH264 from Cisco. It’s used for video on this computer only. You can turn this off in Settings › Advanced.")
         rejectText: ""
         acceptText: qsTr("OK")
         extraButtons: [ Button { objectName: "codec-off"; text: qsTr("Turn off downloads"); onClicked: { Host.softwareVideo = false; codecDialog.close() } } ]
-        // Cisco's required wording, as Cisco has it, in every language.
-        Text {
+        // Cisco's required wording, as Cisco has it, in every language: under a hairline, in the text colour (RemoteRelCodec RC1).
+        ColumnLayout {
             Layout.fillWidth: true
-            text: "OpenH264 Video Codec provided by Cisco Systems, Inc."
-            font: Theme.font("caption"); color: Theme.text2; wrapMode: Text.Wrap
+            spacing: 10
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
+            Text {
+                Layout.fillWidth: true
+                text: "OpenH264 Video Codec provided by Cisco Systems, Inc."
+                font: Theme.font("small")
+                lineHeight: 17
+                lineHeightMode: Text.FixedHeight
+                color: Theme.text
+                wrapMode: Text.Wrap
+            }
         }
     }
     Connections {
@@ -194,7 +213,8 @@ AppWindow {
         property string hostId: ""
         property string hostName: ""
         title: qsTr("Forget %1?").arg(hostName)
-        text: qsTr("This computer stops trusting its key and can’t connect until you pair again.")
+        //: %1 is the computer's name
+        text: qsTr("This computer stops trusting its key and can’t connect until you pair again. %1 still lists this computer until you remove it there.").arg(hostName)
         danger: true
         acceptText: qsTr("Forget")
         onAccepted: Remote.forget(hostId)

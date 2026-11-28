@@ -238,6 +238,11 @@ QtObject {
     /// Section-nav sidebar current item: accent 22%, + hover 28%.
     readonly property color accentSelected: Qt.rgba(accentInk.r, accentInk.g, accentInk.b, 0.22)
     readonly property color accentSelectedHover: Qt.rgba(accentInk.r, accentInk.g, accentInk.b, 0.28)
+    /// A grouped card over the window (the Remote boards: settings groups, This computer, the nearby list): white 5 % with a
+    /// 6 % border; `cardRing` is the extra 1 px ring a hovered computer card gets (12 %).
+    readonly property color card: _s("card", "#0dffffff", "#b3ffffff")
+    readonly property color cardBorder: _s("cardBorder", "#0fffffff", "#14141828")
+    readonly property color cardRing: _s("cardRing", "#1fffffff", "#24141828")
 
     /// `layer` drawn over `base` (source over), as one color: Theme.over(Theme.accent, Theme.liftOverlay).
     function over(base, layer) {

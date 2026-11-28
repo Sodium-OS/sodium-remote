@@ -76,7 +76,7 @@ T.Dialog {
     /// The dim over the window: Theme.scrimWindow; a full-screen layer may use Theme.scrimScreen.
     property color scrimColor: Theme.scrimWindow
     /// Where the dim starts: under an AppWindow's title bar, else the top.
-    property real dimTop: _appWindow ? Theme.metrics.titleBar.height : 0
+    property real dimTop: _appWindow ? (_appWindow.titleBarHeight ?? Theme.metrics.titleBar.height) : 0
     readonly property alias acceptButton: acceptBtn
     readonly property alias rejectButton: rejectBtn
     readonly property var metrics: Theme.metrics.controls.dialog ?? ({ width: 420, minWidth: 360, maxWidth: 640, padding: 22, gap: 14, titleGap: 6, contentGap: 12, buttonsTop: 20, buttonGap: 8, icon: 36, iconRadius: 10, iconGlyph: 20, margin: 24 })
@@ -96,17 +96,30 @@ T.Dialog {
     height: Math.min(implicitHeight, maxHeight)
     margins: metrics.margin
     padding: 0
-    modal: true
+    // Not modal, as Sheet: the scrim blocks the body and the title bar still moves the window.
+    modal: false
     dim: true
     focus: true
     popupType: T.Popup.Item
     closePolicy: T.Popup.CloseOnEscape
 
-    T.Overlay.modal: Scrim {
+    T.Overlay.modeless: Scrim {
         color: control.scrimColor
         dimTop: control.dimTop
         radius: control._appWindow ? control._appWindow.glass.radius : 0
+        blocking: control.visible
     }
+
+    property bool _counted: false
+    function _count(on) {
+        if (on === _counted || !_appWindow || _appWindow.popupsOpen === undefined)
+            return
+        _counted = on
+        _appWindow.popupsOpen += on ? 1 : -1
+    }
+    onAboutToShow: _count(true)
+    onClosed: _count(false)
+    Component.onDestruction: _count(false)
 
     property Reveal _reveal: Reveal { preset: "snappy" }
     readonly property real _popFrom: Theme.motion.dialogPopFrom ?? 0.96

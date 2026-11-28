@@ -26,6 +26,8 @@ T.Control {
     /// Accessible role of the options: radio (a choice) or tab (switches a view).
     property bool tabs: false
     property string previewState: ""
+    /// Each segment's height (the token's 28 px; 26 in Windows 11's 40 px title bar, RemoteXpClient XC1).
+    property real segmentHeight: metrics.height
 
     /// The user picked a segment (click, arrow key, or the dropdown it turns into).
     signal activated(int index)
@@ -47,7 +49,7 @@ T.Control {
     }
 
     implicitWidth: segmentsWidth
-    implicitHeight: metrics.height + topPadding + bottomPadding
+    implicitHeight: segmentHeight + topPadding + bottomPadding
     padding: metrics.padding
     focusPolicy: collapsed ? Qt.NoFocus : Qt.StrongFocus
     hoverEnabled: true
@@ -71,7 +73,7 @@ T.Control {
 
     contentItem: Item {
         implicitWidth: row.implicitWidth
-        implicitHeight: control.metrics.height
+        implicitHeight: control.segmentHeight
         visible: !control.collapsed
 
         Spring { id: selX; to: row.currentItem ? row.currentItem.x : 0; preset: "snappy" }
@@ -105,7 +107,7 @@ T.Control {
                     required property var modelData
                     readonly property bool current: index === control.currentIndex
 
-                    height: control.metrics.height
+                    height: control.segmentHeight
                     implicitWidth: label.implicitWidth + 24
                     hoverEnabled: true
                     focusPolicy: Qt.NoFocus

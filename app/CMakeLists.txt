@@ -149,6 +149,9 @@ remote_app(remote ID org.sodiumos.Remote
         qml/ServerPage.qml
         qml/ServerSheet.qml
         qml/ServerFiles.qml
+        qml/StatusChip.qml
+        qml/StreamCard.qml
+        qml/StatusToast.qml
         ${REMOTE_WIN_QML}
     RESOURCES ${REMOTE_WIN_RESOURCES})
 target_link_libraries(remote PRIVATE remote_core_app)

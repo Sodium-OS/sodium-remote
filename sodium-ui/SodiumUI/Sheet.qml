@@ -33,12 +33,21 @@ T.Dialog {
     /// The dim over the window body (Theme.scrimWindow).
     property color scrimColor: Theme.scrimWindow
     /// Where the window body starts: under an AppWindow's title bar, else the top.
-    property real dimTop: _appWindow ? Theme.metrics.titleBar.height : 0
+    property real dimTop: _appWindow ? (_appWindow.titleBarHeight ?? Theme.metrics.titleBar.height) : 0
     readonly property var metrics: Theme.metrics.controls.sheet ?? ({ top: 40, margin: 16, width: 880, height: 470 })
     default property alias content: holder.data
 
+    /// Hangs straight from the title bar's bottom edge with square top corners and 16 px ones below (the Remote
+    /// boards' Settings: RemoteXpClient2, RemoteRelServer), instead of the 40 px gap of P2Dialogs G7.
+    property bool hangsFromBar: false
+    /// The space between the title bar and the sheet's top edge: P2Dialogs G7's 40 px, none when it hangs from the
+    /// bar. A sheet with all four corners round close under the bar sets a small one (Remote's Settings: 8).
+    property real topGap: hangsFromBar ? 0 : metrics.top
+    /// How far it drops in as it opens (P4Motion DL2's 12 px); 0 fades it in where it sits.
+    property real dropDistance: Theme.motion.sheetDrop ?? 12
+
     readonly property var _appWindow: parent && parent.Window.window && parent.Window.window.glass !== undefined ? parent.Window.window : null
-    readonly property real _top: dimTop + metrics.top
+    readonly property real _top: dimTop + topGap
     readonly property real _availableWidth: parent ? parent.width - 2 * metrics.margin : metrics.width
     readonly property real _availableHeight: parent ? parent.height - _top - metrics.margin : metrics.height
 
@@ -66,20 +75,35 @@ T.Dialog {
     y: _top
     margins: -1                                      // placed by hand; never pushed around
     padding: 0
-    modal: true
+    // Not modal: a modal popup takes the title bar's presses too, and the window couldn't be moved while a sheet is
+    // open. The scrim blocks the body instead (Scrim.blocking), and the title bar turns its own actions off
+    // (AppWindow.popupsOpen) while it still moves, maximises and closes the window.
+    modal: false
     dim: true
     focus: true
     popupType: T.Popup.Item
     closePolicy: T.Popup.CloseOnEscape
 
-    T.Overlay.modal: Scrim {
+    T.Overlay.modeless: Scrim {
         color: control.scrimColor
         dimTop: control.dimTop
         radius: control._appWindow ? control._appWindow.glass.radius : 0
+        blocking: control.visible
     }
 
+    property bool _counted: false
+    function _count(on) {
+        if (on === _counted || !_appWindow || _appWindow.popupsOpen === undefined)
+            return
+        _counted = on
+        _appWindow.popupsOpen += on ? 1 : -1
+    }
+    onAboutToShow: _count(true)
+    onClosed: _count(false)
+    Component.onDestruction: _count(false)
+
     property Reveal _reveal: Reveal { preset: "smooth" }
-    property Translate _drop: Translate { y: -(1 - control._reveal.progress) * (Theme.motion.sheetDrop ?? 12) }
+    property Translate _drop: Translate { y: -(1 - control._reveal.progress) * control.dropDistance }
     opacity: _reveal.opacity
     enter: Transition {
         ScriptAction { script: control._reveal.shown = true }
@@ -91,9 +115,25 @@ T.Dialog {
         }
     }
 
-    background: Glass {
-        strength: "dialog"
+    // Hanging from the bar, the glass reaches one radius above the sheet and a clip at its top edge squares those
+    // corners; the clip is wider and deeper than the sheet, so the shadow at the sides and bottom stays.
+    background: Item {
         transform: control._drop
+        Item {
+            readonly property real spill: control.hangsFromBar ? 120 : 0
+            x: -spill
+            width: parent.width + 2 * spill
+            height: parent.height + spill
+            clip: control.hangsFromBar
+            Glass {
+                id: sheetGlass
+                strength: "dialog"
+                x: parent.spill
+                y: control.hangsFromBar ? -radius : 0
+                width: control.width
+                height: control.height + (control.hangsFromBar ? radius : 0)
+            }
+        }
     }
 
     contentItem: Item {
