@@ -634,7 +634,9 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         if case .some(.asleep(let since, _)) = model.card, let at = retryAt {
             model.card = .asleep(since: since, retryIn: max(0, Int((at - now).rounded(.up))))
         }
-        if model.hudMode != .off && ticks % 3 == 0 { model.hud = makeHud() }
+        // Three times a second; once a second while the expanded stats are over the picture (StreamWindowController).
+        let hudEvery = model.hudMode == .expanded && window.hudOverVideo ? 10 : 3
+        if model.hudMode != .off && ticks % hudEvery == 0 { model.hud = makeHud() }
         if ticks % 10 == 0 {
             if connected { pipeline?.tick() }
             if ticks % 50 == 0 { awdl = NetworkWatch.awdlActive() }

@@ -45,8 +45,13 @@ final class StreamWindowController: NSWindowController, NSWindowDelegate, NSTool
     private var hudPill: NSView!
     private var reveal: NSView!
     private var badge: NSView!
-    private var hudPanelWindowed: [NSLayoutConstraint] = []
-    private var hudPanelFull: [NSLayoutConstraint] = []
+    /// The expanded stats live in their own borderless child window over the stream, not in the stream's window:
+    /// a view over the video layer cost every frame two refreshes (deadline to on screen 50 ms instead of 16.7) and
+    /// dropped a sixth of them, blurred or not (MacBook Air, 2026-11-28).
+    private var hudWindow: NSPanel?
+    /// The expanded stats are over the picture (no room beside it): the session refreshes them once a second, not
+    /// three times.
+    var hudOverVideo = false
     private var bar: [NSView] = []
     private var streamTopWindowed: NSLayoutConstraint!
     private var streamTopFull: NSLayoutConstraint!
@@ -137,7 +142,7 @@ final class StreamWindowController: NSWindowController, NSWindowDelegate, NSTool
         hudPill = StreamUI.makeHudPill(model: model)
         reveal = StreamUI.makeRevealMenu(model: model)
         badge = StreamUI.makeResizeBadge(model: model)
-        for v in [cards, pill, toast, hudPanel, hudPill, badge, reveal] as [NSView] {
+        for v in [cards, pill, toast, hudPill, badge, reveal] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             v.isHidden = true
             container.addSubview(v)
@@ -160,16 +165,59 @@ final class StreamWindowController: NSWindowController, NSWindowDelegate, NSTool
             reveal.centerXAnchor.constraint(equalTo: s.centerXAnchor),
             reveal.topAnchor.constraint(equalTo: s.topAnchor, constant: 8),
         ])
-        // The expanded stats: under the chip in a window, up from the pill in full screen.
-        hudPanelWindowed = [
-            hudPanel.leadingAnchor.constraint(equalTo: s.leadingAnchor, constant: 80),
-            hudPanel.topAnchor.constraint(equalTo: s.topAnchor, constant: 6),
-        ]
-        hudPanelFull = [
-            hudPanel.trailingAnchor.constraint(equalTo: s.trailingAnchor, constant: -12),
-            hudPanel.bottomAnchor.constraint(equalTo: s.bottomAnchor, constant: -48),
-        ]
-        NSLayoutConstraint.activate(hudPanelWindowed)
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false // the panel draws its own
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.becomesKeyOnlyIfNeeded = true
+        p.collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
+        hudPanel.translatesAutoresizingMaskIntoConstraints = true
+        p.contentView = hudPanel
+        hudWindow = p
+        for name in [NSWindow.didResizeNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
+                     NSWindow.didChangeScreenNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.placeHud() }
+            }
+        }
+    }
+
+    /// The expanded stats' child window: under the chip in a window, up from the pill in full screen; hidden otherwise.
+    private func placeHud() {
+        guard let p = hudWindow else { return }
+        guard let w = window, model.hudMode == .expanded, w.isVisible, !w.isMiniaturized else {
+            if let parent = p.parent { parent.removeChildWindow(p) }
+            p.orderOut(nil)
+            return
+        }
+        let size = hudPanel.fittingSize
+        let s = w.convertToScreen(streamView.convert(streamView.bounds, to: nil))
+        // Beside the window where the screen has room: changing content over the live picture (in this window or
+        // another) put every frame two refreshes late on a MacBook Air, while a still window over it (even a blurred
+        // one) or changing content beside it cost nothing. Over the picture only when there is no room, or in full
+        // screen; it then refreshes less often (`hudOverVideo`).
+        let screen = (w.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        let top = min(s.maxY, screen.maxY) - size.height
+        let right = NSRect(x: w.frame.maxX + 8, y: top, width: size.width, height: size.height)
+        let left = NSRect(x: w.frame.minX - 8 - size.width, y: top, width: size.width, height: size.height)
+        let frame: NSRect
+        if !model.fullScreen, screen.contains(right) {
+            frame = right
+        } else if !model.fullScreen, screen.contains(left) {
+            frame = left
+        } else {
+            let origin = model.fullScreen
+                ? NSPoint(x: s.maxX - 12 - size.width, y: s.minY + 48)
+                : NSPoint(x: s.minX + 80, y: s.maxY - 6 - size.height)
+            frame = NSRect(origin: origin, size: size)
+        }
+        hudOverVideo = frame.intersects(s)
+        p.setFrame(frame, display: true)
+        if p.parent == nil {
+            w.addChildWindow(p, ordered: .above)
+        }
     }
 
     /// Show each overlay only while it has something to show.
@@ -200,10 +248,14 @@ final class StreamWindowController: NSWindowController, NSWindowDelegate, NSTool
         model.$revealMenu.sink { [weak self] r in self?.reveal.isHidden = !r }.store(in: &subs)
         model.$hudMode.combineLatest(model.$fullScreen).sink { [weak self] mode, full in
             guard let self = self else { return }
-            self.hudPanel.isHidden = mode != .expanded
             self.hudPill.isHidden = !(full && mode == .compact)
-            NSLayoutConstraint.deactivate(full ? self.hudPanelWindowed : self.hudPanelFull)
-            NSLayoutConstraint.activate(full ? self.hudPanelFull : self.hudPanelWindowed)
+            // After the change lands (the sink runs before the model's value is set).
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.placeHud() } }
+            _ = full
+        }.store(in: &subs)
+        // The panel's size follows its rows (paths come and go).
+        model.$hud.sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.placeHud() } }
         }.store(in: &subs)
     }
 
@@ -262,6 +314,10 @@ final class StreamWindowController: NSWindowController, NSWindowDelegate, NSTool
     // MARK: - NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
+        if let p = hudWindow {
+            window?.removeChildWindow(p)
+            p.orderOut(nil)
+        }
         revealTimer?.invalidate()
         streamOwner?.windowWillClose()
     }
