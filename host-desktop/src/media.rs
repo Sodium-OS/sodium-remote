@@ -100,6 +100,8 @@ enum In {
     Resize(u32, u32),
     /// Answered once everything sent before it is done.
     Barrier(mpsc::Sender<()>),
+    /// Phase alignment (`Media::postpone`): the next frame goes this much later, and the ones after keep the shift.
+    Postpone(Duration),
     Stop,
 }
 
@@ -149,6 +151,12 @@ impl Media {
     /// The stream's setup now.
     pub fn setup(&self) -> StreamSetup {
         self.setup.lock().unwrap().clone()
+    }
+
+    /// Shifts the frame cadence later by `d` (a capture period of a display faster than the stream): the session's
+    /// phase alignment, from the client's vsync reports.
+    pub fn postpone(&self, d: Duration) {
+        let _ = self.tx.send(In::Postpone(d));
     }
 
     /// Encode at another size, on the same capture: a new encoder, a new `Format` and a keyframe.
@@ -236,6 +244,11 @@ struct Loop {
     secure: bool,
     refresh: Refresh,
     last_sent: Option<Instant>,
+    /// When the last frame sent was captured: the cadence counts from captures, not sends, so a capture display
+    /// faster than the stream gives every n-th capture whatever the encode took (`due`).
+    last_cap_sent: Option<Instant>,
+    /// The output rate over about the last second: (window start, bytes in it, the last full window's bit/s).
+    out_rate: (Option<Instant>, u64, u64),
     pointer: Option<crate::backend::PointerState>,
     shape: u64,
     /// The last pointer shape, in display pixels: sent again at a new stream size.
@@ -273,6 +286,8 @@ impl Loop {
             secure: false,
             refresh: Refresh::default(),
             last_sent: None,
+            last_cap_sent: None,
+            out_rate: (None, 0, 0),
             pointer: None,
             shape: 0,
             last_shape: None,
@@ -282,6 +297,40 @@ impl Loop {
 
     fn interval(&self) -> Duration {
         Duration::from_secs_f64(1.0 / self.setup.fps.max(1) as f64)
+    }
+
+    /// How early a frame may go before its interval is up. Captures come at the display's refresh, a hair before or
+    /// after the stream's interval since the last send; without slack a capture just early waited for the next one
+    /// (8 ms on average at 60 Hz, "capture → converted" on the client's stats).
+    /// The encoder's output, bit/s, over the last full second (0 before the first).
+    fn out_bps(&mut self, now: Instant) -> u64 {
+        let (start, bytes, last) = self.out_rate;
+        match start {
+            Some(t) if now.duration_since(t) >= Duration::from_secs(1) => {
+                let bps = bytes * 8 * 1000 / now.duration_since(t).as_millis().max(1) as u64;
+                self.out_rate = (Some(now), 0, bps);
+                bps
+            }
+            None => {
+                self.out_rate = (Some(now), 0, 0);
+                last
+            }
+            _ => last,
+        }
+    }
+
+    fn slack(&self) -> Duration {
+        self.interval() / 5
+    }
+
+    /// The newest picture may go: captured at least an interval (less the slack) after the last one sent, or nothing
+    /// sent for two intervals (a capture that came late).
+    fn due(&self, now: Instant) -> bool {
+        let by_capture = match (self.last_cap_sent, self.captured_at) {
+            (Some(last), Some(cap)) => cap + self.slack() >= last + self.interval(),
+            _ => true,
+        };
+        by_capture || self.last_sent.is_none_or(|t| now >= t + 2 * self.interval())
     }
 
     fn target_bps(&self) -> u64 {
@@ -382,7 +431,8 @@ impl Loop {
         self.open_encoder(bps)?;
         while !self.stop.load(Ordering::Relaxed) {
             let now = Instant::now();
-            let next_frame = self.last_sent.map_or(now, |t| t + self.interval());
+            // Frames go at captures (`due`); the timer is only the fallback for a capture that never comes.
+            let next_frame = self.last_sent.map_or(now, |t| t + 2 * self.interval());
             let deadline = if self.dirty || self.want_key {
                 Some(next_frame)
             } else {
@@ -418,6 +468,7 @@ impl Loop {
                     In::Barrier(done) => {
                         let _ = done.send(());
                     }
+                    In::Postpone(d) => self.last_cap_sent = self.last_cap_sent.map(|t| t + d),
                     In::Update(u) => self.merge(u),
                 }
             }
@@ -425,7 +476,7 @@ impl Loop {
                 continue;
             }
             let now = Instant::now();
-            let due = self.last_sent.is_none_or(|t| now >= t + self.interval());
+            let due = self.due(now);
             if (self.dirty || self.want_key || self.gate.ready(now)) && due {
                 let critical = self.host.link_status().is_some_and(|l| l.budget.latency_critical);
                 self.send(if critical { Class::Interactive } else { Class::Passive })?;
@@ -525,7 +576,8 @@ impl Loop {
         let now = Instant::now();
         let target = self.target_bps();
         let dynamic = self.encoder.as_ref().is_some_and(|e| e.dynamic_rate());
-        if !dynamic && self.follower.reopen(target, now) {
+        let used = self.out_bps(now);
+        if !dynamic && self.follower.reopen(target, used, now) {
             eprintln!("sodium-remote-host: core's target is now {} kbit/s: a new encoder at that rate", target / 1000);
             self.open_encoder(target)?;
         }
@@ -544,6 +596,7 @@ impl Loop {
         };
         let t_encoded = Instant::now();
         self.last_sent = Some(now);
+        self.last_cap_sent = self.captured_at.or(Some(now));
         if class != Class::Refine {
             self.refresh.changed(now);
         }
@@ -552,6 +605,7 @@ impl Loop {
         }
         let meta = self.meta(class, t_start, t_encoded, &f);
         let bytes = f.data.len();
+        self.out_rate.1 += bytes as u64;
         let keyframe = f.keyframe;
         let id = self.host.send_video_with(OutgoingFrame { data: f.data, keyframe, meta }, FrameOpts::default());
         if keyframe {

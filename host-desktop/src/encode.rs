@@ -13,6 +13,8 @@
 //! for those the media loop re-opens on a lasting change (`policy::RateFollower`).
 
 use std::ffi::{CStr, CString, c_char, c_int};
+#[cfg(windows)]
+use windows::core::Interface;
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Result, bail};
@@ -34,6 +36,8 @@ struct HdEncConfig {
     fps: c_int,
     bitrate: i64,
     threads: c_int,
+    /// Windows: an ID3D11Device* for NV12 D3D11 textures (`hd_enc_encode_d3d11`); null: system memory.
+    d3d11_device: *mut std::ffi::c_void,
 }
 
 unsafe extern "C" {
@@ -58,6 +62,19 @@ unsafe extern "C" {
         errlen: c_int,
     ) -> c_int;
     fn hd_enc_close(e: *mut HdEnc);
+    #[cfg(windows)]
+    #[allow(clippy::too_many_arguments)]
+    fn hd_enc_encode_d3d11(
+        e: *mut HdEnc,
+        texture: *mut std::ffi::c_void,
+        force_key: c_int,
+        out: *mut *const u8,
+        out_len: *mut c_int,
+        is_key: *mut c_int,
+        encode_ms: *mut f64,
+        err: *mut c_char,
+        errlen: c_int,
+    ) -> c_int;
     fn hd_log_quiet(quiet: c_int);
     #[cfg(all(target_os = "linux", feature = "linux-portal"))]
     fn hd_enc_encode_drm(
@@ -136,6 +153,27 @@ pub struct ShimEncoder {
     name: String,
     codec: Codec,
     dynamic: bool,
+    cfg: EncoderConfig,
+    /// Windows: GPU pictures (`win::gpu`), NVENC only.
+    #[cfg(windows)]
+    gpu: GpuInput,
+}
+
+/// An NVENC encoder's GPU input: the second encoder, opened on the capture's device, that takes its NV12 textures.
+#[cfg(windows)]
+#[derive(Default)]
+struct GpuInput {
+    /// This encoder may take GPU pictures.
+    able: bool,
+    /// Its `win::gpu::set_target` token, while the capture converts for it.
+    token: Option<u64>,
+    /// The D3D11 encoder, on its own device (the pictures' GPU).
+    enc: Option<*mut HdEnc>,
+    dev: Option<crate::win::gpu::EncoderDevice>,
+    /// The last frame went through the D3D11 encoder: a change of encoder sends a keyframe.
+    last: bool,
+    /// GPU frames that failed in a row: one goes through system memory; three turn GPU pictures off.
+    fails: u32,
 }
 
 // The shim's encoder is used from one thread at a time (the media thread).
@@ -151,6 +189,7 @@ impl ShimEncoder {
             fps: cfg.fps as c_int,
             bitrate: cfg.bitrate_bps as i64,
             threads: 0,
+            d3d11_device: std::ptr::null_mut(),
         };
         let mut err = [0 as c_char; 256];
         let mut e = std::ptr::null_mut();
@@ -160,13 +199,103 @@ impl ShimEncoder {
         }
         let codec = if unsafe { hd_enc_codec(e) } == 0 { Codec::Hevc420 } else { Codec::H264 };
         let dynamic = unsafe { hd_enc_dynamic_rate(e) } != 0;
-        Ok(ShimEncoder { e, name: name.to_string(), codec, dynamic })
+        Ok(ShimEncoder {
+            e,
+            name: name.to_string(),
+            codec,
+            dynamic,
+            cfg: cfg.clone(),
+            #[cfg(windows)]
+            gpu: GpuInput { able: name.ends_with("_nvenc") && crate::win::gpu::allowed(), ..GpuInput::default() },
+        })
     }
 }
 
 impl Drop for ShimEncoder {
     fn drop(&mut self) {
+        #[cfg(windows)]
+        self.gpu_off();
         unsafe { hd_enc_close(self.e) }
+    }
+}
+
+#[cfg(windows)]
+impl ShimEncoder {
+    /// No more GPU pictures for this encoder (it goes, or its D3D11 encoder failed).
+    fn gpu_off(&mut self) {
+        if let Some(t) = self.gpu.token.take() {
+            crate::win::gpu::clear_target(t);
+        }
+        if let Some(e) = self.gpu.enc.take() {
+            unsafe { hd_enc_close(e) }
+        }
+        self.gpu.dev = None;
+    }
+
+    /// The encoder's own device for `p`'s GPU; false when it had to be made anew.
+    fn device_for(&mut self, p: &crate::win::gpu::GpuPicture) -> Result<bool> {
+        let same = |a: windows::Win32::Foundation::LUID, b: windows::Win32::Foundation::LUID| (a.LowPart, a.HighPart) == (b.LowPart, b.HighPart);
+        if self.gpu.dev.as_ref().is_some_and(|d| same(d.adapter(), p.adapter)) {
+            return Ok(true);
+        }
+        self.gpu.dev = Some(crate::win::gpu::EncoderDevice::new(p.adapter)?);
+        Ok(false)
+    }
+
+    /// `p` in system memory, read back on the encoder's own device.
+    fn read_back(&mut self, p: &crate::win::gpu::GpuPicture) -> Result<crate::backend::CpuPicture> {
+        self.device_for(p)?;
+        self.gpu.dev.as_mut().expect("encoder device").read_bgra(p)
+    }
+
+    /// An NV12 GPU picture through the D3D11 encoder (opened on the picture's device the first time, and again when
+    /// the capture's device changed).
+    fn encode_gpu(&mut self, p: &crate::win::gpu::GpuPicture, keyframe: bool) -> Result<EncodedFrame> {
+        if !self.device_for(p)? {
+            // A new device: the D3D11 encoder was opened on the old one.
+            if let Some(e) = self.gpu.enc.take() {
+                unsafe { hd_enc_close(e) }
+            }
+        }
+        let dev = self.gpu.dev.as_mut().expect("encoder device");
+        if self.gpu.enc.is_none() {
+            let cname = CString::new(self.name.as_str())?;
+            let c = HdEncConfig {
+                name: cname.as_ptr(),
+                width: self.cfg.width as c_int,
+                height: self.cfg.height as c_int,
+                fps: self.cfg.fps as c_int,
+                bitrate: self.cfg.bitrate_bps as i64,
+                threads: 0,
+                d3d11_device: dev.device.as_raw(),
+            };
+            let mut err = [0 as c_char; 256];
+            let mut e = std::ptr::null_mut();
+            let r = unsafe { hd_enc_open(&c, &mut e, err.as_mut_ptr(), err.len() as c_int) };
+            if r < 0 || e.is_null() {
+                bail!("{} on D3D11 textures: {}", self.name, unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy());
+            }
+            eprintln!("sodium-remote-host: {} takes NV12 textures from the GPU ({}x{})", self.name, self.cfg.width, self.cfg.height);
+            self.gpu.enc = Some(e);
+        }
+        let held = dev.take(p)?;
+        let e = self.gpu.enc.expect("D3D11 encoder");
+        let mut out = std::ptr::null();
+        let (mut len, mut key) = (0, 0);
+        let mut encode_ms = 0.0;
+        let mut err = [0 as c_char; 256];
+        let force = keyframe || !self.gpu.last;
+        let r = unsafe {
+            hd_enc_encode_d3d11(e, held.texture.as_raw(), force as c_int, &mut out, &mut len, &mut key, &mut encode_ms, err.as_mut_ptr(), err.len() as c_int)
+        };
+        // NVENC has read it once the call returns (no delay: the packet comes out with it).
+        held.release();
+        if r < 0 {
+            bail!("{} on D3D11 textures: {}", self.name, unsafe { CStr::from_ptr(err.as_ptr()) }.to_string_lossy());
+        }
+        self.gpu.last = true;
+        let data = if len > 0 { unsafe { std::slice::from_raw_parts(out, len as usize) }.to_vec() } else { vec![] };
+        Ok(EncodedFrame { data, keyframe: key != 0, convert_us: 0, encode_us: (encode_ms * 1000.0) as u32 })
     }
 }
 
@@ -185,6 +314,48 @@ impl Encoder for ShimEncoder {
         #[cfg(all(target_os = "linux", feature = "linux-portal"))]
         if let Some(d) = picture.as_any().downcast_ref::<crate::linux::capture::DmaPicture>() {
             return self.encode_drm(d, keyframe);
+        }
+        #[cfg(windows)]
+        let mut keyframe = keyframe;
+        #[cfg(windows)]
+        let read_back;
+        #[cfg(windows)]
+        let (picture, w, h): (&dyn Picture, u32, u32) = match picture.as_any().downcast_ref::<crate::win::gpu::GpuPicture>() {
+            Some(g) if self.gpu.able && g.size() == (self.cfg.width, self.cfg.height) => match self.encode_gpu(g, keyframe) {
+                Ok(f) => {
+                    self.gpu.fails = 0;
+                    return Ok(f);
+                }
+                Err(e) => {
+                    self.gpu.fails += 1;
+                    if self.gpu.fails >= 3 {
+                        eprintln!("sodium-remote-host: {e:#}; back to pictures in system memory");
+                        self.gpu.able = false;
+                        self.gpu_off();
+                    } else {
+                        eprintln!("sodium-remote-host: {e:#}; this frame through system memory");
+                    }
+                    read_back = self.read_back(g)?;
+                    keyframe = true;
+                    (&read_back, read_back.width, read_back.height)
+                }
+            },
+            // A GPU picture this encoder can't take (a change of encoder): read back once.
+            Some(g) => {
+                read_back = self.read_back(g)?;
+                (&read_back, read_back.width, read_back.height)
+            }
+            None => (picture, w, h),
+        };
+        #[cfg(windows)]
+        {
+            if std::mem::take(&mut self.gpu.last) {
+                keyframe = true;
+            }
+            // From the first frame on, the capture converts for this encoder on the GPU.
+            if self.gpu.able && self.gpu.token.is_none() {
+                self.gpu.token = Some(crate::win::gpu::set_target((self.cfg.width, self.cfg.height)));
+            }
         }
         let Some((data, stride)) = picture.bgra() else { bail!("{}: the picture isn't in system memory", self.name) };
         let mut out = std::ptr::null();
