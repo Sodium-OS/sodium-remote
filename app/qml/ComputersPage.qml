@@ -207,7 +207,7 @@ Item {
             hostId = id
             popup(item, 8, item.height - 8)
         }
-        MenuItem { text: qsTr("Connect"); icon.name: "sodiumshell-remote-symbolic"; shortcut: "Return"; onTriggered: page.connectRequested(cardMenu.hostId, false) }
+        MenuItem { text: qsTr("Connect"); icon.name: "sodiumshell-remote-symbolic"; shortcut: qsTr("Return", "the Return key, shown beside Connect"); onTriggered: page.connectRequested(cardMenu.hostId, false) }
         MenuItem { text: qsTr("Connect in full screen"); icon.name: "view-fullscreen-symbolic"; onTriggered: page.connectRequested(cardMenu.hostId, true) }
         MenuSeparator { }
         MenuItem { text: qsTr("Rename…"); icon.name: "edit-rename-symbolic"; onTriggered: page.renameRequested(cardMenu.hostId) }
