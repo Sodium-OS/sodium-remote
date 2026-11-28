@@ -54,6 +54,7 @@ class RemoteController : public QObject
     Q_PROPERTY(double bandwidthMbps READ bandwidthMbps WRITE setBandwidthMbps NOTIFY settingsChanged) // 0 is Automatic
     Q_PROPERTY(QString keyMapping READ keyMapping WRITE setKeyMapping NOTIFY settingsChanged)         // auto pass
     Q_PROPERTY(bool fixedResolution READ fixedResolution WRITE setFixedResolution NOTIFY settingsChanged)
+    Q_PROPERTY(QString fixedSize READ fixedSize WRITE setFixedSize NOTIFY settingsChanged)      // "1920x1200": the stream's size while fixedResolution
     Q_PROPERTY(int refreshHz READ refreshHz WRITE setRefreshHz NOTIFY settingsChanged)                // 0 is the display's rate
     Q_PROPERTY(bool showPreviews READ showPreviews WRITE setShowPreviews NOTIFY settingsChanged)     // the computers' pictures; off deletes them
 
@@ -107,6 +108,8 @@ public:
     void setKeyMapping(const QString &m);
     bool fixedResolution() const { return m_fixed; }
     void setFixedResolution(bool f);
+    QString fixedSize() const { return m_fixedSize; }
+    void setFixedSize(const QString &s);
     int refreshHz() const { return m_refresh; }
     void setRefreshHz(int hz);
     bool showPreviews() const { return m_previews; }
@@ -257,6 +260,7 @@ private:
     double m_bandwidth = 0;
     QString m_keyMapping = QStringLiteral("auto");
     bool m_fixed = false;
+    QString m_fixedSize = QStringLiteral("1920x1200");
     int m_refresh = 0;
     bool m_previews = true;
     /// Per computer, learned: own name, os, last route and round trip. (app.json)

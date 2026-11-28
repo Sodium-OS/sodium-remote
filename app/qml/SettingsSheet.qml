@@ -35,6 +35,51 @@ Sheet {
     }
     readonly property var bandwidthSteps: [0, 5, 10, 20, 40, 80]
     readonly property var refreshSteps: [0, 30, 60, 90, 120, 144]
+    /// "A fixed size": the stream's size in pixels, whatever the window does.
+    readonly property var fixedSizes: ["1280x720", "1280x800", "1600x900", "1920x1080", "1920x1200", "2560x1440", "2560x1600", "3840x2160"]
+    /// "Match the window": the stream window's picture area now, in pixels (Main sets it).
+    property size matchSize: Qt.size(0, 0)
+
+    // A Resolution choice (RemoteXpClient2): the 18 px radio (accent with a 7 px white dot, or a 1.5 px ring), the
+    // label in 13.5 with an optional caption under it, and an optional control on the right (the fixed size's list).
+    component ResolutionChoice: T.AbstractButton {
+        id: choice
+        property string description: ""
+        default property alias trailing: trailingSlot.data
+        Layout.fillWidth: true
+        leftPadding: 14
+        rightPadding: 14
+        topPadding: 9
+        bottomPadding: 9
+        implicitWidth: implicitContentWidth + leftPadding + rightPadding
+        implicitHeight: Math.max(40, implicitContentHeight + topPadding + bottomPadding)
+        hoverEnabled: true
+        background: Rectangle { color: choice.hovered && !choice.checked ? Theme.hover : "transparent" }
+        contentItem: RowLayout {
+            spacing: 12
+            Rectangle {
+                implicitWidth: 18
+                implicitHeight: 18
+                radius: 9
+                color: choice.checked ? Theme.accent : "transparent"
+                border.width: choice.checked ? 0 : 1.5
+                border.color: Theme.text3
+                Rectangle { anchors.centerIn: parent; visible: choice.checked; width: 7; height: 7; radius: 3.5; color: "#ffffff" }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                StyledText { Layout.fillWidth: true; text: choice.text; style: "body"; font: Theme.font("body", { size: 13.5 }); color: Theme.text; wrapMode: Text.Wrap }
+                StyledText { Layout.fillWidth: true; visible: choice.description !== ""; text: choice.description; style: "caption"; color: Theme.text2; wrapMode: Text.Wrap }
+            }
+            Item {
+                id: trailingSlot
+                visible: children.length > 0
+                implicitWidth: children.length > 0 ? children[0].implicitWidth : 0
+                implicitHeight: children.length > 0 ? children[0].implicitHeight : 0
+            }
+        }
+    }
 
     // The Remote boards' sheet (RemoteXpClient2 XS1–XS3, RemoteRelServer RS1): 680 x 560, 8 px under the title bar with
     // all four corners round. One size for every section, as the Mac's sheet; Sheet bounds it by the window (16 px clear
@@ -167,22 +212,40 @@ Sheet {
                     width: parent.width - 36
                     spacing: 16
 
-                    // ---- Display
+                    // ---- Display (RemoteXpClient2: Resolution, two choices; then Refresh rate)
                     SettingsRowGroup {
                         visible: sheet.tab === 0
                         Layout.fillWidth: true
                         title: qsTr("Resolution")
-                        footer: qsTr("Windows and macOS computers keep their own resolution. The picture is scaled to fit this window.")
-                        ControlRow {
-                            Layout.fillWidth: true
+                        footer: qsTr("SodiumOS computers, and Windows computers with Sodium Remote’s display, change their resolution to match. Others keep their own, and the picture is scaled to fit this window.")
+                        ResolutionChoice {
+                            objectName: "set-match-window"
                             text: qsTr("Match the window")
-                            description: qsTr("SodiumOS computers only · follows every resize")
-                            Switch {
-                                objectName: "set-match-window"
-                                checked: !Remote.fixedResolution
-                                onToggled: Remote.fixedResolution = !checked
+                            description: sheet.matchSize.width > 0
+                                         ? qsTr("Now %1 × %2 px; follows every resize").arg(sheet.matchSize.width).arg(sheet.matchSize.height)
+                                         : qsTr("Follows every resize")
+                            checked: !Remote.fixedResolution
+                            onClicked: Remote.fixedResolution = false
+                        }
+                        ResolutionChoice {
+                            objectName: "set-fixed-size"
+                            text: qsTr("A fixed size")
+                            checked: Remote.fixedResolution
+                            onClicked: Remote.fixedResolution = true
+                            DropDownButton {
+                                objectName: "set-fixed-size-value"
+                                enabled: Remote.fixedResolution
+                                readonly property var sizes: sheet.fixedSizes.indexOf(Remote.fixedSize) >= 0
+                                                             ? sheet.fixedSizes : sheet.fixedSizes.concat([Remote.fixedSize])
+                                model: sizes.map(v => qsTr("%1 × %2", "a resolution, width × height in pixels").arg(v.split("x")[0]).arg(v.split("x")[1]))
+                                currentIndex: sizes.indexOf(Remote.fixedSize)
+                                onActivated: i => Remote.fixedSize = sizes[i]
                             }
                         }
+                    }
+                    SettingsRowGroup {
+                        visible: sheet.tab === 0
+                        Layout.fillWidth: true
                         ControlRow {
                             Layout.fillWidth: true
                             text: qsTr("Refresh rate")

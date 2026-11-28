@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **A fixed resolution of your choice.** Settings › Display has the two choices the design has: "Match the window", with its size now in pixels, and "A fixed size" with a list from 1280 × 720 to 3840 × 2160. The stream stays that size and the picture is scaled to the window.
+
+### Fixed
+
+- **The stream window's bar on Windows from the second connection on.** Closing the stream window gave its bar and menus a new window that the next connection didn't attach, so the bar was a black strip over the picture with no controls, and menus and notices didn't show.
+- **Settings on the Mac stays inside its window.** It was always 720 × 560, so in a smaller window it reached past the window's edges; it now shrinks with the window and its section scrolls.
+
 ## [0.2.2] - 2026-11-29
 
 Windows hosts on real hardware: NVENC that opens, a matched display that resizes in place at the client's scale, the picture encoded straight from the GPU, and about half the latency (tested on an RTX 5070 Ti PC with a MacBook Air client over Wi-Fi: capture to on screen 74 ms at 31 fps in 0.2.1, 32 ms at 60 fps now, in full screen). And the Windows app as designed.

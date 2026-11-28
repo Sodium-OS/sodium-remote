@@ -178,6 +178,32 @@ struct StreamFrame::Impl : QAbstractNativeEventFilter
         return DefWindowProcW(h, m, w, l);
     }
 
+    /// The HUD: owned by the frame (always above it, minimised with it), a tool window that never takes the
+    /// activation, so the frame stays foreground and the keyboard hook keeps the keys.
+    void ownHud()
+    {
+        if (!hudHwnd || !frame)
+            return;
+        const LONG_PTR ex = GetWindowLongPtrW(hudHwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hudHwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+        SetWindowLongPtrW(hudHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(frame));
+    }
+
+    /// Closing the stream window destroys the HUD's native window (QWindow::close), and the next session's show()
+    /// makes a new one, owned by the main window and with no region. Without this the frame kept the old HWND: the new
+    /// HUD sat behind the frame, so the bar was the frame's black and the picture had no controls.
+    void rebindHud()
+    {
+        if (!hud)
+            return;
+        hud->create();
+        const HWND h = reinterpret_cast<HWND>(hud->winId());
+        if (h == hudHwnd && IsWindow(h))
+            return;
+        hudHwnd = h;
+        ownHud();
+    }
+
     /// The HUD covers the frame's client area exactly. Both are HWND rectangles, so this is all physical pixels;
     /// Qt's logical geometry is only what it derives from them.
     void toHud()
@@ -291,11 +317,7 @@ StreamFrame::StreamFrame(QWindow *hud, const QString &title, QObject *parent)
     }
     SetWindowPos(d->frame, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
-    // The HUD: owned by the frame (always above it, minimised with it), a tool window that never takes the
-    // activation, so the frame stays foreground and the keyboard hook keeps the keys.
-    LONG_PTR ex = GetWindowLongPtrW(d->hudHwnd, GWL_EXSTYLE);
-    SetWindowLongPtrW(d->hudHwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
-    SetWindowLongPtrW(d->hudHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(d->frame));
+    d->ownHud();
 
     QGuiApplication::instance()->installNativeEventFilter(d);
     auto follow = [this] { d->onHudChanged(); };
@@ -310,6 +332,7 @@ StreamFrame::StreamFrame(QWindow *hud, const QString &title, QObject *parent)
         if (!v && d->frame)
             ShowWindow(d->frame, SW_HIDE);
         else if (v && d->frame) {
+            d->rebindHud();
             if (!d->fullscreen)
                 d->adoptHud();
             ShowWindow(d->frame, SW_SHOW);
@@ -346,6 +369,7 @@ void StreamFrame::place(const QRect &logical)
 {
     if (!d->hud)
         return;
+    d->rebindHud();
     // While the HUD moves, it must not be put back on the frame's old rectangle: then the frame takes it.
     d->syncing = true;
     d->hud->setGeometry(logical);
@@ -384,7 +408,10 @@ void StreamFrame::sendMenuKey(unsigned vk)
 
 void StreamFrame::setRegion(const QVariantList &rects)
 {
-    if (!d->hudHwnd || !d->hud)
+    if (!d->hud)
+        return;
+    d->rebindHud();
+    if (!d->hudHwnd)
         return;
     const double k = d->hud->devicePixelRatio();
     HRGN all = CreateRectRgn(0, 0, 0, 0);

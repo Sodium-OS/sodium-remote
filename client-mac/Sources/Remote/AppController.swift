@@ -37,6 +37,8 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
     private var discovering = false
 
     private var settingsSheet: NSWindow?
+    /// Keeps the settings sheet inside its window while that window is resized.
+    private var settingsResize: NSObjectProtocol?
     private var dialogSheet: NSWindow?
     private let tap = ShortcutTap()
     private weak var tapSession: StreamSession?
@@ -595,8 +597,25 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
         refreshSettingsInfo()
         guard let parent = window ?? session?.window.window ?? hostList?.window else { return }
         let sheet = NSWindow(contentViewController: SettingsUI.makeController(model: model))
+        sheet.setContentSize(Self.settingsSize(in: parent))
         settingsSheet = sheet
         parent.beginSheet(sheet) { _ in }
+        sheet.setContentSize(Self.settingsSize(in: parent))   // again once attached, over the controller's preferred size
+        settingsResize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: parent,
+                                                                queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let s = self.settingsSheet, let p = s.sheetParent else { return }
+                s.setContentSize(Self.settingsSize(in: p))
+            }
+        }
+    }
+
+    /// The settings sheet's size: the design's 720 x 560, bounded by the window it hangs from (its content area, less
+    /// 24 pt each way) so it never reaches past a small window; the section scrolls inside.
+    private static func settingsSize(in parent: NSWindow) -> NSSize {
+        let room = parent.contentLayoutRect.size
+        return NSSize(width: min(SettingsUI.width, max(360, room.width - 24)),
+                      height: min(SettingsUI.height, max(300, room.height - 24)))
     }
 
     private func settingsChanged(_ s: RemoteSettings) {
@@ -648,6 +667,10 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
             parent.endSheet(s)
         }
         settingsSheet = nil
+        if let o = settingsResize {
+            NotificationCenter.default.removeObserver(o)
+            settingsResize = nil
+        }
     }
 
     func showStatsFolder() {

@@ -145,7 +145,10 @@ AppWindow {
         id: add
         onConnectNow: id => win.connectTo(id, false)
     }
-    SettingsSheet { id: settings }
+    SettingsSheet {
+        id: settings
+        matchSize: Qt.size(Math.round(stream.width * stream.devicePixelRatio), Math.round((stream.height - stream.videoY) * stream.devicePixelRatio))
+    }
 
     // A server link from outside the app (a click on one, the command line): Settings › Server asks before anything is saved.
     Connections {
