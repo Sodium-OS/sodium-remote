@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - **The stream window's bar on Windows from the second connection on.** Closing the stream window gave its bar and menus a new window that the next connection didn't attach, so the bar was a black strip over the picture with no controls, and menus and notices didn't show.
+- **Settings on the Mac stays inside its window.** It was always 720 × 560, so in a smaller window it reached past the window's edges; it now shrinks with the window and its section scrolls.
 
 ## [0.2.2] - 2026-11-29
 

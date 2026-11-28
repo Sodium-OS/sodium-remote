@@ -9,8 +9,11 @@ import SwiftUI
 /// once. Every control binds into `AppModel.settings`; the app observes it
 /// and applies each change. Buttons go to `AppModel.settingsActions`.
 public enum SettingsUI {
-    /// The sheet's content, 720 pt wide; the app presents it as an AppKit
-    /// sheet from the window's title bar.
+    /// The sheet's size in the design: 720 x 560 pt. The app presents it as an AppKit sheet from the window's title bar
+    /// and bounds it by that window, so it can be smaller; the section scrolls.
+    public static let width: CGFloat = SettingsMetrics.width
+    public static let height: CGFloat = SettingsMetrics.height
+
     @MainActor
     public static func makeController(model: AppModel) -> NSViewController {
         let c = NSHostingController(rootView: SettingsSheetView(model: model))
@@ -90,7 +93,9 @@ struct SettingsSheetView: View {
                 }
             }
         }
-        .frame(width: SettingsMetrics.width, height: SettingsMetrics.height)
+        // Fills the sheet window, which the app sizes to the design's 720 x 560 or less (a small parent window).
+        .frame(minWidth: 360, idealWidth: SettingsMetrics.width, maxWidth: SettingsMetrics.width,
+               minHeight: 300, idealHeight: SettingsMetrics.height, maxHeight: SettingsMetrics.height)
         .background(Theme.dialogBg)
         .onChange(of: model.pendingServer) { _, new in
             if new != nil { tab = .server }
