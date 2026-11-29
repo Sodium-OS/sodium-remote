@@ -173,6 +173,17 @@ impl KeyframeGate {
         }
     }
 
+    /// The client gave up on frame `id`. A frame older than the last keyframe sent is stale (that keyframe replaced
+    /// it); the keyframe itself, or a later frame, is not. `lost_after` can't tell: a lost keyframe leaves the
+    /// client's last good frame before it, which reads as a loss the keyframe already answered, so the stream
+    /// froze (up to 12 s on weak Wi-Fi, half of all the frames lost) until the next encoder re-open.
+    pub fn lost_frame(&mut self, id: u32) {
+        let stale = self.last.is_some_and(|(_, k)| k.is_some_and(|k| seq_older(id, k)));
+        if !stale {
+            self.pending = true;
+        }
+    }
+
     /// A keyframe went out (`id`: its frame id, when core gave one).
     pub fn sent(&mut self, id: Option<u32>, now: Instant) {
         self.last = Some((now, id));
@@ -352,6 +363,32 @@ mod tests {
         assert_eq!(w.due(), None, "older across the wrap");
         w.lost_after(3);
         assert_eq!(w.due(), Some(ms(250)));
+    }
+
+    #[test]
+    fn a_lost_keyframe_is_asked_for_again_but_a_loss_it_replaced_is_not() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut g = KeyframeGate::default();
+        g.sent(Some(100), t0);
+        g.lost_frame(99); // lost before the keyframe: it replaced that
+        assert_eq!(g.due(), None);
+        // The client's last good frame is 99, so core's hint reads as stale: the keyframe (100) itself was lost.
+        g.lost_after(99);
+        assert_eq!(g.due(), None, "the hint alone can't tell");
+        g.lost_frame(100);
+        assert_eq!(g.due(), Some(ms(250)), "a lost keyframe is sent again");
+        g.sent(Some(130), ms(250));
+        g.lost_frame(120);
+        g.lost_frame(129);
+        assert_eq!(g.due(), None, "older than the new keyframe");
+        g.lost_frame(131);
+        assert!(g.due().is_some(), "a later frame");
+        // Frame ids wrap.
+        let mut w = KeyframeGate::default();
+        w.sent(Some(1), t0);
+        w.lost_frame(u32::MAX);
+        assert_eq!(w.due(), None);
     }
 
     #[test]

@@ -679,7 +679,12 @@ impl Shared {
                     self.on_control(m);
                 }
             }
-            HostEvent::PeerLostFrame { .. } | HostEvent::ReceiverReport { .. } => {}
+            HostEvent::PeerLostFrame { frame_id } => {
+                if let Some(m) = self.media.lock().unwrap().as_ref() {
+                    m.frame_lost(frame_id);
+                }
+            }
+            HostEvent::ReceiverReport { .. } => {}
             HostEvent::Route(r) => eprintln!("sodium-remote-host: route {:?} {} -> {} ({:.1} ms)", r.kind, r.local, r.remote, r.rtt_ms),
             HostEvent::Stats(s) => self.live.lock().unwrap().stats = Some(s),
         }

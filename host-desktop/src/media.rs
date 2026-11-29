@@ -13,7 +13,7 @@
 //!   takes per-frame rates.
 //! - **Keyframes** on the client's request and core's reference hints (none of the
 //!   encoders can predict from an older frame, so a hint is a keyframe), coalesced by
-//!   `policy::KeyframeGate`: at most one per gap (the RTT plus 4 frames, 250 ms at most), stale hints dropped (
+//!   `policy::KeyframeGate`: at most one per gap (the RTT plus 4 frames, 250 ms at most), stale losses dropped (
 //!   review). Also, ungated, for a new encoder and the end of a secure screen. No QP
 //!   maps, no split frames.
 //! - **The pointer** goes on the cursor channel in stream pixels; shapes once per hash.
@@ -98,6 +98,8 @@ enum In {
     Hint(RefHint),
     /// The link's smoothed round trip: sets the keyframe gate's gap.
     Rtt(Duration),
+    /// The client gave up on this frame (`FRAME_LOST`).
+    Lost(u32),
     /// The client's window changed: encode at this size from now on (a new encoder).
     Resize(u32, u32),
     /// Answered once everything sent before it is done.
@@ -177,6 +179,11 @@ impl Media {
     /// Core's hint that the client lost frames (`LinkStatus::ref_hint`).
     pub fn ref_hint(&self, hint: RefHint) {
         let _ = self.tx.send(In::Hint(hint));
+    }
+
+    /// The client gave up on this frame: a keyframe is due unless a later keyframe already replaced it.
+    pub fn frame_lost(&self, frame_id: u32) {
+        let _ = self.tx.send(In::Lost(frame_id));
     }
 
     /// The link's smoothed round trip (about once a second).
@@ -465,6 +472,7 @@ impl Loop {
                     }
                     In::Keyframe | In::Hint(RefHint::Keyframe) => self.gate.request(),
                     In::Hint(RefHint::Reference(acked)) => self.gate.lost_after(acked),
+                    In::Lost(id) => self.gate.lost_frame(id),
                     In::Rtt(rtt) => self.gate.set_gap(keyframe_gap(rtt, self.interval())),
                     In::CaptureFailed(e) => {
                         if self.capture_error.as_deref() != Some(&e) {
