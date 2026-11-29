@@ -94,25 +94,30 @@ impl Refresh {
 /// any other change of more than a third acts once it has lasted 2 s, and a rise only when the encoder is
 /// using at least 80% of its rate (`used`, the last second's output): a re-open is a stall of 50–90 ms and a
 /// keyframe (NVENC, 2026-11-29: every 1–2 s during a full-screen animation, for rises from 76 to 108 to 151 Mbit/s
-/// while it used 63–84), so a rise must buy quality the encoder was short of.
+/// while it used 63–84), so a rise must buy quality the encoder was short of. The exception is the way back
+/// after a cut: an encoder cut to a low rate may never use 80% of it (libx264 cut to 4 Mbit/s on the noise
+/// scene used 2.8, 2026-11-30, and stayed there for 18 minutes while core's target was back at 51), so the
+/// climb back to the rate before a cut doesn't wait for that.
 /// Each re-open costs a keyframe, so never more than one per 500 ms.
 #[derive(Clone, Copy, Debug)]
 pub struct RateFollower {
     pub current: u64,
     off_since: Option<Instant>,
     last: Option<Instant>,
+    /// The rate before the last cuts: rises back up to it don't need a short encoder.
+    restore: u64,
 }
 
 impl RateFollower {
     pub fn new(current: u64) -> Self {
-        RateFollower { current, off_since: None, last: None }
+        RateFollower { current, off_since: None, last: None, restore: 0 }
     }
 
     /// Whether to re-open at `target` now. When true, `current` is `target`.
     pub fn reopen(&mut self, target: u64, used: u64, now: Instant) -> bool {
         let r = target as f64 / self.current.max(1) as f64;
         let starved = used as f64 >= 0.8 * self.current as f64;
-        let off = r < 0.75 || (r > 1.33 && starved);
+        let off = r < 0.75 || (r > 1.33 && (starved || self.current < self.restore));
         if !off {
             self.off_since = None;
             return false;
@@ -122,6 +127,11 @@ impl RateFollower {
         let lasted = now.duration_since(since) >= Duration::from_secs(2);
         let spaced = self.last.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(500));
         if (urgent || lasted) && spaced {
+            if target < self.current {
+                self.restore = self.restore.max(self.current);
+            } else if target >= self.restore {
+                self.restore = 0;
+            }
             self.current = target;
             self.off_since = None;
             self.last = Some(now);
@@ -337,6 +347,18 @@ mod tests {
         assert!(!g.reopen(30_000_000, 5_000_000, ms(5000)), "using half its rate: no re-open");
         assert!(!g.reopen(30_000_000, 9_000_000, ms(5100)));
         assert!(g.reopen(30_000_000, 9_000_000, ms(7200)), "short of rate for 2 s: up");
+        // After a cut the encoder may never use 80% of its low rate: the climb back doesn't wait for it.
+        let mut h = RateFollower::new(50_000_000);
+        assert!(h.reopen(4_000_000, 40_000_000, t0), "cut");
+        assert!(!h.reopen(12_000_000, 2_900_000, ms(1000)));
+        assert!(!h.reopen(12_000_000, 2_900_000, ms(2900)));
+        assert!(h.reopen(12_000_000, 2_900_000, ms(3000)), "up after 2 s, though it used 73%");
+        assert!(!h.reopen(40_000_000, 9_000_000, ms(3100)));
+        assert!(h.reopen(40_000_000, 9_000_000, ms(5100)), "still under the rate before the cut");
+        assert!(!h.reopen(60_000_000, 30_000_000, ms(5200)));
+        assert!(h.reopen(60_000_000, 30_000_000, ms(7300)), "back past it");
+        assert!(!h.reopen(90_000_000, 30_000_000, ms(9000)), "a rise past it needs a short encoder again");
+        assert!(!h.reopen(90_000_000, 30_000_000, ms(12000)));
     }
 
     #[test]

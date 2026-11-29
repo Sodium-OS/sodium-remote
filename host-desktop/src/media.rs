@@ -434,7 +434,10 @@ impl Loop {
             if e.dynamic_rate() { ", per-frame rate" } else { "" }
         );
         self.acc.lock().unwrap().encoder = e.name().to_string();
-        self.follower = RateFollower::new(bps);
+        if self.follower.current != bps {
+            // Not the follower's own re-open (which keeps what it knows of the cuts behind it).
+            self.follower = RateFollower::new(bps);
+        }
         self.encoder = Some(e);
         self.want_key = true;
         Ok(())
