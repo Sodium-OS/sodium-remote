@@ -226,6 +226,12 @@ jobs:
           else
             packaging/windows/check-no-msvcrt.sh build/win-app/SodiumRemote || echo "::warning::The package still imports msvcrt (official Qt build, expected until the Qt source checksums are pinned)."
           fi
+      - name: Keep the app for testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-app
+          path: build/win-app/SodiumRemote
+          retention-days: 7
 
   # The Arch package (packaging/arch/PKGBUILD) built from a source tarball made of this commit, as the release does: system Qt,
   # FFmpeg and the rest, the app's tests in check(), both packages split out. Nothing is installed or uploaded.
