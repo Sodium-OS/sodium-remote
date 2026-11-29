@@ -190,18 +190,17 @@ struct StreamFrame::Impl : QAbstractNativeEventFilter
     }
 
     /// Closing the stream window destroys the HUD's native window (QWindow::close), and the next session's show()
-    /// makes a new one, owned by the main window and with no region. Without this the frame kept the old HWND: the new
-    /// HUD sat behind the frame, so the bar was the frame's black and the picture had no controls.
+    /// makes a new one, owned by the main window and with no region. Qt also gives a window back to its transient
+    /// parent each time it shows it, after visibleChanged; so the owner is checked, not only the HWND. Without this
+    /// the new HUD sat behind the frame: the bar was the frame's black and the picture had no controls.
     void rebindHud()
     {
         if (!hud)
             return;
         hud->create();
-        const HWND h = reinterpret_cast<HWND>(hud->winId());
-        if (h == hudHwnd && IsWindow(h))
-            return;
-        hudHwnd = h;
-        ownHud();
+        hudHwnd = reinterpret_cast<HWND>(hud->winId());
+        if (hudHwnd && frame && GetWindow(hudHwnd, GW_OWNER) != frame)
+            ownHud();
     }
 
     /// The HUD covers the frame's client area exactly. Both are HWND rectangles, so this is all physical pixels;
@@ -337,6 +336,14 @@ StreamFrame::StreamFrame(QWindow *hud, const QString &title, QObject *parent)
                 d->adoptHud();
             ShowWindow(d->frame, SW_SHOW);
             SetForegroundWindow(d->frame);
+            // Qt shows the native window after this signal and sets its owner back then: take it again once shown,
+            // and raise the frame so the HUD, now owned by it, is above it.
+            QMetaObject::invokeMethod(this, [this] {
+                d->rebindHud();
+                if (d->frame && IsWindowVisible(d->frame))
+                    SetWindowPos(d->frame, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                d->toHud();
+            }, Qt::QueuedConnection);
         }
     });
     if (hud->visibility() == QWindow::FullScreen) {
