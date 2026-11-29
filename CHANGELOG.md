@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **The pills on a computer's picture in the light theme.** Online, Asleep and the system's name were dark text on a dark pill; on the light theme the pill is light again.
+- **"On this network" under your computers.** With computers paired, the list of computers nearby sits at the left under them instead of centred on its own.
+
 ## [0.2.3] - 2026-11-29
 
 The Windows client: the stream bar on every connection, and a fixed resolution to choose. Settings on the Mac fits small windows.
