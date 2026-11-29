@@ -49,7 +49,7 @@ Each computer can control the others, and be controlled. Sodium Remote streams o
 </td>
 <td width="50%" valign="top">
 
-**Built for latency.** Hardware video encoding and decoding where the platform provides it, and only what changed is sent. An idle desktop costs almost nothing, and when an area stops moving, extra frames sharpen it until text is exact.
+**Built for latency.** Hardware video encoding and decoding where the platform provides it, and only what changed is sent. An idle desktop costs almost nothing, text stays sharp while it scrolls, and when an area stops moving, extra frames sharpen it until text is exact.
 
 </td>
 </tr>
@@ -93,10 +93,10 @@ Each computer can control the others, and be controlled. Sodium Remote streams o
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/stats-light.jpg">
-  <img src="docs/assets/readme/stats-dark.jpg" alt="Measured: 28 ms median from the host drawing a frame to the Mac showing it over home Wi-Fi 6; 3.5 ms median to decode a full-color frame on an Apple M3; 9 kbit/s while the desktop is idle; under 0.5 s to connect on a local network." width="100%">
+  <img src="docs/assets/readme/stats-dark.jpg" alt="39 ms ahead of RustDesk: 80 ms from click to screen against RustDesk's 119 ms; 73 ms from scroll to screen against 103 ms; 60 fps out of the box against 30 fps; full color 4:4:4 against 4:2:0." width="100%">
 </picture>
 
-Measured in November 2026 between a SodiumOS desktop with an NVIDIA graphics card and a MacBook Air M3, at 2940 × 1734 and 60 Hz, over home Wi-Fi 6.
+A MacBook Air M3 controlling a SodiumOS desktop (NVIDIA) on a home network, November 24, 2026, against RustDesk 1.5.3 on its own server at 60 fps. [The full comparison](https://sodiumos.com/remote/) is on the website.
 
 ## Screenshots
 
