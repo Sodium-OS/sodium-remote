@@ -13,7 +13,7 @@
 //!   takes per-frame rates.
 //! - **Keyframes** on the client's request and core's reference hints (none of the
 //!   encoders can predict from an older frame, so a hint is a keyframe), coalesced by
-//!   `policy::KeyframeGate`: at most one per 250 ms, stale hints dropped (
+//!   `policy::KeyframeGate`: at most one per gap (the RTT plus 4 frames, 250 ms at most), stale hints dropped (
 //!   review). Also, ungated, for a new encoder and the end of a secure screen. No QP
 //!   maps, no split frames.
 //! - **The pointer** goes on the cursor channel in stream pixels; shapes once per hash.
@@ -34,7 +34,7 @@ use remote_core::msg::{self, Codec, CursorImage, Msg};
 use remote_core::session::OutgoingFrame;
 
 use crate::backend::{Backend, CursorShape, Display, EncodedFrame, Encoder, EncoderConfig, Picture, Rect};
-use crate::policy::{KeyframeGate, RateFollower, Refresh};
+use crate::policy::{KeyframeGate, RateFollower, Refresh, keyframe_gap};
 
 /// The encoder's rate until core has a budget (core's controller starts at 8 Mbps).
 pub const START_BPS: u64 = 8_000_000;
@@ -96,6 +96,8 @@ enum In {
     Keyframe,
     /// Core's reference hint.
     Hint(RefHint),
+    /// The link's smoothed round trip: sets the keyframe gate's gap.
+    Rtt(Duration),
     /// The client's window changed: encode at this size from now on (a new encoder).
     Resize(u32, u32),
     /// Answered once everything sent before it is done.
@@ -175,6 +177,11 @@ impl Media {
     /// Core's hint that the client lost frames (`LinkStatus::ref_hint`).
     pub fn ref_hint(&self, hint: RefHint) {
         let _ = self.tx.send(In::Hint(hint));
+    }
+
+    /// The link's smoothed round trip (about once a second).
+    pub fn set_rtt(&self, rtt: Duration) {
+        let _ = self.tx.send(In::Rtt(rtt));
     }
 
     pub fn stop(mut self) {
@@ -458,6 +465,7 @@ impl Loop {
                     }
                     In::Keyframe | In::Hint(RefHint::Keyframe) => self.gate.request(),
                     In::Hint(RefHint::Reference(acked)) => self.gate.lost_after(acked),
+                    In::Rtt(rtt) => self.gate.set_gap(keyframe_gap(rtt, self.interval())),
                     In::CaptureFailed(e) => {
                         if self.capture_error.as_deref() != Some(&e) {
                             eprintln!("sodium-remote-host: capture: {e}");

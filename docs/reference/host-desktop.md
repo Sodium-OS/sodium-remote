@@ -77,7 +77,7 @@ With "Match the display to the connecting computer" on (`settings.json` key `mat
   - FFmpeg's wrappers fix the rate at open, and NVENC's even forces an IDR on every change. So those re-open (a keyframe) only on a lasting change: below 0.6 of the current rate at once; outside 0.75–1.33 for 2 s; never sooner than 500 ms after the last re-open (`policy::RateFollower`).
 - **One refresh.** 150 ms after the last change, one frame of the unchanged screen at up to three times the target (what the link has left this interval) sharpens what the rate-limited frames blurred.
 - **Keyframes on request only**: at the start, when the client asks, when the core reports a lost reference (the FFmpeg encoders can't predict from an older frame), after a re-open, and when the secure screen ends. No QP maps, no split encodes.
-  - Lost-reference hints are coalesced: at most one keyframe per 250 ms for them, and a hint about a frame older than the last keyframe sent is dropped, so a loss burst gives one keyframe, not a storm.
+  - Lost-reference hints are coalesced: at most one keyframe per gap for them (the RTT plus 4 frame intervals, between 4 intervals and 250 ms: 75 ms at 8 ms and 60 fps; 250 ms until the first RTT is known; `policy::keyframe_gap`), and a hint about a frame older than the last keyframe sent is dropped, so a loss burst gives one keyframe, not a storm.
 
 ## The Windows backend
 

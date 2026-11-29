@@ -131,12 +131,21 @@ impl RateFollower {
     }
 }
 
-/// The shortest gap between two keyframes the client or core asked for (
-/// review): a loss burst becomes one keyframe, not a storm.
+/// The longest gap between two keyframes the client or core asked for (
+/// review): a loss burst becomes one keyframe, not a storm. It is the gap until the round trip is known.
 pub const KEYFRAME_GAP: Duration = Duration::from_millis(250);
 
+/// The gap on this link: a keyframe goes out, reaches the client and the client's next report comes back after
+/// about one round trip plus 4 frame intervals (the keyframe's own transmission and decode), so a request
+/// before that is answered by the keyframe in flight; at the shortest 4 frame intervals (67 ms at 60 fps),
+/// at the longest `KEYFRAME_GAP`. Weak Wi-Fi at 8 ms: 75 ms, a lost frame costs a few frames, not ten.
+pub fn keyframe_gap(rtt: Duration, interval: Duration) -> Duration {
+    let floor = (4 * interval).min(KEYFRAME_GAP);
+    (rtt + 4 * interval).clamp(floor, KEYFRAME_GAP)
+}
+
 /// Requested keyframes (the client's `KeyframeRequest`, core's `RefHint`s), coalesced
-///: at most one per 250 ms, a request inside that gap waits
+///: at most one per gap (`keyframe_gap`, 250 ms until the RTT is known), a request inside that gap waits
 /// for its end, and a hint naming a frame older than the last keyframe sent is stale
 /// (that keyframe already replaced it) and dropped. Keyframes the stream itself needs
 /// (its start, a new encoder, the end of a secure screen) don't go through the gate,
@@ -146,6 +155,8 @@ pub struct KeyframeGate {
     /// When the last keyframe went out, and its frame id in this connection.
     last: Option<(Instant, Option<u32>)>,
     pending: bool,
+    /// None: `KEYFRAME_GAP`.
+    gap: Option<Duration>,
 }
 
 impl KeyframeGate {
@@ -168,9 +179,15 @@ impl KeyframeGate {
         self.pending = false;
     }
 
+    /// The gap between keyframes (`keyframe_gap`).
+    pub fn set_gap(&mut self, gap: Duration) {
+        self.gap = Some(gap);
+    }
+
     /// When the pending request may be sent (None: nothing pending).
     pub fn due(&self) -> Option<Instant> {
-        self.pending.then(|| self.last.map_or_else(Instant::now, |(t, _)| t + KEYFRAME_GAP))
+        let gap = self.gap.unwrap_or(KEYFRAME_GAP);
+        self.pending.then(|| self.last.map_or_else(Instant::now, |(t, _)| t + gap))
     }
 
     /// A requested keyframe is due at `now`.
@@ -335,6 +352,28 @@ mod tests {
         assert_eq!(w.due(), None, "older across the wrap");
         w.lost_after(3);
         assert_eq!(w.due(), Some(ms(250)));
+    }
+
+    #[test]
+    fn the_keyframe_gap_follows_the_round_trip_between_4_frames_and_250_ms() {
+        let iv = Duration::from_micros(16_667);
+        let ms = Duration::from_millis;
+        assert_eq!(keyframe_gap(ms(8), iv), ms(8) + 4 * iv, "weak Wi-Fi: 75 ms");
+        assert_eq!(keyframe_gap(ms(1), iv), 4 * iv + ms(1));
+        assert_eq!(keyframe_gap(Duration::ZERO, iv), 4 * iv, "never under 4 frames");
+        assert_eq!(keyframe_gap(ms(120), iv), ms(120) + 4 * iv);
+        assert_eq!(keyframe_gap(ms(400), iv), KEYFRAME_GAP, "a long path keeps today's gap");
+        assert_eq!(keyframe_gap(ms(8), ms(100)), KEYFRAME_GAP, "10 fps: 4 frames are over it");
+        // A loss 100 ms after a keyframe waits only for the gap on a short path.
+        let t0 = Instant::now();
+        let mut g = KeyframeGate::default();
+        g.sent(Some(10), t0);
+        g.set_gap(keyframe_gap(ms(8), iv));
+        g.lost_after(12);
+        assert!(!g.ready(t0 + ms(60)));
+        assert!(g.ready(t0 + ms(80)));
+        g.sent(Some(20), t0 + ms(80));
+        assert_eq!(g.due(), None);
     }
 
     #[test]
