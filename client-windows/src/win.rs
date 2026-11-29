@@ -4,7 +4,8 @@
 //!
 //! - **Present:** latest frame wins. The loop waits on the swapchain's waitable
 //!   object (one frame of latency), then takes the newest picture, uploads it,
-//!   draws and presents; a frame replaced before that is never shown (counted
+//!   draws and presents (sync interval 0: DWM composes at its own rate, so
+//!   nothing tears); a frame replaced before that is never shown (counted
 //!   as skipped). Present times come from DXGI frame statistics (`QPC` →
 //!   client µs) and feed the receiver report and `Msg::Vsync`. A picture still
 //!   in its decoder texture is drawn from there (zero copy, `d3d`).

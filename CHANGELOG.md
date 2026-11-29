@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Lower latency on a LAN and in the Windows client.** The Windows client presents without waiting for a vsync slot (DWM still composes, so nothing tears), and a connection through the LAN sends each video frame at once instead of spreading it over half a frame interval. On two Windows VMs this took about 14 ms off the glass-to-glass time. Other routes are paced as before.
+
 ### Fixed
 
 - **The pills on a computer's picture in the light theme.** Online, Asleep and the system's name were dark text on a dark pill; on the light theme the pill is light again.

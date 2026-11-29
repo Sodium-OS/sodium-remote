@@ -392,6 +392,7 @@ async fn run(
                     }
                     had_route = true;
                     no_route_since = None;
+                    session.set_route_lan(crate::connect::route_info(&r).kind == crate::connect::PathKind::Lan);
                     Notice::Route(r)
                 }
                 PathEvent::RouteLost => {

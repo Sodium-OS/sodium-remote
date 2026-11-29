@@ -716,7 +716,7 @@ impl Gfx {
                 }
             }
             self.ctx.PSSetShaderResources(0, Some(&[None, None, None, None, None]));
-            let hr = if self.tearing { self.sc.Present(0, DXGI_PRESENT_ALLOW_TEARING) } else { self.sc.Present(1, DXGI_PRESENT(0)) };
+            let hr = if self.tearing { self.sc.Present(0, DXGI_PRESENT_ALLOW_TEARING) } else { self.sc.Present(0, DXGI_PRESENT(0)) };
             if hr.is_err() && hr.0 != 0x087A0001u32 as i32 {
                 return Err(anyhow!("Present: {hr:?}"));
             }

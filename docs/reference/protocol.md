@@ -214,6 +214,7 @@ Bytes 192–255 are unused by RFC 7983's STUN, DTLS, TURN and RTP ranges.
 ### 3.7 Pacing
 
 - **Spread:** each frame's packets drain over half a frame interval, at `max(1.5 × target, frame bytes / (interval / 2))`.
+- **LAN:** on a route the driver classifies as LAN (`PathKind::Lan`, a private address on the same network) frames are not paced: a frame leaves as one burst. Every other route (internet direct, VPN, Tailscale, relay) is paced as above; a route change sets it again from the next frame.
 - **Bucket:** a leaky bucket allows a burst of 2 packets or 2 ms at the pacing rate, whichever is larger. The 2 ms covers the driver's 1 ms timer.
 - **Bypass:** input, cursor, feedback, control, audio and probes never wait behind video. NACKed retransmissions jump the queue.
 
