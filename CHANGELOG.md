@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Windows client on a PC without a GPU uses far less CPU.** With the software renderer (WARP) every frame's colour conversion and clear ran on the CPU's worker threads, over 1.5 cores at 1080p. The picture is now converted with SIMD and copied straight into the window, and only the bars around it are cleared.
+
 ## [0.2.3] - 2026-11-29
 
 The Windows client: the stream bar on every connection, and a fixed resolution to choose. Settings on the Mac fits small windows.

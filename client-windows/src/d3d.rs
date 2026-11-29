@@ -6,6 +6,13 @@
 //! and alpha-blended overlays (HUD, notices). Hardware first, WARP when there
 //! is no GPU (the VM).
 //!
+//! **WARP:** it runs the pixel shader and the clear on CPU thread-pool workers, over
+//! every pixel of every frame, which costs more than the software decode. So a
+//! picture in system memory is converted to BGRA on the CPU (`cpu_yuv`) and
+//! copied into the back buffer (`UpdateSubresource`) when it is drawn 1:1, or
+//! drawn as one texture by the overlay shader when scaled; only the bars around
+//! it are cleared.
+//!
 //! **Zero copy:** `share_with_decoder` makes the hardware device (with video
 //! support) before the session starts and gives it to the D3D11VA decoder, which
 //! then decodes into NV12 texture arrays this device can sample. `Gfx::show`
@@ -19,12 +26,13 @@
 //! video decoder, the display's GPU when it has one, and both the shared device
 //! and the decoder's own device (`--no-zero-copy`) use it.
 
+use crate::cpu_yuv;
 use anyhow::{Context, Result, anyhow, bail};
 use remote_engine::decode::{D3d11Lock, D3d11Slice, Picture, PixFmt};
 use std::ffi::{CString, c_void};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use windows::Win32::Foundation::{HANDLE, HMODULE, HWND};
+use windows::Win32::Foundation::{HANDLE, HMODULE, HWND, RECT};
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_11_0, D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, D3D11_SRV_DIMENSION_TEXTURE2DARRAY, ID3DBlob,
 };
@@ -146,6 +154,15 @@ struct Planes {
     srv: [Option<ID3D11ShaderResourceView>; 3],
 }
 
+/// The BGRA picture of `Shown::Bgra`: its size, and the texture it is scaled from
+/// (made when first drawn scaled; `fresh` once it holds the current picture).
+struct CpuPicture {
+    w: u32,
+    h: u32,
+    tex: Option<(ID3D11Texture2D, ID3D11ShaderResourceView)>,
+    fresh: bool,
+}
+
 /// A picture shown straight from its decoder texture: kept alive (its slot isn't
 /// reused by the decoder) for as long as it is the one drawn.
 struct GpuPicture {
@@ -162,6 +179,8 @@ enum Shown {
     Nothing,
     Planes,
     Gpu,
+    /// WARP: the picture converted to BGRA on the CPU (`Gfx::bgra`).
+    Bgra,
 }
 
 /// The device shared with the decoder (`share_with_decoder`), and its immediate context.
@@ -268,6 +287,11 @@ pub struct Gfx {
     ps_nv12_array: ID3D11PixelShader,
     planes: Option<Planes>,
     gpu: Option<GpuPicture>,
+    /// WARP only: the converted picture, its pixels (reused), and the swapchain's buffer to copy them into.
+    cpu: Option<CpuPicture>,
+    bgra: Vec<u8>,
+    chroma: Vec<u8>,
+    back: Option<ID3D11Texture2D>,
     shown: Shown,
     /// Views of decoder texture slices already made: ((texture, slice), [luma, CbCr]).
     views: Vec<((usize, u32), [ID3D11ShaderResourceView; 2])>,
@@ -342,6 +366,8 @@ impl Gfx {
         unsafe {
             let dxgi: IDXGIDevice = device.cast()?;
             let adapter = dxgi.GetAdapter()?;
+            // Microsoft's adapters (Basic Render, Basic Display) and software ones render on WARP, though created as hardware.
+            let warp = warp || adapter.cast::<IDXGIAdapter1>().and_then(|a| a.GetDesc1()).is_ok_and(|d| d.VendorId == 0x1414 || d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0);
             let factory: IDXGIFactory2 = adapter.GetParent()?;
             let tearing = TEARING.load(Ordering::Relaxed) && {
                 let mut allow = BOOL(0);
@@ -436,6 +462,10 @@ impl Gfx {
                 ps_nv12_array: ps_nv12_array.context("ps")?,
                 planes: None,
                 gpu: None,
+                cpu: None,
+                bgra: Vec::new(),
+                chroma: Vec::new(),
+                back: None,
                 shown: Shown::Nothing,
                 views: Vec::new(),
                 zero_copy,
@@ -456,6 +486,7 @@ impl Gfx {
             let mut rtv = None;
             self.device.CreateRenderTargetView(&bb, None, Some(&mut rtv))?;
             self.rtv = rtv;
+            self.back = Some(bb);
         }
         Ok(())
     }
@@ -468,6 +499,7 @@ impl Gfx {
         unsafe {
             self.ctx.OMSetRenderTargets(None, None);
             self.rtv = None;
+            self.back = None;
             self.ctx.Flush();
             self.sc.ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, swap_flags(self.tearing))?;
         }
@@ -485,16 +517,19 @@ impl Gfx {
             Shown::Nothing => None,
             Shown::Planes => self.planes.as_ref().map(|p| (p.w, p.h)),
             Shown::Gpu => self.gpu.as_ref().map(|g| (g.w, g.h)),
+            Shown::Bgra => self.cpu.as_ref().map(|c| (c.w, c.h)),
         }
     }
 
     /// How the picture shown got here: "zero-copy" (drawn from the decoder's
-    /// texture), "copy" (uploaded from system memory) or "" (none yet).
+    /// texture), "copy" (uploaded from system memory), "cpu" (WARP: converted
+    /// on the CPU) or "" (none yet).
     pub fn path(&self) -> &'static str {
         match self.shown {
             Shown::Nothing => "",
             Shown::Planes => "copy",
             Shown::Gpu => "zero-copy",
+            Shown::Bgra => "cpu",
         }
     }
 
@@ -502,8 +537,12 @@ impl Gfx {
     /// (zero copy), else uploaded. An error leaves the previous picture shown.
     pub fn show(&mut self, p: Picture) -> Result<()> {
         let Some(s) = p.d3d11 else {
-            self.upload(&p)?;
-            self.shown = Shown::Planes;
+            if self.warp && !p.cuda && self.convert(&p) {
+                self.shown = Shown::Bgra;
+            } else {
+                self.upload(&p)?;
+                self.shown = Shown::Planes;
+            }
             self.gpu = None;
             return Ok(());
         };
@@ -525,6 +564,24 @@ impl Gfx {
                 Err(e.context("drawing from the decoder's texture; copying pictures from now on"))
             }
         }
+    }
+
+    /// WARP: converts `p` to BGRA in `self.bgra`. False (nothing changed) when the picture can't be.
+    fn convert(&mut self, p: &Picture) -> bool {
+        let n = if p.format == PixFmt::Nv12 { 2 } else { 3 };
+        if (0..n).any(|i| p.plane(i).is_empty()) {
+            return false;
+        }
+        let planes = [p.plane(0), p.plane(1), p.plane(2)];
+        if let Err(e) = cpu_yuv::to_bgra(p.format, planes, p.strides, (p.width, p.height), p.bt601, p.full_range, &mut self.bgra, &mut self.chroma) {
+            eprintln!("remote-client: converting the picture on the CPU: {e}");
+            return false;
+        }
+        match &mut self.cpu {
+            Some(c) if (c.w, c.h) == (p.width, p.height) => c.fresh = false,
+            c => *c = Some(CpuPicture { w: p.width, h: p.height, tex: None, fresh: false }),
+        }
+        true
     }
 
     /// Luma (R8) and CbCr (R8G8) views of one slice of an NV12 decoder texture.
@@ -670,9 +727,13 @@ impl Gfx {
     /// `GetLastPresentCount` for the frame statistics.
     pub fn draw(&mut self, video: Option<(f64, f64, f64, f64)>, bt601: bool, full_range: bool, overlays: &[(&Overlay, (f32, f32, f32, f32))]) -> Result<u32> {
         let rtv = self.rtv.clone().context("no render target")?;
+        let rect = video.map(|v| (v.0 as f32, v.1 as f32, (v.0 + v.2) as f32, (v.1 + v.3) as f32));
         unsafe {
             self.ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
-            self.ctx.ClearRenderTargetView(&rtv, &[0.0, 0.0, 0.0, 1.0]);
+            // The converted picture covers most of the target and clears its own bars.
+            if !(rect.is_some() && self.shown == Shown::Bgra && self.cpu.is_some()) {
+                self.ctx.ClearRenderTargetView(&rtv, &[0.0, 0.0, 0.0, 1.0]);
+            }
             self.ctx.RSSetViewports(Some(&[D3D11_VIEWPORT {
                 TopLeftX: 0.0,
                 TopLeftY: 0.0,
@@ -687,7 +748,6 @@ impl Gfx {
             self.ctx.PSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
             self.ctx.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             self.ctx.OMSetBlendState(None, None, 0xffff_ffff);
-            let rect = video.map(|v| (v.0 as f32, v.1 as f32, (v.0 + v.2) as f32, (v.1 + v.3) as f32));
             match (rect, self.shown, self.planes.as_ref(), self.gpu.as_ref()) {
                 (Some(r), Shown::Planes, Some(q), _) => {
                     let mode = if q.fmt == PixFmt::Nv12 { 0.0 } else { 1.0 };
@@ -704,6 +764,7 @@ impl Gfx {
                     self.ctx.PSSetShaderResources(3, Some(&[Some(g.srv[0].clone()), Some(g.srv[1].clone())]));
                     self.ctx.Draw(4, 0);
                 }
+                (Some(r), Shown::Bgra, _, _) => self.draw_bgra(&rtv, r)?,
                 _ => {}
             }
             if !overlays.is_empty() {
@@ -722,6 +783,54 @@ impl Gfx {
             }
             Ok(self.sc.GetLastPresentCount().unwrap_or(0))
         }
+    }
+
+    /// WARP: puts the converted picture at `r` (buffer pixels). Drawn 1:1 (the size of the picture, on whole
+    /// pixels, inside the buffer) it is copied straight into the back buffer; else it is a texture drawn
+    /// scaled with the overlay shader. Only what is outside the picture is cleared.
+    fn draw_bgra(&mut self, rtv: &ID3D11RenderTargetView, r: (f32, f32, f32, f32)) -> Result<()> {
+        let c = self.cpu.as_ref().context("no picture")?;
+        let (pw, ph, (bw, bh)) = (c.w as i32, c.h as i32, (self.size.0 as i32, self.size.1 as i32));
+        let whole = |v: f32| (v - v.round()).abs() < 0.01;
+        let one = whole(r.0) && whole(r.1) && (r.2 - r.0 - pw as f32).abs() < 0.01 && (r.3 - r.1 - ph as f32).abs() < 0.01;
+        let (x0, y0) = (r.0.round() as i32, r.1.round() as i32);
+        let one = one && x0 >= 0 && y0 >= 0 && x0 + pw <= bw && y0 + ph <= bh;
+        // The pixels the picture surely covers (a scaled edge pixel is cleared, then drawn over).
+        let (x0, y0, x1, y1) = if one { (x0, y0, x0 + pw, y0 + ph) } else { (r.0.ceil().max(0.0) as i32, r.1.ceil().max(0.0) as i32, (r.2.floor() as i32).min(bw), (r.3.floor() as i32).min(bh)) };
+        unsafe {
+            let rc = |l, t, r, b| RECT { left: l, top: t, right: r, bottom: b };
+            let bars = if x1 > x0 && y1 > y0 { [rc(0, 0, bw, y0), rc(0, y1, bw, bh), rc(0, y0, x0, y1), rc(x1, y0, bw, y1)] } else { [rc(0, 0, bw, bh); 4] };
+            let bars: Vec<RECT> = bars.into_iter().filter(|b| b.right > b.left && b.bottom > b.top).collect();
+            if !bars.is_empty() {
+                match self.ctx.cast::<ID3D11DeviceContext1>() {
+                    Ok(c1) => c1.ClearView(rtv, &[0.0, 0.0, 0.0, 1.0], Some(&bars)),
+                    Err(_) => self.ctx.ClearRenderTargetView(rtv, &[0.0, 0.0, 0.0, 1.0]),
+                }
+            }
+            if one {
+                let to = D3D11_BOX { left: r.0.round() as u32, top: r.1.round() as u32, front: 0, right: r.0.round() as u32 + pw as u32, bottom: r.1.round() as u32 + ph as u32, back: 1 };
+                self.ctx.UpdateSubresource(self.back.as_ref().context("no back buffer")?, 0, Some(&to), self.bgra.as_ptr().cast(), pw as u32 * 4, 0);
+                return Ok(());
+            }
+        }
+        if self.cpu.as_ref().is_some_and(|c| c.tex.is_none()) {
+            let t = self.tex(pw as u32, ph as u32, DXGI_FORMAT_B8G8R8A8_UNORM)?;
+            self.cpu.as_mut().unwrap().tex = Some(t);
+        }
+        let c = self.cpu.as_mut().unwrap();
+        let (t, srv) = c.tex.as_ref().unwrap();
+        unsafe {
+            if !c.fresh {
+                self.ctx.UpdateSubresource(t, 0, None, self.bgra.as_ptr().cast(), pw as u32 * 4, 0);
+                c.fresh = true;
+            }
+            let srv = srv.clone();
+            self.set_cb(r, [0.0; 4], WHOLE)?;
+            self.ctx.PSSetShader(&self.ps_overlay, None);
+            self.ctx.PSSetShaderResources(0, Some(&[Some(srv)]));
+            self.ctx.Draw(4, 0);
+        }
+        Ok(())
     }
 
     /// DXGI's frame statistics: (the present count last shown, its QPC time).
