@@ -10,13 +10,16 @@
 //! can invalidate it as a reference.
 
 use crate::wire::{Channel, Reader, Writer, seq32_newer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 /// Bytes of the video header inside the decrypted payload (channel byte included).
 pub const VIDEO_HEADER_LEN: usize = 1 + 4 + 2 + 2 + 2 + 4 + 1;
 pub const MAX_FEC_RATIO: f32 = 0.30;
 const MAX_SHARDS: usize = 32_768;
+/// A frame further ahead of the next one to hand out than this is a new start:
+/// the receiver reports one loss and goes on from it, instead of walking the gap.
+const MAX_AHEAD: u32 = 1024;
 
 pub mod flags {
     pub const KEYFRAME: u8 = 1;
@@ -230,7 +233,7 @@ pub struct Depacketizer {
     frames: BTreeMap<u32, Assembly>,
     /// The next frame id to hand out.
     next: Option<u32>,
-    out: Vec<RxOutput>,
+    out: VecDeque<RxOutput>,
     pub frame_interval: Duration,
     /// Set by the session: NACK only while RTT is under half a frame interval.
     pub rtt: Duration,
@@ -245,7 +248,7 @@ impl Depacketizer {
         Depacketizer {
             frames: BTreeMap::new(),
             next: None,
-            out: Vec::new(),
+            out: VecDeque::new(),
             frame_interval,
             rtt: Duration::from_millis(100),
             nack_enabled: false,
@@ -266,6 +269,13 @@ impl Depacketizer {
         if let Some(next) = self.next {
             if p.frame_id != next && !seq32_newer(p.frame_id, next) {
                 return; // already delivered or given up
+            }
+            if p.frame_id.wrapping_sub(next) > MAX_AHEAD {
+                // Every frame before this one is lost: say so once and start over from it.
+                self.frames.clear();
+                self.frames_lost += 1;
+                self.out.push_back(RxOutput::Lost(next));
+                self.next = Some(p.frame_id);
             }
         } else {
             self.next = Some(p.frame_id);
@@ -315,7 +325,7 @@ impl Depacketizer {
                 Some(a) if a.done.is_some() => {
                     let f = a.done.take().unwrap();
                     self.frames.remove(&next);
-                    self.out.push(RxOutput::Frame(f));
+                    self.out.push_back(RxOutput::Frame(f));
                     self.next = Some(next.wrapping_add(1));
                 }
                 Some(a) => {
@@ -326,7 +336,7 @@ impl Depacketizer {
                     if stale || (newer_done && !nack_pending) {
                         self.frames.remove(&next);
                         self.frames_lost += 1;
-                        self.out.push(RxOutput::Lost(next));
+                        self.out.push_back(RxOutput::Lost(next));
                         self.next = Some(next.wrapping_add(1));
                     } else {
                         return;
@@ -338,7 +348,7 @@ impl Depacketizer {
                         seq32_newer(id, next) && now.duration_since(self.frames[&id].first_arrival) >= give_up
                     }) {
                         self.frames_lost += 1;
-                        self.out.push(RxOutput::Lost(next));
+                        self.out.push_back(RxOutput::Lost(next));
                         self.next = Some(next.wrapping_add(1));
                     } else {
                         return;
@@ -353,7 +363,7 @@ impl Depacketizer {
     }
 
     pub fn poll_output(&mut self) -> Option<RxOutput> {
-        if self.out.is_empty() { None } else { Some(self.out.remove(0)) }
+        self.out.pop_front()
     }
 
     /// NACKs to send now: (frame, missing data-shard indexes), at most as many
@@ -456,6 +466,35 @@ mod tests {
         }
         assert_eq!(rx.poll_output(), Some(RxOutput::Lost(1)));
         assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == 2));
+    }
+
+    #[test]
+    fn a_frame_far_ahead_is_one_loss_and_a_new_start() {
+        let now = Instant::now();
+        let mut rx = Depacketizer::new(Duration::from_millis(16));
+        for p in packetize(1, &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == 1));
+        // Half the id space ahead: nothing walks the gap.
+        let far = 2u32.wrapping_add(0x7fff_fff0);
+        let started = Instant::now();
+        for p in packetize(far, &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        rx.handle_timeout(now + Duration::from_millis(100));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(rx.poll_output(), Some(RxOutput::Lost(2)));
+        assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == far));
+        assert_eq!(rx.poll_output(), None);
+        assert_eq!(rx.frames_lost, 1);
+        // A gap within reach is still walked frame by frame.
+        for p in packetize(far.wrapping_add(4), &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        let out: Vec<RxOutput> = std::iter::from_fn(|| rx.poll_output()).collect();
+        let lost = out.iter().filter(|o| matches!(o, RxOutput::Lost(_))).count();
+        assert_eq!((lost, out.len()), (3, 4), "{out:?}");
     }
 
     #[test]
