@@ -138,7 +138,7 @@ Version 0.2.3 is a preview.
 |---|---|
 | Windows 11 | Download `SodiumRemote-0.2.3-win64.zip` from [Releases](https://github.com/sodium-os/sodium-remote/releases), unzip it and run `SodiumRemote.exe`. The build is **not signed yet**, so Windows SmartScreen warns on first run: choose More info, then Run anyway. Compare the file with the checksum on the release page first |
 | macOS | [Build it from source](docs/building/macos.md) until a signed and notarized build exists |
-| Arch Linux | Build the package from the `PKGBUILD` in `packaging/arch/` (the app, and the server as a second package) |
+| Arch Linux | Build the packages from the `PKGBUILD` in `packaging/arch/`: the app, the server, and the SodiumOS host |
 | Other Linux | [Build it from source](docs/building/linux.md) |
 
 There is no automatic updater and nothing is sent anywhere to check for updates. Watch the [Releases](https://github.com/sodium-os/sodium-remote/releases) page (or this repository's release notifications) and update yourself. The full steps are in [docs/install.md](docs/install.md).
