@@ -61,7 +61,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 ## Windows
 
-**SmartScreen blocks it.** The 0.1.0 build is unsigned. Choose More info, then Run anyway, after checking the checksum ([install](install.md)).
+**SmartScreen blocks it.** The Windows build is unsigned. Choose More info, then Run anyway, after checking the checksum ([install](install.md)).
 
 **It runs but nothing can connect to it.** Check **Allow remote control** is on, the network is Private, and the program is allowed through the firewall.
 
@@ -81,7 +81,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Is Sodium Remote open source?** Yes. The hosts, the apps, the protocol and the relay server are open source under the AGPL-3.0, and a commercial license is available ([LICENSING.md](../LICENSING.md)).
 
-**Which platforms does it support?** SodiumOS, macOS 14 or later and Windows 11. On each of them one app controls other computers and lets the computer itself be controlled. Other Linux desktops work too (GNOME and KDE Plasma 6 on Wayland). Version 0.1.0 is a preview.
+**Which platforms does it support?** SodiumOS, macOS 14 or later and Windows 11. On each of them one app controls other computers and lets the computer itself be controlled. Other Linux desktops work too (GNOME and KDE Plasma 6 on Wayland). It is a preview.
 
 **Do I need to open a port on my router?** No. Sodium Remote connects directly on a local network or by address, uses hole punching to get through home routers, and falls back to an encrypted relay when no direct path exists.
 
@@ -93,7 +93,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Does it send anything to its authors?** No. There is no telemetry and no update check.
 
-**Is it safe to use over the internet?** Sessions are encrypted end to end between computers you paired, and servers see only metadata. See [security](security.md). Version 0.1.0 is a preview and hasn't had an independent audit.
+**Is it safe to use over the internet?** Sessions are encrypted end to end between computers you paired, and servers see only metadata. See [security](security.md). It is a preview and hasn't had an independent audit.
 
 **Where are my keys and pairings?** In the data directory ([configuration](configuration.md)), or the Keychain on a Mac.
 
