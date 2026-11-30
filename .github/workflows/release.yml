@@ -225,6 +225,11 @@ jobs:
           mkdir -p build
           cargo about generate --locked about.hbs --manifest-path host-desktop/Cargo.toml --target aarch64-apple-darwin \
             --output-file build/THIRD-PARTY-NOTICES-mac.md
+      # Built with an ad-hoc signature first, so no build script or compiler runs while the Developer ID key is in a keychain.
+      - name: Build
+        working-directory: client-mac
+        run: REMOTE_NOTICES="$GITHUB_WORKSPACE/build/THIRD-PARTY-NOTICES-mac.md" ./build-app.sh
+      # The key is imported not extractable (-x) and usable by codesign only (-T), just for the signing below.
       - name: Import the signing certificate
         env:
           CERT: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
@@ -236,14 +241,13 @@ jobs:
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$pw" "$keychain"
           echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -x -T /usr/bin/codesign -f pkcs12 -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$keychain"
           security list-keychains -d user -s "$keychain" login.keychain-db
           rm "$RUNNER_TEMP/cert.p12"
-      - name: Build, sign (hardened runtime) and make the disk image
+      - name: Sign (hardened runtime) and make the disk image
         working-directory: client-mac
         run: |
-          REMOTE_SIGN_IDENTITY="$IDENTITY" REMOTE_NOTICES="$GITHUB_WORKSPACE/build/THIRD-PARTY-NOTICES-mac.md" ./build-app.sh
           app="build/Sodium Remote.app"
           codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
@@ -251,6 +255,9 @@ jobs:
           dmg="$GITHUB_WORKSPACE/dist/Sodium-Remote-$VERSION.dmg"
           hdiutil create -volname "Sodium Remote" -srcfolder "$app" -ov -format UDZO "$dmg"
           codesign --force --timestamp --sign "$IDENTITY" "$dmg"
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
       - name: Notarize and staple
         env:
           NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
