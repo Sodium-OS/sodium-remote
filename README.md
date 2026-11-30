@@ -199,6 +199,7 @@ The full index is [docs/README.md](docs/README.md). The most useful pages:
 - [Configuration](docs/configuration.md)
 - [Security](docs/security.md)
 - [Troubleshooting and FAQ](docs/troubleshooting.md)
+- [Compared with other remote desktops](docs/comparison.md)
 - [Architecture](docs/architecture.md), and the protocol and internals in [docs/reference/](docs/reference/)
 - [Translating](docs/translating.md)
 
