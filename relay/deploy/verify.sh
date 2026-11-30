@@ -20,7 +20,8 @@
 #                              (/etc/ssl/certs/ca-certificates.crt); private-ca fetches the
 #                              server's CA with deploy.sh fetch-ca and trusts only that
 #   SODIUM_REMOTE_PRIVATE_IP   optional: the server's private relay address, probed too (it is
-#                              granted by coturn; the nft guard must drop it)
+#                              granted by coturn; the nft guard must drop it). On a server
+#                              whose public address is on its interface, that address.
 #   SODIUM_REMOTE_DENY_PEERS   optional: space-separated extra addresses of the server's own
 #                              networks (VPC, VPN) that TURN must refuse
 #
@@ -153,15 +154,15 @@ relay_to_relay() { # two allocations on this server relaying to each other (turn
   grep -q 'Total lost packets 0 (' <<<"$o"
 }
 
-guard_packets() { # packets the nft guard has dropped from the turnserver user to private IPv4 space
+guard_packets() { # packets the nft guard has dropped from the turnserver user (all its reject rules)
   "$HERE/deploy.sh" run 'nft list table inet sodium_remote_guard' \
-    | awk '/ip daddr \{/ && /reject/ { for (i = 1; i < NF; i++) if ($i == "packets") print $(i + 1) }'
+    | awk '/reject/ { for (i = 1; i < NF; i++) if ($i == "packets") n += $(i + 1) } END { print n + 0 }'
 }
 
 egress_guard() { # the probe packet coturn let through to its own private address was dropped
   local now
   now=$(guard_packets)
-  echo "nft guard drops (turnserver -> private IPv4): before the TURN checks $guard_before, after $now"
+  echo "nft guard drops (turnserver -> private or own addresses): before the TURN checks $guard_before, after $now"
   [ "$now" -gt "$guard_before" ]
 }
 

@@ -200,8 +200,10 @@ unset conf
 if install_if_changed "$STAGE/turnserver.conf" "$ETC/turnserver.conf" 0600; then restart_turn=1; fi
 rm -f "$STAGE/turnserver.conf"
 
+own_ips=$private_ip
+[ "$public_ip" = "$private_ip" ] || own_ips+=", $public_ip"
 guard=$(<"$STAGE/relay-guard.nft.in")
-guard=${guard//@PRIVATE_IP@/$private_ip}
+guard=${guard//@OWN_IPS@/$own_ips}
 guard=${guard//@MIN_PORT@/$MIN_PORT}
 guard=${guard//@MAX_PORT@/$MAX_PORT}
 printf '%s\n' "${guard//@RESOLVERS@/$nft_resolvers}" > "$STAGE/relay-guard.nft"
