@@ -856,7 +856,7 @@ pub struct Host {
 impl Host {
     pub async fn start(cfg: HostConfig) -> std::io::Result<(Host, mpsc::UnboundedReceiver<HostEvent>)> {
         let key = keys::load_or_create_device_key(cfg.store.as_ref())?;
-        let pairings = Arc::new(Mutex::new(Pairings::load(cfg.store.as_ref())));
+        let pairings = Arc::new(Mutex::new(Pairings::try_load(cfg.store.as_ref())?));
         let (brain_tx, brain_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         let routes: Routes = Default::default();
@@ -1620,7 +1620,9 @@ impl HostBrain {
                 {
                     let mut p = self.pairings.lock().unwrap();
                     p.upsert(dev.clone());
-                    let _ = p.save(self.store.as_ref());
+                    if let Err(e) = p.save(self.store.as_ref()) {
+                        tracing::warn!("couldn't save the pairing with {}: {e}", dev.id.short());
+                    }
                 }
                 self.upload_list(None);
                 self.emit(HostEvent::Paired(dev));
@@ -2281,7 +2283,7 @@ impl RdvLookup {
 impl Client {
     pub async fn start(cfg: ClientConfig) -> std::io::Result<(Client, mpsc::UnboundedReceiver<ClientEvent>)> {
         let key = keys::load_or_create_device_key(cfg.store.as_ref())?;
-        let pairings = Arc::new(Mutex::new(Pairings::load(cfg.store.as_ref())));
+        let pairings = Arc::new(Mutex::new(Pairings::try_load(cfg.store.as_ref())?));
         let (brain_tx, brain_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         let rdv = Arc::new(RdvShared {
@@ -2557,7 +2559,9 @@ impl Client {
         if let Some(a) = lan {
             p.set_lan_addr(&id, &a.to_string());
         }
-        let _ = p.save(self.store.as_ref());
+        if let Err(e) = p.save(self.store.as_ref()) {
+            tracing::warn!("couldn't save the pairing with {}: {e}", id.short());
+        }
         if let Some(a) = lan {
             let _ = self.brain.send(ClientIn::Cmd(ClientCmd::Hint(id, a)));
         }
