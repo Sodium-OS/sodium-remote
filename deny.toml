@@ -44,7 +44,11 @@ exceptions = [
 [advisories]
 version = 2
 yanked = "deny"
-ignore = []
+ignore = [
+    # curve25519-dalek 4.x is wrong only on its AVX-512 backend, which 4.1.3 uses only when built with a nightly
+    # compiler. Every build here is on stable, and ed25519-dalek, snow and spake2 still require 4.x.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only; built on stable, so the serial or AVX2 backend is used" },
+]
 
 [bans]
 multiple-versions = "allow"
