@@ -304,6 +304,29 @@ impl Inner {
         }
     }
 
+    /// Makes room in a full client table: forgets the client seen longest ago that no
+    /// host has paired and that isn't online (it registers again when it comes back).
+    /// False when there is none.
+    fn forget_idle_client(&mut self) -> bool {
+        let (conns, authorised) = (&self.conns, &self.authorised_by);
+        let oldest = self
+            .store
+            .data
+            .devices
+            .iter()
+            .filter(|(d, r)| {
+                r.role == Role::Client
+                    && !conns.contains_key(d)
+                    && !authorised.get(d).is_some_and(|h| !h.is_empty())
+            })
+            .min_by_key(|(_, r)| r.last_seen)
+            .map(|(d, _)| *d);
+        let Some(d) = oldest else { return false };
+        self.store.data.devices.remove(&d);
+        info!(device = %d.short(), "client table full; idle unpaired client forgotten");
+        true
+    }
+
     fn drop_device(&mut self, hooks: &dyn Hooks, d: &DeviceId, reason: &'static str) {
         let d = *d;
         self.close_sessions(hooks, |_, s| s.host == d || s.client == d, reason);
@@ -633,12 +656,15 @@ impl Hub {
                 if inner.store.data.devices.len() >= MAX_DEVICES {
                     return Err(err(ErrorCode::ServerFull, "no room for new devices"));
                 }
-                if role == Role::Client && inner.store.data.devices.values().filter(|r| r.role == Role::Client).count() >= MAX_CLIENTS {
-                    return Err(err(ErrorCode::ServerFull, "no room for new devices"));
-                }
+                let devices = inner.store.data.devices.values();
+                let clients = devices.filter(|r| r.role == Role::Client).count();
+                let clients_full = role == Role::Client && clients >= MAX_CLIENTS;
                 // Before the token, so guessing tokens is rate-limited too.
                 if !inner.limits.take(Kind::Register, Key::ip(ip)) {
                     return Err(err(ErrorCode::RateLimited, "too many new devices from this address"));
+                }
+                if clients_full && !inner.forget_idle_client() {
+                    return Err(err(ErrorCode::ServerFull, "no room for new devices"));
                 }
                 let needs_token =
                     role == Role::Host && self.cfg.enrol == Enrol::Token && !self.allowlisted(&device);
@@ -1035,6 +1061,55 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r["attempt"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_full_client_table_forgets_the_longest_idle_unpaired_client() {
+        let dir = std::env::temp_dir().join(format!("remote-hub-full-{}", std::process::id()));
+        let cfg = Config::new(
+            "test.local",
+            dir.clone(),
+            b"test-secret-test-secret-test-secret".to_vec(),
+        );
+        let hub = Hub::new(cfg).unwrap();
+        let id = |i: usize| {
+            let mut b = [0xee; 32];
+            b[..8].copy_from_slice(&(i as u64).to_le_bytes());
+            DeviceId(b)
+        };
+        let paired = BTreeSet::from([DeviceId([1; 32])]);
+        {
+            let mut g = hub.lock();
+            for i in 0..MAX_CLIENTS {
+                let rec = DeviceRec {
+                    role: Role::Client,
+                    first_seen: 1,
+                    last_seen: 1000 + i as u64,
+                    asleep_since: None,
+                    account: None,
+                };
+                g.store.data.devices.insert(id(i), rec);
+            }
+            // The oldest one is paired, so the next oldest goes.
+            g.authorised_by.insert(id(0), paired.clone());
+        }
+        online(&hub, 3, Role::Client);
+        {
+            let g = hub.lock();
+            assert!(g.store.data.devices.contains_key(&id(0)));
+            assert!(!g.store.data.devices.contains_key(&id(1)));
+            assert!(g.store.data.devices.contains_key(&DeviceId([3; 32])));
+        }
+
+        // With every client paired or online, the server is full.
+        for i in 0..MAX_CLIENTS {
+            hub.lock().authorised_by.insert(id(i), paired.clone());
+        }
+        let (ob, _rx) = outbox();
+        let ip = IpAddr::from([203, 0, 113, 4]);
+        let r = hub.attach(DeviceId([4; 32]), Role::Client, ip, ob, None);
+        assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::ServerFull));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
