@@ -33,6 +33,8 @@
   <img src="docs/assets/readme/shot-main-dark.jpg" alt="The Sodium Remote app, listing four paired computers with a picture of each, and one more found on the network" width="100%">
 </picture>
 
+Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 14 or later and Linux, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
+
 > [!NOTE]
 > **Version 0.2.3 is a preview.** Windows has been tested on one real PC and in virtual machines, the generic Linux host in virtual machines only, and there is no hosted relay service yet. See [Status and known limits](#status-and-known-limits).
 
