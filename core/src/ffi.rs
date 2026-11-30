@@ -351,6 +351,14 @@ pub struct RemoteClient {
     kinds: Mutex<Vec<(SocketAddr, SocketAddr, Route)>>,
 }
 
+/// The computer `host` names in the last discovery: the handle is a
+/// position in that list, which a newer discovery can fill with another
+/// computer, so the host ID decides.
+fn pairing_target(found: &[connect::PairingTarget], host: &PairingHost) -> Option<connect::PairingTarget> {
+    let same = |t: &&connect::PairingTarget| t.host.to_string() == host.host;
+    found.get(host.handle as usize).filter(same).or_else(|| found.iter().find(same)).cloned()
+}
+
 fn parse_id(s: &str) -> Result<DeviceId, RemoteError> {
     s.parse().map_err(|e: String| RemoteError::Failed { message: e })
 }
@@ -544,12 +552,7 @@ impl RemoteClient {
 
     /// SPAKE2 with the typed code. On success both sides have pinned keys.
     pub async fn pair(&self, host: PairingHost, code: String) -> Result<Device, RemoteError> {
-        let target = self
-            .pairing
-            .lock()
-            .unwrap()
-            .get(host.handle as usize)
-            .cloned()
+        let target = pairing_target(&self.pairing.lock().unwrap(), &host)
             .ok_or(RemoteError::PairingClosed { reason: "not found".into() })?;
         let c = self.client.clone();
         self.rt
@@ -797,5 +800,28 @@ mod server_settings_tests {
         assert_eq!((o.official, o.label.as_str()), (true, "Sodium Remote service"));
         assert!(check_server_settings("http://x".into(), "".into(), "".into()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod pairing_tests {
+    use super::*;
+
+    fn target(name: &str) -> connect::PairingTarget {
+        connect::PairingTarget { host: keys::DeviceKey::generate().id(), name: name.into(), lan: None, rendezvous: Some(name.into()) }
+    }
+
+    fn chosen(t: &connect::PairingTarget, handle: u64) -> PairingHost {
+        PairingHost { host: t.host.to_string(), name: t.name.clone(), found_via: "rendezvous".into(), handle }
+    }
+
+    #[test]
+    fn pairing_goes_to_the_chosen_computer_after_a_newer_discovery() {
+        let (a, b) = (target("a"), target("b"));
+        assert_eq!(pairing_target(&[a.clone(), b.clone()], &chosen(&b, 1)).map(|t| t.name), Some("b".into()));
+        // A newer discovery put the two the other way round: the handle now points at `a`.
+        assert_eq!(pairing_target(&[b.clone(), a.clone()], &chosen(&b, 1)).map(|t| t.name), Some("b".into()));
+        // The chosen computer closed its window: no other one stands in for it.
+        assert_eq!(pairing_target(std::slice::from_ref(&a), &chosen(&b, 0)).map(|t| t.name), None);
     }
 }
