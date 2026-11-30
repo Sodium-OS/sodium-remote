@@ -237,6 +237,8 @@ struct SigChan {
     key: DeviceKey,
     peer: DeviceId,
     context: Vec<u8>,
+    /// Over the LAN listener (not the rendezvous): its connection needs no relay.
+    lan: bool,
     out: mpsc::UnboundedSender<Vec<u8>>,
     inbox: mpsc::UnboundedReceiver<Vec<u8>>,
 }
@@ -280,7 +282,7 @@ fn rdv_chan(rdv: Rendezvous, routes: &Routes, session: String, key: DeviceKey, p
         routes.lock().unwrap().remove(&s);
         let _ = rdv.close_session(&s).await;
     });
-    SigChan { key, peer, context: session.into_bytes(), out, inbox }
+    SigChan { key, peer, context: session.into_bytes(), lan: false, out, inbox }
 }
 
 /// A signalling channel over a LAN listener connection. The connection closes
@@ -340,7 +342,7 @@ fn lan_chan_holding<H: Send + 'static>(
             }
         }
     });
-    SigChan { key, peer, context, out, inbox }
+    SigChan { key, peer, context, lan: true, out, inbox }
 }
 
 // ---------------------------------------------------------------------------
@@ -1821,7 +1823,7 @@ impl HostBrain {
         // ICE: TURN credentials, then the endpoint, then the answer.
         let (rdv, key, ca, bind, fps, me) =
             (self.rdv(), self.key.clone(), self.ca_pem.clone(), bind_addrs(&self.bind), self.fps, self.me.clone());
-        let lan = chan.context == b"lan";
+        let lan = chan.lan;
         tokio::spawn(async move {
             let path = ice_servers(if lan { None } else { rdv.as_ref() }, ca.as_deref(), false).await;
             let result = match start_endpoint(Role::Host, &key, client, path, bind, fps).await {
@@ -3319,6 +3321,25 @@ mod tests {
     }
 
     use super::*;
+
+    /// Both ends of a LAN listener connection know it is one: the host asks the rendezvous for no relay on it.
+    #[tokio::test]
+    async fn lan_signalling_is_marked_lan_on_both_ends() {
+        let (host, client) = (DeviceKey::generate(), DeviceKey::generate());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (h, c) = (host.clone(), client.clone());
+        let accept = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            assert!(matches!(mdns::read_frame(&mut s).await, Some(LanFrame::SignalHelloV2 { .. })));
+            let nonce = [7u8; 16];
+            lan_chan_holding(s, Some(LanFrame::SignalNonce { nonce }), mdns::signal_context(&nonce), h, c.id(), ())
+        });
+        let s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let ours = lan_signal(s, client, host.id()).await.expect("the host answers with a nonce");
+        let theirs = accept.await.unwrap();
+        assert!(ours.lan && theirs.lan);
+    }
 
     #[test]
     fn named_networks_parse_and_match_by_prefix() {
