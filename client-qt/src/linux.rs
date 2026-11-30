@@ -158,6 +158,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, wl_display: *mut c_void, wl_surface: *mut c
         dump_frames: None,
         thumb: o.get("thumb").and_then(|v| v.as_str()).map(std::path::PathBuf::from),
         signals: false,
+        frame_csv: false,
     };
     if r.running.swap(true, Ordering::SeqCst) {
         return -1;

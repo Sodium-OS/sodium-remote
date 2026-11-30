@@ -57,6 +57,8 @@ pub struct Options {
     /// SIGINT and SIGTERM (Ctrl+C on Windows) end the session. The handlers stay for the life of the process, so an
     /// app that runs sessions in its own process leaves this off and keeps its signals.
     pub signals: bool,
+    /// `{session}-frames.csv`: one row per frame. Off in the app, where a session can run for hours.
+    pub frame_csv: bool,
 }
 
 /// The codec setting: Automatic lets the host pick among what the client decodes.
@@ -695,7 +697,7 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
     let (client, events) = rt.block_on(connect::start(&o.net))?;
     let host = connect::pick_host_or_address(&client, o.host.as_deref())?;
     let clock = connect::SessionClock::now();
-    let stats = Arc::new(Stats::new(&o.stats_dir, clock, windowed)?);
+    let stats = Arc::new(Stats::new(&o.stats_dir, clock, windowed, o.frame_csv)?);
     eprintln!("remote-client: stats in {}", stats.path("*").display());
     let click = match &o.click {
         Some(c) => Some(Arc::new(ClickTest::new(c.clone(), windowed, &stats.path("clicks.csv"), clock.epoch_mono_ns)?)),

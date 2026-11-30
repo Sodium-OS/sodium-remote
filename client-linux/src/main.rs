@@ -120,6 +120,7 @@ fn run() -> Result<i32> {
         dump_frames: None,
         thumb: None,
         signals: true,
+        frame_csv: true,
         window: window::Options { title: "Remote".into(), fullscreen: false, hud: true, fixed: false, size: None, ppp: None },
     };
     let mut command = None;
