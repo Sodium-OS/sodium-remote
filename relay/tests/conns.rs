@@ -16,17 +16,23 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{client_async, connect_async};
 
 /// The server's per-address connection limit.
 const PER_IP: usize = 256;
 
 async fn start(tag: &str) -> (SocketAddr, std::path::PathBuf) {
-    let cfg = Config::new(
+    start_cfg(tag, |_| {}).await
+}
+
+async fn start_cfg(tag: &str, tweak: impl FnOnce(&mut Config)) -> (SocketAddr, std::path::PathBuf) {
+    let mut cfg = Config::new(
         "test.local",
         temp_dir(tag),
         b"test-secret-test-secret-test-secret".to_vec(),
     );
+    tweak(&mut cfg);
     let dir = cfg.state_dir.clone();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -67,6 +73,25 @@ async fn an_open_websocket_keeps_its_connection_slot() {
     drop(sockets);
     sleep(Duration::from_millis(200)).await;
     assert!(healthy(addr).await, "a closed WebSocket frees its slot");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_each_client_has_its_own_limit() {
+    let (addr, dir) = start_cfg("conns-proxy", |c| {
+        c.trusted_proxies = vec!["127.0.0.1".parse().unwrap()];
+    })
+    .await;
+    let url = format!("ws://{addr}/remote");
+    // More WebSockets through the proxy than one address may hold, each for its own client.
+    let mut sockets = Vec::new();
+    for i in 0..=PER_IP {
+        let mut req = url.as_str().into_client_request().unwrap();
+        let ip = format!("203.0.113.{}", i + 1);
+        req.headers_mut().insert("x-real-ip", ip.parse().unwrap());
+        sockets.push(connect_async(req).await.unwrap().0);
+    }
+    assert!(healthy(addr).await, "the proxy's own address has room");
     let _ = std::fs::remove_dir_all(dir);
 }
 

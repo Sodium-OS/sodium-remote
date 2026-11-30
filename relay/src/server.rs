@@ -100,6 +100,34 @@ impl Drop for ConnSlot {
     }
 }
 
+impl ConnSlot {
+    /// Counts the connection against `ip` instead, if `ip` has room for it.
+    fn move_to(&mut self, ip: IpAddr, per_ip: u32) -> bool {
+        let key = Key::ip(ip);
+        if key == self.key {
+            return true;
+        }
+        let mut g = self.limiter.inner.lock().unwrap();
+        let (_, by_ip) = &mut *g;
+        let theirs = by_ip.entry(key).or_insert(0);
+        if *theirs >= per_ip {
+            if *theirs == 0 {
+                by_ip.remove(&key);
+            }
+            return false;
+        }
+        *theirs += 1;
+        if let Some(n) = by_ip.get_mut(&self.key) {
+            *n -= 1;
+            if *n == 0 {
+                by_ip.remove(&self.key);
+            }
+        }
+        self.key = key;
+        true
+    }
+}
+
 /// A connection's slot, passed with its request so the WebSocket task can keep it.
 #[derive(Clone)]
 struct SlotCell(Arc<Mutex<Option<ConnSlot>>>);
@@ -219,7 +247,11 @@ async fn ws_handler(
         return (StatusCode::TOO_MANY_REQUESTS, "slow down\n").into_response();
     }
     // The WebSocket outlives this request, so it takes the connection's slot with it.
-    let slot = slot.and_then(|Extension(cell)| cell.take());
+    let mut slot = slot.and_then(|Extension(cell)| cell.take());
+    // Behind a trusted proxy, the connection counts against the client, not the proxy.
+    if slot.as_mut().is_some_and(|s| !s.move_to(ip, MAX_CONNS_PER_IP)) {
+        return (StatusCode::TOO_MANY_REQUESTS, "too many connections\n").into_response();
+    }
     ws.max_message_size(MAX_FRAME)
         .max_frame_size(MAX_FRAME)
         .on_upgrade(move |socket| async move {
@@ -432,6 +464,20 @@ mod tests {
         assert!(l.acquire(b, 2, 3).is_none(), "total limit");
         drop(first);
         assert!(l.acquire(a, 2, 3).is_some(), "a closed connection frees its slot");
+    }
+
+    #[test]
+    fn a_slot_moves_from_a_proxy_to_its_client() {
+        let l = Arc::new(ConnLimiter::default());
+        let proxy: IpAddr = "10.0.0.1".parse().unwrap();
+        let client: IpAddr = "203.0.113.1".parse().unwrap();
+        let mut first = l.acquire(proxy, 1, 9).unwrap();
+        assert!(first.move_to(client, 1));
+        let mut second = l.acquire(proxy, 1, 9).expect("the proxy has room again");
+        assert!(!second.move_to(client, 1), "the client is at its limit");
+        drop(first);
+        assert!(second.move_to(client, 1));
+        assert!(l.acquire(proxy, 1, 9).is_some());
     }
 
     /// Sends `request` to a plain test server and returns all it answers before closing.
