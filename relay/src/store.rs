@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
 //! The little state that outlives a restart: registered devices and each host's
-//! signed paired-client list. One JSON file, replaced atomically on every change.
+//! signed paired-client list. One JSON file, replaced atomically: at once for a change
+//! that must not be lost, within [`FLUSH_AFTER`] for one that can wait.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -42,9 +44,14 @@ pub struct StoreData {
     pub paired: BTreeMap<DeviceId, PairedRec>,
 }
 
+/// How long a change that can wait (a time seen, a sleep notice) stays in memory only.
+pub const FLUSH_AFTER: Duration = Duration::from_secs(30);
+
 pub struct Store {
     path: PathBuf,
     pub data: StoreData,
+    /// Since when changes have waited for the next write.
+    dirty_since: Option<Instant>,
 }
 
 impl Store {
@@ -57,13 +64,33 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreData::default(),
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
-        Ok(Self { path, data })
+        Ok(Self {
+            path,
+            data,
+            dirty_since: None,
+        })
     }
 
     /// Writes the state to a temporary file, syncs it and renames it over the old one.
-    pub fn save(&self) {
-        if let Err(e) = self.try_save() {
-            tracing::error!(error = %e, "saving state failed");
+    pub fn save(&mut self) {
+        match self.try_save() {
+            Ok(()) => self.dirty_since = None,
+            Err(e) => tracing::error!(error = %e, "saving state failed"),
+        }
+    }
+
+    /// Notes a change that can wait for the next [`flush`](Self::flush).
+    pub fn mark(&mut self) {
+        self.dirty_since.get_or_insert_with(Instant::now);
+    }
+
+    /// Saves changes that have waited [`FLUSH_AFTER`], or any that wait when `all`.
+    pub fn flush(&mut self, all: bool) {
+        if self
+            .dirty_since
+            .is_some_and(|t| all || t.elapsed() >= FLUSH_AFTER)
+        {
+            self.save();
         }
     }
 
@@ -74,5 +101,27 @@ impl Store {
         f.sync_all()?;
         fs::rename(&tmp, &self.path)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_that_can_wait_is_written_by_a_flush() {
+        let dir = std::env::temp_dir().join(format!("remote-store-flush-{}", std::process::id()));
+        let mut store = Store::open(&dir).unwrap();
+        store.mark();
+        store.flush(false);
+        assert!(!dir.join("state.json").exists(), "not due yet");
+        store.flush(true);
+        assert!(dir.join("state.json").exists());
+        assert!(store.dirty_since.is_none());
+        store.dirty_since = Some(Instant::now() - FLUSH_AFTER);
+        std::fs::remove_file(dir.join("state.json")).unwrap();
+        store.flush(false);
+        assert!(dir.join("state.json").exists(), "due");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

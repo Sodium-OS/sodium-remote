@@ -640,7 +640,13 @@ impl Hub {
                 (true, account)
             }
         };
-        inner.store.save();
+        // A registration is written at once (a host's may have spent its token); the time a
+        // known device was seen can wait.
+        if registered {
+            inner.store.save();
+        } else {
+            inner.store.mark();
+        }
         if let Some(old) = inner.conns.remove(&device) {
             old.outbox.send(&Event::Replaced {});
             old.outbox.kill();
@@ -667,7 +673,7 @@ impl Hub {
         inner.drop_device(&*self.cfg.hooks, &ctx.device, "peer_offline");
         if let Some(rec) = inner.store.data.devices.get_mut(&ctx.device) {
             rec.last_seen = unix_now();
-            inner.store.save();
+            inner.store.mark();
         }
         if ctx.role == Role::Host {
             inner.broadcast_presence(&ctx.device);
@@ -794,7 +800,7 @@ impl Hub {
                 let since = unix_now();
                 if let Some(rec) = inner.store.data.devices.get_mut(&me) {
                     rec.asleep_since = Some(since);
-                    inner.store.save();
+                    inner.store.mark();
                 }
                 info!(device = %me.short(), "host going to sleep");
                 Ok(json!({ "since": since }))
@@ -803,7 +809,7 @@ impl Hub {
     }
 
     /// Housekeeping: expire pairing sessions, count hosts asleep for over 24 h as
-    /// offline, and forget idle rate-limit buckets.
+    /// offline, forget idle rate-limit buckets and write changes that have waited.
     pub fn tick(&self) {
         let now = Instant::now();
         let mut g = self.lock();
@@ -825,7 +831,7 @@ impl Hub {
                 g.broadcast_presence(d);
                 info!(device = %d.short(), "asleep too long; now counted as offline");
             }
-            g.store.save();
+            g.store.mark();
         }
         // Clients that no host has paired and that have been gone for client_idle_ttl: forgotten (they register again on
         // their next start). Without this, addresses that register and leave would fill the table.
@@ -842,10 +848,16 @@ impl Hub {
             });
             if inner.store.data.devices.len() != before {
                 info!(forgotten = before - inner.store.data.devices.len(), "idle unpaired clients forgotten");
-                inner.store.save();
+                inner.store.mark();
             }
         }
         g.limits.gc();
+        g.store.flush(false);
+    }
+
+    /// Writes any changes still waiting, as the server stops.
+    pub fn flush(&self) {
+        self.lock().store.flush(true);
     }
 
     /// Re-reads the host allowlist and disconnects hosts no longer on it.
