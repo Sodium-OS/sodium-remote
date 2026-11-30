@@ -23,10 +23,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, watch};
 
 /// Interfaces are re-read this often when watching them.
 const IFACE_POLL: Duration = Duration::from_secs(1);
+/// Received datagrams waiting for the session loop. Past this, UDP datagrams are dropped
+/// (a TURN stream waits instead), so a flood can't take memory without bound.
+const IN_QUEUE: usize = 1024;
+/// The most received datagrams handled in one turn of the loop, before its timers run.
+const IN_BATCH: usize = 256;
 
 pub struct EndpointConfig {
     pub path: PathConfig,
@@ -183,7 +189,7 @@ fn local_ipv4() -> Vec<IpAddr> {
 /// The UDP sockets, one per local address, each with a receive task.
 struct Sockets {
     udp: HashMap<SocketAddr, (Arc<UdpSocket>, tokio::task::JoinHandle<()>)>,
-    in_tx: mpsc::UnboundedSender<Incoming>,
+    in_tx: mpsc::Sender<Incoming>,
 }
 
 impl Sockets {
@@ -204,7 +210,9 @@ impl Sockets {
                 };
                 let at = Instant::now();
                 let data = buf[..n].to_vec();
-                if tx.send(Incoming::Data { transport: Transport::Udp, local, from, data, at }).is_err() {
+                // A full queue drops the datagram, as a full socket buffer would.
+                let inc = Incoming::Data { transport: Transport::Udp, local, from, data, at };
+                if let Err(TrySendError::Closed(_)) = tx.try_send(inc) {
                     break;
                 }
             }
@@ -228,7 +236,7 @@ impl Sockets {
     }
 }
 
-fn connect_turn_stream(server: TurnServer, tx: mpsc::UnboundedSender<Incoming>) {
+fn connect_turn_stream(server: TurnServer, tx: mpsc::Sender<Incoming>) {
     tokio::spawn(async move {
         let stream = match TcpStream::connect(server.addr).await {
             Ok(s) => s,
@@ -249,7 +257,8 @@ fn connect_turn_stream(server: TurnServer, tx: mpsc::UnboundedSender<Incoming>) 
             }
         });
         let from = server.addr;
-        if tx.send(Incoming::StreamUp { server, local, writer: wtx }).is_err() {
+        let up = Incoming::StreamUp { server, local, writer: wtx };
+        if tx.send(up).await.is_err() {
             return;
         }
         let mut buf = vec![0u8; 65536];
@@ -258,7 +267,9 @@ fn connect_turn_stream(server: TurnServer, tx: mpsc::UnboundedSender<Incoming>) 
                 break;
             }
             let data = buf[..n].to_vec();
-            if tx.send(Incoming::Data { transport: Transport::Tcp, local, from, data, at: Instant::now() }).is_err() {
+            // A stream's bytes can't be dropped: it waits for room.
+            let inc = Incoming::Data { transport: Transport::Tcp, local, from, data, at: Instant::now() };
+            if tx.send(inc).await.is_err() {
                 break;
             }
         }
@@ -278,7 +289,7 @@ async fn run(
     if host {
         path.set_demand_bps(DEFAULT_DEMAND_BPS);
     }
-    let (in_tx, mut in_rx) = mpsc::unbounded_channel::<Incoming>();
+    let (in_tx, mut in_rx) = mpsc::channel::<Incoming>(IN_QUEUE);
     let mut socks = Sockets { udp: HashMap::new(), in_tx: in_tx.clone() };
     let mut streams: HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Vec<u8>>> = HashMap::new();
     let (ufrag, pass) = path.local_credentials();
@@ -446,7 +457,8 @@ async fn run(
             inc = in_rx.recv() => {
                 let Some(inc) = inc else { return Ok(()) };
                 handle_incoming(&mut path, &mut session, &mut streams, inc);
-                while let Ok(inc) = in_rx.try_recv() {
+                for _ in 1..IN_BATCH {
+                    let Ok(inc) = in_rx.try_recv() else { break };
                     handle_incoming(&mut path, &mut session, &mut streams, inc);
                 }
             }
@@ -503,7 +515,7 @@ fn regather(
     socks: &mut Sockets,
     path: &mut PathAgent,
     streams: &mut HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Vec<u8>>>,
-    in_tx: &mpsc::UnboundedSender<Incoming>,
+    in_tx: &mpsc::Sender<Incoming>,
 ) -> (Vec<IpAddr>, Vec<IpAddr>) {
     let current: HashSet<IpAddr> = local_ipv4().into_iter().collect();
     let gone: Vec<IpAddr> = bound.difference(&current).copied().collect();
@@ -565,5 +577,36 @@ fn handle_incoming(
                 tracing::warn!("TURN stream {}: {e}", server.addr);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A full queue drops datagrams; the socket keeps receiving once there is room.
+    #[tokio::test]
+    async fn a_full_receive_queue_drops_datagrams() {
+        let (tx, mut rx) = mpsc::channel(2);
+        let mut socks = Sockets {
+            udp: HashMap::new(),
+            in_tx: tx,
+        };
+        let local = socks.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for i in 0..5u8 {
+            peer.send_to(&[i], local).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut got = Vec::new();
+        while let Ok(Incoming::Data { data, .. }) = rx.try_recv() {
+            got.extend(data);
+        }
+        assert_eq!(got, [0, 1], "the rest were dropped");
+        peer.send_to(&[9], local).await.unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap();
+        assert!(matches!(next, Some(Incoming::Data { data, .. }) if data == [9]));
     }
 }
