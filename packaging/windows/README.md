@@ -21,7 +21,7 @@ remote/packaging/windows/smoke/build.sh run      # builds and runs the smoke tes
 | Component | Version | License | Form |
 |---|---|---|---|
 | FFmpeg (libavcodec 63, libavutil 61, libswscale 10) | 9.0.2 | LGPL 2.1+ | shared DLLs (`avcodec-63.dll` ...), import libraries in `bin/*.lib`, `.pc` files |
-| nv-codec-headers (ffnvcodec) | n13.1.15.0 | MIT | headers (NVENC and NVDEC load `nvcuda.dll` and `nvEncodeAPI64.dll` at run time) |
+| nv-codec-headers (ffnvcodec) | n13.0.19.0 | MIT | headers (NVENC and NVDEC load `nvcuda.dll` and `nvEncodeAPI64.dll` at run time) |
 | AMF headers | 1.5.3 | MIT | headers (the AMD driver supplies `amfrt64.dll`) |
 | libvpl dispatcher | 2.17.0 | MIT | static `libvpl.a` (the Intel driver supplies the runtime) |
 | OpenH264 headers | 2.7.0 | BSD-2-Clause | `include/wels/` only: no OpenH264 is built or shipped (see "OpenH264: Cisco's DLL, fetched on first need") |
