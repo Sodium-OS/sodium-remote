@@ -264,8 +264,8 @@ jobs:
         run: |
           for p in /opt/builder/pkg/*.pkg.tar.zst; do echo "== $p"; tar -tf "$p" | grep -v '/$' | sort; done
 
-  # Manual while the repository is private: a Mac runner builds the Rust library and the Swift bindings, checks that
-  # every string has all ten languages, builds the app and runs RemoteKit's tests.
+  # Manual (workflow_dispatch): a Mac runner builds the Rust library and the Swift bindings, checks that every string
+  # has all ten languages, builds the app and runs RemoteKit's tests.
   macos:
     name: macOS (manual)
     if: github.event_name == 'workflow_dispatch'
