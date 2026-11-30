@@ -34,7 +34,7 @@
 </picture>
 
 > [!NOTE]
-> **Version 0.2.3 is a preview.** Windows and the generic Linux host have so far been tested in virtual machines, and there is no hosted relay service yet. See [Status and known limits](#status-and-known-limits).
+> **Version 0.2.3 is a preview.** Windows has been tested on one real PC and in virtual machines, the generic Linux host in virtual machines only, and there is no hosted relay service yet. See [Status and known limits](#status-and-known-limits).
 
 ## What it does
 
@@ -121,7 +121,7 @@ Each computer can control the others and be controlled.
 
 | Platform | Control another computer | Be controlled | Status |
 |---|---|---|---|
-| Windows 11 | Available | Available | Preview. Tested in a virtual machine only so far |
+| Windows 11 | Available | Available | Preview. Tested on one real PC (an RTX 5070 Ti) and in virtual machines |
 | macOS 14 or later | Available | Available | Preview. Build from source until a signed build exists |
 | SodiumOS | Available | Available | Preview. Hosting needs an NVIDIA graphics card and SodiumOS's window manager (`sodiumwm`) |
 | Other Linux desktops | Available (Wayland session) | Available on GNOME and KDE Plasma 6 (Wayland), through the desktop's screen-sharing portal | Preview. Tested in virtual machines only so far |
@@ -203,7 +203,7 @@ The full index is [docs/README.md](docs/README.md). The most useful pages:
 
 Version 0.2.3 is a preview.
 
-- Windows has been tested in a virtual machine only so far.
+- Windows has been tested on one real PC (an RTX 5070 Ti, controlled from a MacBook Air) and in virtual machines.
 - Hosting from SodiumOS needs an NVIDIA graphics card.
 - Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported in 0.1.
 - The Windows build is not signed, and there is no signed macOS build yet.

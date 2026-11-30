@@ -1,6 +1,6 @@
 # Hosting on Windows
 
-A Windows 11 computer can be controlled by any paired Sodium Remote client, and it controls others from the same app. Version 0.1.0 is a preview: Windows has so far been tested in a virtual machine.
+A Windows 11 computer can be controlled by any paired Sodium Remote client, and it controls others from the same app. Sodium Remote is a preview: a Windows host has been tested on one real PC (an RTX 5070 Ti) and in virtual machines.
 
 ## Turning it on
 
@@ -40,7 +40,7 @@ The host is a per-user program in your interactive session. It doesn't run as a 
 - **Turning it off** asks for administrator permission again, then removes the driver, its device and the certificate. The setting can't be changed while someone is connected.
 - **If the app folder was deleted while the setting was on**, remove the rest by hand: in Device Manager, under Display adapters, uninstall "Sodium Remote Display Adapter" and choose to remove its driver; in `certlm.msc`, delete "Sodium Remote Driver Signing (self-signed)" from Trusted Root Certification Authorities and from Trusted Publishers.
 
-While the setting is on, the certificate is trusted for code signing on this computer, and any program running on it can add virtual displays through the driver. Another program's SudoVDA (Apollo installs one) is a separate driver: Sodium Remote neither uses nor removes it. One Sodium Remote host runs on a computer at a time, even with several people signed in. One virtual display at a time; no HDR. Windows picks the virtual display's scale. The matched display has not been tested on real hardware yet.
+While the setting is on, the certificate is trusted for code signing on this computer, and any program running on it can add virtual displays through the driver. Another program's SudoVDA (Apollo installs one) is a separate driver: Sodium Remote neither uses nor removes it. One Sodium Remote host runs on a computer at a time, even with several people signed in. One virtual display at a time; no HDR. Windows picks the virtual display's scale. The matched display has been tested on one real PC (an RTX 5070 Ti, controlled from a MacBook Air) and in virtual machines.
 
 ## Limits
 
@@ -48,6 +48,6 @@ While the setting is on, the certificate is trusted for code signing on this com
 - **Elevated programs.** Windows keeps an ordinary program from driving an elevated one, so an app running as administrator can't be controlled unless the host is elevated too.
 - **Ctrl+Alt+Del.** The client's Send Ctrl+Alt+Del can't trigger Windows' secure attention sequence, which needs a service that isn't built yet.
 - **Toasts and an installer** aren't built; the app is portable.
-- **Testing.** Hardware encoders (NVENC, AMF, Quick Sync), several displays and display scales other than 100% haven't been verified without a virtual machine. See [the status](../../README.md#status-and-known-limits).
+- **Testing.** On real hardware, a Windows host has been tested on one PC: NVENC and the matched display on an RTX 5070 Ti. AMF, several displays and scales other than 100% on the computer's own screens haven't been verified outside a virtual machine. See [the status](../../README.md#status-and-known-limits).
 
 Details for contributors: [desktop host reference](../reference/host-desktop.md).
