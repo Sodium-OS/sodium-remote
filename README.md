@@ -222,6 +222,10 @@ Each release lists its changes in the [changelog](CHANGELOG.md). From protocol v
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Every contributor signs the [Contributor License Agreement](CLA.md) once, which is what makes the commercial license possible; a bot asks for your signature on your first pull request. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+### Working on this repository with a coding agent
+
+If you use a coding agent on this code, point it at [AGENTS.md](AGENTS.md) first. It has the layout, the build and test commands, the checks CI runs, the conventions and the security-sensitive areas, taken from the files above.
+
 ## License
 
 Sodium Remote is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), which allows commercial use. If you can't meet the AGPL's conditions, a commercial license is available: write to **enterprise@sodiumos.com**. [LICENSING.md](LICENSING.md) explains both, including how the licenses treat codecs and patents. The documentation is licensed under CC-BY-SA-4.0.
