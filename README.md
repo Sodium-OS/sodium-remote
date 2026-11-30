@@ -96,7 +96,7 @@ Each computer can control the others, and be controlled. Sodium Remote streams o
   <img src="docs/assets/readme/stats-dark.jpg" alt="39 ms ahead of RustDesk: 80 ms from click to screen against RustDesk's 119 ms; 73 ms from scroll to screen against 103 ms; 60 fps out of the box against 30 fps; full color 4:4:4 against 4:2:0." width="100%">
 </picture>
 
-A MacBook Air M3 controlling a SodiumOS desktop (NVIDIA) on a home network, November 24, 2026, against RustDesk 1.5.3 on its own server at 60 fps. [The full comparison](https://sodiumos.com/remote/) is on the website.
+One measurement, not a benchmark: a MacBook Air M3 controlling a SodiumOS desktop (NVIDIA) on one home network on November 24, 2026, against RustDesk 1.5.3 on its own server at 60 fps. Other computers and networks will give other numbers. [The full comparison](https://sodiumos.com/remote/) is on the website.
 
 ## Screenshots
 
