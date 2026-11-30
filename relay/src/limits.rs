@@ -68,6 +68,11 @@ impl Key {
     }
 }
 
+/// The most buckets kept at once: a few tens of MB. Past it a new key is refused until
+/// [`Limits::gc`] makes room, so addresses rotated faster than buckets refill can't
+/// take the server's memory.
+const MAX_BUCKETS: usize = 200_000;
+
 struct Bucket {
     tokens: f64,
     last: Instant,
@@ -91,8 +96,12 @@ impl Limits {
         b
     }
 
-    /// Takes one token; false when the bucket is empty.
+    /// Takes one token; false when the bucket is empty, or when it is new and there are
+    /// too many.
     pub fn take(&mut self, kind: Kind, key: Key) -> bool {
+        if self.buckets.len() >= MAX_BUCKETS && !self.buckets.contains_key(&(kind, key)) {
+            return false;
+        }
         let b = self.refill(kind, key);
         if b.tokens >= 1.0 {
             b.tokens -= 1.0;
@@ -116,5 +125,26 @@ impl Limits {
             let (burst, rate) = kind.rule();
             b.tokens + now.duration_since(b.last).as_secs_f64() * rate < burst
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_keys_are_refused_while_there_are_too_many_buckets() {
+        let mut l = Limits::default();
+        let key = |i: u32| Key::Ip(IpAddr::from(i.to_be_bytes()));
+        for i in 0..MAX_BUCKETS as u32 {
+            assert!(l.take(Kind::Register, key(i)));
+        }
+        assert!(!l.take(Kind::Register, key(u32::MAX)), "a new key");
+        assert!(
+            l.take(Kind::Register, key(0)),
+            "a known key still has tokens"
+        );
+        l.buckets.retain(|(_, k), _| *k != key(1));
+        assert!(l.take(Kind::Register, key(u32::MAX)), "room again");
     }
 }
