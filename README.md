@@ -1,3 +1,5 @@
+<p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
+
 <a href="https://sodiumos.com/remote/">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/banner-light.jpg">
