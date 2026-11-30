@@ -101,7 +101,8 @@ pub enum Transport {
 pub enum TurnTransport {
     Udp,
     Tcp,
-    /// TLS over TCP (to port 443 for networks that only pass HTTPS).
+    /// TLS over TCP (to the `turns:` URL's port: 5349 as deployed, or 443 where a
+    /// network passes only HTTPS).
     Tls,
 }
 
