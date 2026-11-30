@@ -176,6 +176,7 @@ Whoever runs a server can hand you a `sodium-remote://` link: open it, or paste 
 - The rendezvous server is untrusted by design: it sees which devices talk to each other, and when, and never the content.
 - One device controls a computer at a time. The computer being controlled can hide its own screen and locks when the session ends.
 - No telemetry, and no automatic updates.
+- On Windows, matching the display to the connecting computer (off by default) adds Sodium Remote's self-signed driver certificate to the trusted stores while it is on, so it is trusted for code signing on that computer ([details](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer)).
 
 The threat model and the details are in [docs/security.md](docs/security.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -207,6 +208,7 @@ Version 0.2.3 is a preview.
 - Hosting from SodiumOS needs an NVIDIA graphics card.
 - Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet.
 - The Windows build is not signed, and there is no signed macOS build yet.
+- On a Windows host, **Match the display to the connecting computer** is off by default. Turning it on installs Sodium Remote's own display driver and adds its self-signed signing certificate to the computer's Trusted Root Certification Authorities and Trusted Publishers stores, after an administrator prompt. Turning it off removes both. See [hosting on Windows](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer).
 - There is no hosted relay service yet.
 - No automatic updates.
 - The interface is available in ten languages; translations are reviewed over time, so wording can still change.
