@@ -55,6 +55,19 @@ const HUD_INTERVAL: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_secs(2);
 /// Time for a last control message (Disconnect, TakenOver) to get out.
 const LINGER: Duration = Duration::from_millis(300);
+/// How far ahead of our clock an offer's `sent_us` is remembered: a client whose clock ran ahead
+/// and was then set right is refused for at most this long, not until the host restarts.
+const OFFER_AHEAD_MAX: Duration = Duration::from_secs(300);
+
+/// Whether an offer sent at `sent_us` (the client's clock) is newer than the last one taken from
+/// it, remembering it if so. `now_us` is our own clock, which caps what is remembered.
+fn offer_is_fresh(seen: &mut HashMap<DeviceId, u64>, client: DeviceId, sent_us: u64, now_us: u64) -> bool {
+    if sent_us <= seen.get(&client).copied().unwrap_or(0) {
+        return false;
+    }
+    seen.insert(client, sent_us.min(now_us.saturating_add(OFFER_AHEAD_MAX.as_micros() as u64)));
+    true
+}
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -1790,11 +1803,11 @@ impl HostBrain {
         };
         // Freshness: only an offer newer than the last one taken from this client. A recorded one played
         // again (on the LAN, or by a server reusing a session) is dropped unanswered.
-        if offer.sent_us <= self.offer_seen.get(&client).copied().unwrap_or(0) {
+        let now_us = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
+        if !offer_is_fresh(&mut self.offer_seen, client, offer.sent_us, now_us) {
             tracing::warn!("dropped an offer from {} that isn't newer than the last one: a replay", client.short());
             return;
         }
-        self.offer_seen.insert(client, offer.sent_us);
         // Someone else is connected, or connecting, and the user didn't agree to take over.
         let busy_by = [self.current.as_ref(), self.incoming.as_ref()]
             .into_iter()
@@ -3325,6 +3338,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_offer_from_a_clock_far_ahead_locks_its_client_out_for_minutes_only() {
+        let mut seen = HashMap::new();
+        let id = DeviceKey::generate().id();
+        let now = 1_000_000_000_000u64;
+        let ahead = OFFER_AHEAD_MAX.as_micros() as u64;
+        // An ordinary offer, then the same one again: the replay is refused.
+        assert!(offer_is_fresh(&mut seen, id, now, now));
+        assert!(!offer_is_fresh(&mut seen, id, now, now));
+        // A clock a day ahead is taken, but only `now + OFFER_AHEAD_MAX` is remembered.
+        assert!(offer_is_fresh(&mut seen, id, now + 86_400_000_000, now));
+        assert_eq!(seen[&id], now + ahead);
+        // Its clock set right, the client is refused until our clock passes that mark, then taken.
+        let later = now + ahead;
+        assert!(!offer_is_fresh(&mut seen, id, later, later));
+        assert!(offer_is_fresh(&mut seen, id, later + 1, later + 1));
+    }
 
     /// Both ends of a LAN listener connection know it is one: the host asks the rendezvous for no relay on it.
     #[tokio::test]
