@@ -75,7 +75,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **The app doesn't stream.** It needs a Wayland session.
 
-**Can I control a Linux desktop that isn't SodiumOS?** Yes, on GNOME and KDE Plasma 6 under Wayland. Hyprland, Sway, X11 sessions and the sign-in screen are not supported in 0.1. See [the Linux host page](hosts/linux.md).
+**Can I control a Linux desktop that isn't SodiumOS?** Yes, on GNOME and KDE Plasma 6 under Wayland. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet. See [the Linux host page](hosts/linux.md).
 
 ## FAQ
 

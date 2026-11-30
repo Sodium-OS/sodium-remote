@@ -205,7 +205,7 @@ Version 0.2.3 is a preview.
 
 - Windows has been tested on one real PC (an RTX 5070 Ti, controlled from a MacBook Air) and in virtual machines.
 - Hosting from SodiumOS needs an NVIDIA graphics card.
-- Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported in 0.1.
+- Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet.
 - The Windows build is not signed, and there is no signed macOS build yet.
 - There is no hosted relay service yet.
 - No automatic updates.
