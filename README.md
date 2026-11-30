@@ -174,7 +174,7 @@ Whoever runs a server can hand you a `sodium-remote://` link: open it, or paste 
 - Two computers pair with a six-digit code through a SPAKE2 key exchange. The code never leaves your devices, not even hashed, so a server cannot learn it.
 - Each device has an Ed25519 key. Sessions use Noise IK with ChaCha20-Poly1305, and a paired host accepts only keys it has pinned.
 - The rendezvous server is untrusted by design: it sees which devices talk to each other, and when, and never the content.
-- One device controls a computer at a time. The computer being controlled can hide its own screen and locks when the session ends.
+- One device controls a computer at a time. A SodiumOS host can hide its own screen while a session runs, and lock the desktop when that session ends.
 - No telemetry, and no automatic updates.
 - On Windows, matching the display to the connecting computer (off by default) adds Sodium Remote's self-signed driver certificate to the trusted stores while it is on, so it is trusted for code signing on that computer ([details](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer)).
 
