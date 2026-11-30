@@ -170,6 +170,8 @@ struct Shared {
     media: Mutex<Option<Media>>,
     /// Counts `Resize` messages: a resize applies once no newer one came within 150 ms.
     resize_gen: AtomicU64,
+    /// The newest resize's wait: a newer `Resize` stops it, so a flood of them keeps one task, not one each.
+    resize_wait: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// The matched display while it is up.
     matched: Mutex<Option<Matched>>,
     /// Counts lost connections and new ones: a lost one's matched display goes 15 s later
@@ -371,6 +373,7 @@ impl Session {
             live: Mutex::new(Live::default()),
             media: Mutex::new(None),
             resize_gen: AtomicU64::new(0),
+            resize_wait: Mutex::new(None),
             matched: Mutex::new(None),
             lost_gen: AtomicU64::new(0),
             audio: Mutex::new(None),
@@ -997,7 +1000,7 @@ impl Shared {
                 self.live.lock().unwrap().window = (d.width, d.height);
                 let generation = self.resize_gen.fetch_add(1, Ordering::Relaxed) + 1;
                 let me = self.clone();
-                tokio::spawn(async move {
+                let wait = tokio::spawn(async move {
                     tokio::time::sleep(RESIZE_QUIET).await;
                     if me.resize_gen.load(Ordering::Relaxed) == generation {
                         me.apply_resize();
@@ -1010,6 +1013,9 @@ impl Shared {
                         }
                     }
                 });
+                if let Some(older) = self.resize_wait.lock().unwrap().replace(wait) {
+                    older.abort();
+                }
             }
             // A physical display: no UI size or home monitor mode (Welcome says so).
             Msg::Vsync(r) => self.align_phase(&r),
