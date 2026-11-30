@@ -61,3 +61,57 @@ pub fn pinned() -> Result<(FilePins, [u8; 20]), String> {
         .ok_or_else(why)?;
     Ok((files, parse::<20>(CER_SHA1).ok_or_else(why)?))
 }
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Every file in `dir` read once and checked against its pin, and the certificate's SHA-1
+/// against [`CER_SHA1`]. Returns the certificate as it was checked, with its thumbprint: it is
+/// imported from these bytes, never from its file read again (which could have changed since).
+pub fn check(dir: &std::path::Path) -> Result<(Vec<u8>, [u8; 20]), String> {
+    use sha2::Digest;
+    let (files, thumb) = pinned()?;
+    let mut cer = vec![];
+    for (name, want) in files {
+        let path = dir.join(name);
+        let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+        let got: [u8; 32] = sha2::Sha256::digest(&bytes).into();
+        if got != want {
+            return Err(format!("{} doesn't match the pinned checksum (got {}, want {})", path.display(), hex(&got), hex(&want)));
+        }
+        if name == CER {
+            cer = bytes;
+        }
+    }
+    let got: [u8; 20] = sha1::Sha1::digest(&cer).into();
+    if got != thumb {
+        return Err(format!("the certificate's thumbprint is {}, not the pinned {}", hex(&got), hex(&thumb)));
+    }
+    Ok((cer, thumb))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_certificate_comes_from_the_bytes_that_were_checked() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packaging/windows/sudovda");
+        let dir = std::env::temp_dir().join(format!("vdd-pin-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [INF, DLL, CAT] {
+            std::fs::copy(src.join("signed").join(name), dir.join(name)).unwrap();
+        }
+        std::fs::copy(src.join(CER), dir.join(CER)).unwrap();
+        let (cer, thumb) = check(&dir).unwrap();
+        assert_eq!(cer, std::fs::read(src.join(CER)).unwrap());
+        assert_eq!(hex(&thumb), CER_SHA1);
+        // One byte changed in a file: nothing is returned, and the error names the file.
+        let mut dll = std::fs::read(dir.join(DLL)).unwrap();
+        dll[0] ^= 1;
+        std::fs::write(dir.join(DLL), dll).unwrap();
+        assert!(check(&dir).unwrap_err().contains(DLL));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

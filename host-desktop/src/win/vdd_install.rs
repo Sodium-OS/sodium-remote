@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use sha2::{Digest, Sha256};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DICD_GENERATE_ID, DIF_REGISTERDEVICE, DIF_REMOVE, DiUninstallDevice, GUID_DEVCLASS_DISPLAY, HDEVINFO, INSTALLFLAG_FORCE, SP_COPY_STYLE,
     SP_DEVINFO_DATA, SPDRP_HARDWAREID, SPOST_PATH, SUOI_FORCEDELETE, SETUP_DI_GET_CLASS_DEVS_FLAGS, SetupCopyOEMInfW, SetupDiCallClassInstaller,
@@ -61,20 +60,6 @@ fn hexs(b: &[u8]) -> String {
 pub fn driver_dir() -> Result<PathBuf> {
     let exe = std::env::current_exe().context("finding this program")?;
     Ok(exe.parent().context("this program's folder")?.join(vdd_pin::DIR))
-}
-
-/// Every file is there and matches its pin.
-fn check_files(dir: &Path) -> Result<[u8; 20]> {
-    let (files, thumb) = vdd_pin::pinned().map_err(anyhow::Error::msg)?;
-    for (name, want) in files {
-        let path = dir.join(name);
-        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        let got: [u8; 32] = Sha256::digest(&bytes).into();
-        if got != want {
-            bail!("{} doesn't match the pinned checksum (got {}, want {})", path.display(), hexs(&got), hexs(&want));
-        }
-    }
-    Ok(thumb)
 }
 
 // ---- the registry key ------------------------------------------------------------------
@@ -242,15 +227,15 @@ pub fn install(dir: Option<&Path>) -> Result<()> {
         Some(d) => d.to_path_buf(),
         None => driver_dir()?,
     };
-    let thumb = check_files(&dir)?;
+    // The certificate is imported from the bytes that were checked.
+    let (cer, thumb) = vdd_pin::check(&dir).map_err(anyhow::Error::msg)?;
     // Our device from an earlier install (recorded, else any with our hardware ID), else a new one.
     let existing = {
         let d = ours()?;
         let mine = reg_get("Device");
         d.found.iter().find(|(id, _)| mine.as_deref().is_some_and(|m| id.eq_ignore_ascii_case(m))).or(d.found.first()).map(|(id, _)| id.clone())
     };
-    let der = std::fs::read(dir.join(vdd_pin::CER))?;
-    import_cert(&der)?;
+    import_cert(&cer)?;
     let inf = dir.join(vdd_pin::INF);
     let inf_w = wstr(&inf.to_string_lossy());
     // Staged first, so its published name (oemNN.inf) is known for the uninstall.
