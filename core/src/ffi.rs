@@ -343,12 +343,33 @@ pub struct AudioFrame {
 /// The Mac client.
 #[derive(uniffi::Object)]
 pub struct RemoteClient {
-    rt: tokio::runtime::Runtime,
+    rt: OwnRuntime,
     client: Client,
     pairing: std::sync::Mutex<Vec<connect::PairingTarget>>,
     /// Each route's kind, once read (`route_info` reads the interfaces), so
     /// `link()` can be polled every 100 ms.
     kinds: Mutex<Vec<(SocketAddr, SocketAddr, Route)>>,
+}
+
+/// The client's runtime. Swift can release the last `RemoteClient` inside
+/// `onEvent`, on one of the runtime's own threads, where dropping a
+/// `Runtime` panics (and the panic aborts the app): this one stops in the
+/// background instead.
+struct OwnRuntime(Option<tokio::runtime::Runtime>);
+
+impl std::ops::Deref for OwnRuntime {
+    type Target = tokio::runtime::Runtime;
+    fn deref(&self) -> &tokio::runtime::Runtime {
+        self.0.as_ref().expect("taken only in drop")
+    }
+}
+
+impl Drop for OwnRuntime {
+    fn drop(&mut self) {
+        if let Some(rt) = self.0.take() {
+            rt.shutdown_background();
+        }
+    }
 }
 
 /// The computer `host` names in the last discovery: the handle is a
@@ -491,7 +512,7 @@ impl RemoteClient {
                 listener.on_event(e.into());
             }
         });
-        Ok(Arc::new(RemoteClient { rt, client, pairing: Default::default(), kinds: Default::default() }))
+        Ok(Arc::new(RemoteClient { rt: OwnRuntime(Some(rt)), client, pairing: Default::default(), kinds: Default::default() }))
     }
 
     /// This Mac's device ID.
@@ -823,5 +844,18 @@ mod pairing_tests {
         assert_eq!(pairing_target(&[b.clone(), a.clone()], &chosen(&b, 1)).map(|t| t.name), Some("b".into()));
         // The chosen computer closed its window: no other one stands in for it.
         assert_eq!(pairing_target(std::slice::from_ref(&a), &chosen(&b, 0)).map(|t| t.name), None);
+    }
+}
+
+#[cfg(test)]
+mod runtime_tests {
+    use super::*;
+
+    #[test]
+    fn the_client_runtime_can_be_dropped_on_a_runtime_thread() {
+        let rt = OwnRuntime(Some(tokio::runtime::Builder::new_multi_thread().worker_threads(1).build().unwrap()));
+        rt.spawn(std::future::pending::<()>());
+        let outer = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        outer.block_on(async move { drop(rt) });
     }
 }
