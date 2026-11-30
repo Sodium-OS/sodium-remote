@@ -29,11 +29,15 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW, SetupDiSetDeviceRegistryPropertyW, SetupUninstallOEMInfW,
     UpdateDriverForPlugAndPlayDevicesW,
 };
-use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
+use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, HWND};
 use windows::Win32::Security::Cryptography::{
     CERT_FIND_SHA1_HASH, CERT_OPEN_STORE_FLAGS, CERT_QUERY_ENCODING_TYPE, CERT_STORE_ADD_REPLACE_EXISTING, CERT_STORE_PROV_SYSTEM_W,
     CERT_SYSTEM_STORE_LOCAL_MACHINE, CRYPT_INTEGER_BLOB, CertAddEncodedCertificateToStore, CertCloseStore, CertDeleteCertificateFromStore,
     CertFindCertificateInStore, CertOpenStore, HCERTSTORE, PKCS_7_ASN_ENCODING, X509_ASN_ENCODING,
+};
+use windows::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, GetFileInformationByHandle,
+    GetFinalPathNameByHandleW,
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW,
@@ -314,3 +318,44 @@ pub fn uninstall() -> Result<()> {
 pub fn installed() -> bool {
     reg_get("Device").is_some_and(|m| ours().is_ok_and(|d| d.found.iter().any(|(id, _)| id.eq_ignore_ascii_case(&m))))
 }
+
+/// Writes the elevated helper's result to `path`, the app's log in the user's own folder. This runs elevated, and a
+/// link put in that folder would point the write at any file, so the file is opened without following a link at its
+/// end and without truncating it, and is written only when it is a plain file with one name whose final path is the
+/// one asked for (no junction on the way). Else nothing is written: at most an empty file was made.
+pub fn write_log(path: &Path, text: &str) -> Result<()> {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    let h = HANDLE(f.as_raw_handle());
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(h, &mut info) }.context("reading the log's attributes")?;
+    if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 || info.nNumberOfLinks != 1 {
+        bail!("{} is a link", path.display());
+    }
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { GetFinalPathNameByHandleW(h, &mut buf, FILE_NAME_NORMALIZED) } as usize;
+    if n == 0 || n >= buf.len() {
+        bail!("finding where {} is: {}", path.display(), std::io::Error::last_os_error());
+    }
+    let fin = String::from_utf16_lossy(&buf[..n]);
+    // `\\?\C:\...`, or `\\?\UNC\server\...` for `\\server\...`.
+    let fin = match fin.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => fin.strip_prefix(r"\\?\").unwrap_or(&fin).to_string(),
+    };
+    if fin.to_lowercase() != path.to_string_lossy().to_lowercase() {
+        bail!("{} leads to {fin}", path.display());
+    }
+    f.set_len(0)?;
+    f.write_all(text.as_bytes())?;
+    Ok(())
+}
+
