@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
+use axum::Extension;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket};
@@ -43,6 +44,8 @@ const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long one write may wait for a peer that has stopped reading.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Open connections one address (an IPv6 /64) may hold, and all addresses together.
 /// The total stays below the service's file limit (LimitNOFILE=4096), so a flood
 /// of half-open connections can't take every descriptor.
@@ -53,7 +56,8 @@ const MAX_HEAD: usize = 16 * 1024;
 const MAX_HEADERS: usize = 32;
 
 /// Counts open connections at accept, before TLS, so the limit applies to stalled
-/// handshakes too. A slot is freed when its [`ConnSlot`] drops.
+/// handshakes too. A slot is freed when its [`ConnSlot`] drops; an upgraded connection
+/// keeps its slot until its WebSocket closes.
 #[derive(Default)]
 struct ConnLimiter {
     inner: Mutex<(u32, HashMap<Key, u32>)>,
@@ -93,6 +97,16 @@ impl Drop for ConnSlot {
                 by_ip.remove(&self.key);
             }
         }
+    }
+}
+
+/// A connection's slot, passed with its request so the WebSocket task can keep it.
+#[derive(Clone)]
+struct SlotCell(Arc<Mutex<Option<ConnSlot>>>);
+
+impl SlotCell {
+    fn take(&self) -> Option<ConnSlot> {
+        self.0.lock().unwrap().take()
     }
 }
 
@@ -150,25 +164,26 @@ pub async fn serve(
         let app = app.clone();
         let tls = tls.clone();
         tokio::spawn(async move {
-            let _slot = slot;
+            let slot = SlotCell(Arc::new(Mutex::new(Some(slot))));
             match tls {
                 Some(acceptor) => match timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await {
-                    Ok(Ok(stream)) => serve_conn(stream, peer, app).await,
+                    Ok(Ok(stream)) => serve_conn(stream, peer, app, slot).await,
                     Ok(Err(e)) => debug!(error = %e, "tls handshake failed"),
                     Err(_) => debug!("tls handshake timed out"),
                 },
-                None => serve_conn(tcp, peer, app).await,
+                None => serve_conn(tcp, peer, app, slot).await,
             }
         });
     }
 }
 
-async fn serve_conn<S>(io: S, peer: SocketAddr, app: Router)
+async fn serve_conn<S>(io: S, peer: SocketAddr, app: Router, slot: SlotCell)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let svc = hyper::service::service_fn(move |mut req: hyper::Request<Incoming>| {
         req.extensions_mut().insert(ConnectInfo(peer));
+        req.extensions_mut().insert(slot.clone());
         let app = app.clone();
         async move {
             let mut res = app.oneshot(req).await?;
@@ -196,15 +211,21 @@ async fn ws_handler(
     ws: WebSocketUpgrade,
     State(hub): State<Arc<Hub>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    slot: Option<Extension<SlotCell>>,
     headers: HeaderMap,
 ) -> Response {
     let ip = client_ip(&hub.config().trusted_proxies, peer.ip(), &headers);
     if !hub.admit(ip) {
         return (StatusCode::TOO_MANY_REQUESTS, "slow down\n").into_response();
     }
+    // The WebSocket outlives this request, so it takes the connection's slot with it.
+    let slot = slot.and_then(|Extension(cell)| cell.take());
     ws.max_message_size(MAX_FRAME)
         .max_frame_size(MAX_FRAME)
-        .on_upgrade(move |socket| run_connection(hub, socket, ip))
+        .on_upgrade(move |socket| async move {
+            let _slot = slot;
+            run_connection(hub, socket, ip).await
+        })
 }
 
 /// The address a connection counts as: the TCP peer, or, when the peer is a trusted
@@ -216,8 +237,17 @@ fn client_ip(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     headers.get("x-real-ip").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()).unwrap_or(peer)
 }
 
-async fn send(ws: &mut WebSocket, frame: String) -> Result<(), axum::Error> {
-    ws.send(Message::Text(frame.into())).await
+/// Writes one message. A peer that stops reading gets [`WRITE_TIMEOUT`], then an error,
+/// so its task can't wait for ever.
+async fn send_msg(ws: &mut WebSocket, msg: Message) -> Result<(), ()> {
+    match timeout(WRITE_TIMEOUT, ws.send(msg)).await {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(()),
+    }
+}
+
+async fn send(ws: &mut WebSocket, frame: String) -> Result<(), ()> {
+    send_msg(ws, Message::Text(frame.into())).await
 }
 
 fn bad(message: &'static str) -> ApiError {
@@ -317,17 +347,17 @@ async fn run_connection(hub: Arc<Hub>, mut ws: WebSocket, ip: IpAddr) {
         }
         Ok(Err(AuthErr::Refused(e))) => {
             let _ = send(&mut ws, error_frame(None, &e)).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
         Ok(Err(AuthErr::Redirect(url))) => {
             let _ = send(&mut ws, serde_json::to_string(&Event::Redirect { url }).expect("serializes")).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
         Err(_) => {
             let _ = send(&mut ws, error_frame(None, &bad("auth timed out"))).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
     };
@@ -375,14 +405,14 @@ async fn run_connection(hub: Arc<Hub>, mut ws: WebSocket, ip: IpAddr) {
             }
             _ = ping.tick() => {
                 if last_rx.elapsed() > IDLE_TIMEOUT
-                    || ws.send(Message::Ping(Bytes::new())).await.is_err()
+                    || send_msg(&mut ws, Message::Ping(Bytes::new())).await.is_err()
                 {
                     break;
                 }
             }
         }
     }
-    let _ = ws.send(Message::Close(None)).await;
+    let _ = send_msg(&mut ws, Message::Close(None)).await;
     hub.detach(&ctx);
 }
 
