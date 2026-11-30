@@ -29,7 +29,7 @@
 //!   M3's AEAD. Either failure is a wrong code (or someone in the middle).
 //! - The window: 5 minutes, 3 attempts (one left half-way counts), one use.
 
-use crate::keys::{DeviceId, DeviceKey};
+use crate::keys::{DeviceId, DeviceKey, clean_name};
 use crate::msg;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
@@ -211,7 +211,7 @@ impl HostWindow {
                 self.used = true;
                 self.in_attempt = false;
                 let done = hmac(&keys.done_key, &[&keys.transcript, &info.id]);
-                Step::Paired { id, name: info.name, reply: Some(msg::encode(&PairMsg::M4 { done })) }
+                Step::Paired { id, name: clean_name(&info.name), reply: Some(msg::encode(&PairMsg::M4 { done })) }
             }
             Some(PairMsg::Abort) => self.fail(None),
             _ => Step::Ignore,
@@ -285,7 +285,7 @@ impl ClientAttempt {
                     .expect("encrypt");
                 self.keys = Some(keys);
                 self.learned = Some(learned);
-                self.host_name = name;
+                self.host_name = clean_name(&name);
                 Step::Send(msg::encode(&PairMsg::M3 { sealed }))
             }
             Some(PairMsg::M4 { done }) => {
@@ -333,6 +333,21 @@ mod tests {
         let (h, c) = run("123456", "123456");
         assert!(matches!(h, Step::Paired { ref name, .. } if name == "MacBook Air"), "{h:?}");
         assert!(matches!(c, Step::Paired { ref name, .. } if name == "nao-linux"), "{c:?}");
+    }
+
+    #[test]
+    fn the_names_each_side_saves_are_cleaned() {
+        let now = Instant::now();
+        let (hk, ck) = (DeviceKey::generate(), DeviceKey::generate());
+        let mut w = HostWindow::new(hk.clone(), format!("host\u{202E}{}", "h".repeat(100)), "123456".into(), now);
+        assert!(w.begin_attempt(now));
+        let (mut c, m1) = ClientAttempt::start(ck, " Air\r\n".into(), hk.id(), "123456");
+        let Step::Send(m2) = w.handle(now, &m1) else { panic!("no M2") };
+        let Step::Send(m3) = c.handle(&m2) else { panic!("no M3") };
+        let Step::Paired { name: client_name, reply: Some(m4), .. } = w.handle(now, &m3) else { panic!("no M4") };
+        let Step::Paired { name: host_name, .. } = c.handle(&m4) else { panic!("not paired") };
+        assert_eq!(client_name, "Air");
+        assert_eq!(host_name, format!("host{}", "h".repeat(60)));
     }
 
     #[test]

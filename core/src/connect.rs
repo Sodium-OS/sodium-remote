@@ -1822,13 +1822,15 @@ impl HostBrain {
         // has proved itself in it (promote_incoming): an offer alone ends nothing.
         // One being set up for another client is told it was taken over; the same client's earlier one is
         // simply dropped (it dialled again).
-        let why = self.incoming.as_ref().filter(|c| c.client != client).map(|_| DisconnectReason::TakenOver { by: offer.name.clone() });
+        // The name goes to the UI and to another client ("Taken over by"): only a cleaned one.
+        let name = keys::clean_name(&offer.name);
+        let why = self.incoming.as_ref().filter(|c| c.client != client).map(|_| DisconnectReason::TakenOver { by: name.clone() });
         self.drop_incoming(why);
         let id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
         self.incoming = Some(Current {
             conn: None,
             client,
-            name: if offer.name.is_empty() { paired.name } else { offer.name.clone() },
+            name: if name.is_empty() { paired.name } else { name },
             phase: Phase::Starting,
             took_over_from: None,
             silent_takeover: false,
@@ -2040,8 +2042,9 @@ impl HostBrain {
                                 d.last_connected = Some(unix_now());
                                 // The device's own name, unless the desk named it (a bad name never refuses).
                                 let n = hello_name.trim();
-                                if !d.named_at_desk && (1..=64).contains(&n.len()) && d.name != n {
-                                    d.name = n.to_string();
+                                let n = if (1..=keys::NAME_MAX).contains(&n.len()) { keys::clean_name(n) } else { String::new() };
+                                if !d.named_at_desk && !n.is_empty() && d.name != n {
+                                    d.name = n;
                                 }
                             }
                             let _ = p.save(self.store.as_ref());
@@ -3145,8 +3148,9 @@ impl ClientBrain {
         if let Some(d) = p.devices.iter_mut().find(|d| d.id == host) {
             d.last_connected = Some(unix_now());
             let n = host_name.trim();
-            if !d.named_at_desk && (1..=64).contains(&n.len()) && d.name != n {
-                d.name = n.to_string();
+            let n = if (1..=keys::NAME_MAX).contains(&n.len()) { keys::clean_name(n) } else { String::new() };
+            if !d.named_at_desk && !n.is_empty() && d.name != n {
+                d.name = n;
             }
         }
         if let Some(a) = lan {

@@ -448,9 +448,37 @@ pub fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Longest device name kept, in bytes.
+pub const NAME_MAX: usize = 64;
+
+/// A device name as the peer sent it, made fit to save and show: no control or text-direction
+/// characters (which could make "Taken over by" read as something else), trimmed, and at most
+/// `NAME_MAX` bytes, cut on a character boundary.
+pub fn clean_name(name: &str) -> String {
+    let bidi = |c: char| matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    let mut s: String = name.chars().filter(|&c| !c.is_control() && !bidi(c)).collect::<String>().trim().to_string();
+    let mut end = s.len().min(NAME_MAX);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+    s.trim_end().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_peer_name_loses_control_and_direction_characters_and_is_cut_to_64_bytes() {
+        assert_eq!(clean_name("  MacBook Air\n"), "MacBook Air");
+        assert_eq!(clean_name("PC\u{202E}txt.exe\u{0007}"), "PCtxt.exe");
+        assert_eq!(clean_name("\u{2066}\t\u{2069}"), "");
+        // 63 ASCII bytes and a 3-byte character: cut before the character, not inside it.
+        let long = format!("{}語語", "a".repeat(63));
+        assert_eq!(clean_name(&long), "a".repeat(63));
+        assert_eq!(clean_name(&"é".repeat(100)).len(), NAME_MAX);
+    }
 
     #[test]
     fn the_code_is_40_bits_of_sha256_in_crockford_base32() {
