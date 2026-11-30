@@ -81,6 +81,18 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Is Sodium Remote open source?** Yes. The hosts, the apps, the protocol and the relay server are open source under the AGPL-3.0, and a commercial license is available ([LICENSING.md](../LICENSING.md)).
 
+**Is Sodium Remote free?** Yes. You can download, build and use it at no cost, at home or at work. Using it to control your own computers doesn't oblige you to publish anything; the AGPL's conditions apply when you distribute it or run a modified version as a network service. A commercial license is for those who can't meet them ([LICENSING.md](../LICENSING.md)).
+
+**Can a server read my screen?** No. Sessions are encrypted end to end between the two computers. A rendezvous server or a relay sees metadata, such as which of your devices talk to each other and when, but not the picture, keyboard, sound or clipboard, and never the pairing code ([security](security.md#what-a-server-sees)).
+
+**Is there a Chinese interface?** Yes. The app is in Simplified and Traditional Chinese, as well as English (US, UK and Australia), Japanese, Korean, Spanish, French and German, and it can run in a language other than the system's ([translating](translating.md)).
+
+**Can I send files?** Not yet. The clipboard carries text, HTML and images both ways, but there is no file transfer.
+
+**Is there an app for phones or tablets?** No. The apps are for Windows, macOS and Linux.
+
+**Can two people control a computer at once?** No. One device controls a computer at a time; a second paired device that connects takes over ([user guide](user-guide.md)).
+
 **Which platforms does it support?** SodiumOS, macOS 14 or later and Windows 11. On each of them one app controls other computers and lets the computer itself be controlled. Other Linux desktops work too (GNOME and KDE Plasma 6 on Wayland). It is a preview.
 
 **Do I need to open a port on my router?** No. Sodium Remote connects directly on a local network or by address, uses hole punching to get through home routers, and falls back to an encrypted relay when no direct path exists.
