@@ -69,7 +69,8 @@ impl TransportFeedback {
             if bitmap[i / 8] & (1 << (i % 8)) != 0 {
                 let t = match prev {
                     None => r.varint()?,
-                    Some(p) => (p as i64 + unzigzag(r.varint()?)) as u64,
+                    // The peer's delta: wraps rather than overflows.
+                    Some(p) => (p as i64).wrapping_add(unzigzag(r.varint()?)) as u64,
                 };
                 prev = Some(t);
                 received.push(Some(t));
@@ -211,5 +212,13 @@ mod tests {
         let fb2 = rec.build().unwrap();
         assert_eq!(fb2.from, 103);
         assert_eq!(fb2.received, vec![None, None, Some(7_000)]);
+    }
+
+    #[test]
+    fn a_delta_past_the_end_of_the_clock_decodes_without_overflow() {
+        let mut w = Writer::default();
+        w.u16(0).u64(0).u16(2).bytes(&[0b11]).varint(i64::MAX as u64).varint(zigzag(1));
+        let fb = TransportFeedback::decode(&mut Reader::new(&w.buf)).unwrap();
+        assert_eq!(fb.received, vec![Some(i64::MAX as u64), Some(i64::MIN as u64)]);
     }
 }
