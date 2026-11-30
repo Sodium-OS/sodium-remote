@@ -86,6 +86,9 @@ const CC_CAPACITY_WINS: Duration = Duration::from_secs(60);
 /// dips while the controller recovers or shares the link (with a train, say),
 /// and a train elsewhere reads the link's full rate.
 const CC_WINDOW: Duration = Duration::from_secs(10);
+/// How often to ask again for a TURN permission the client doesn't hold: it drops one
+/// whose refresh failed, and the server may refuse one.
+const PERMISSION_RETRY: Duration = Duration::from_secs(5);
 const STUN_COOKIE: u32 = 0x2112_A442;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -239,8 +242,8 @@ struct TurnEntry {
     client: TurnClient,
     relayed: Option<SocketAddr>,
     channels: Vec<SocketAddr>,
-    /// Peers we asked a permission for (the request may still be in flight).
-    permissions: Vec<IpAddr>,
+    /// Peers we asked a permission for, and when (the request may still be in flight).
+    permissions: Vec<(IpAddr, Instant)>,
     /// TLS around the TCP client's byte stream (TURN over TLS).
     tls: Option<rustls::ClientConnection>,
 }
@@ -1003,9 +1006,13 @@ impl PathAgent {
     fn send_from(&mut self, now: Instant, local: SocketAddr, remote: SocketAddr, data: &[u8]) {
         let tnow = self.turn_now(now);
         if let Some(t) = self.turns.iter_mut().find(|t| t.relayed == Some(local)) {
-            if !t.permissions.contains(&remote.ip()) {
-                t.permissions.push(remote.ip());
-                let _ = t.client.create_permission(TransportType::Udp, remote.ip(), tnow);
+            let ip = remote.ip();
+            let asked = t.permissions.iter().find(|(p, _)| *p == ip);
+            let asked = asked.map(|(_, at)| *at);
+            if ask_permission(asked, t.client.have_permission(TransportType::Udp, ip), now) {
+                t.permissions.retain(|(p, _)| *p != ip);
+                t.permissions.push((ip, now));
+                let _ = t.client.create_permission(TransportType::Udp, ip, tnow);
             }
             if let Ok(Some(tx)) = t.client.send_to(TransportType::Udp, remote, data, tnow) {
                 let tx = tx.build();
@@ -1093,6 +1100,8 @@ impl PathAgent {
                     TurnEvent::AllocationCreateFailed(f) => {
                         tracing::warn!("TURN allocation on {} failed ({f:?})", t.server.addr)
                     }
+                    // Bound again on the next route change; Send indications work meanwhile.
+                    TurnEvent::ChannelCreateFailed(_, peer) => t.channels.retain(|p| *p != peer),
                     _ => {}
                 }
             }
@@ -1134,6 +1143,16 @@ impl PathAgent {
     /// route TCP writes.)
     pub fn is_turn_server(&self, addr: SocketAddr) -> bool {
         self.turns.iter().any(|t| t.server.addr == addr)
+    }
+}
+
+/// Whether to ask for a TURN permission for a peer now: on first use, and again when the
+/// client holds none (its refresh failed, or the server refused it), at most every
+/// [`PERMISSION_RETRY`]. While a request is in flight the client holds none either.
+fn ask_permission(asked: Option<Instant>, have: bool, now: Instant) -> bool {
+    match asked {
+        None => true,
+        Some(at) => !have && now.saturating_duration_since(at) >= PERMISSION_RETRY,
     }
 }
 
@@ -1303,6 +1322,15 @@ mod tests {
         };
         assert!(!pick("203.0.113.7"), "a sibling pair on the same relay won on throughput");
         assert!(pick("203.0.113.8"), "another relay with more throughput lost");
+    }
+
+    #[test]
+    fn a_lapsed_turn_permission_is_asked_for_again() {
+        let (now, later) = (Instant::now(), Instant::now() + PERMISSION_RETRY);
+        assert!(ask_permission(None, false, now), "first use");
+        assert!(!ask_permission(Some(now), false, now), "in flight");
+        assert!(!ask_permission(Some(now), true, later), "held");
+        assert!(ask_permission(Some(now), false, later), "lapsed or refused");
     }
 
     #[test]
