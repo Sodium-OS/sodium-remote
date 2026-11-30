@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Ning Bao
 //! HTTP and WebSocket front end: TLS, the `/remote` endpoint and one task per connection.
 
+use std::convert::Infallible;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::collections::HashMap;
@@ -14,7 +15,8 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::header::CONNECTION;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use hyper::body::Incoming;
@@ -46,6 +48,9 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// of half-open connections can't take every descriptor.
 const MAX_CONNS_PER_IP: u32 = 256;
 const MAX_CONNS: u32 = 3584;
+/// The most a request's head may take, and how many headers it may have.
+const MAX_HEAD: usize = 16 * 1024;
+const MAX_HEADERS: usize = 32;
 
 /// Counts open connections at accept, before TLS, so the limit applies to stalled
 /// handshakes too. A slot is freed when its [`ConnSlot`] drops.
@@ -164,11 +169,24 @@ where
 {
     let svc = hyper::service::service_fn(move |mut req: hyper::Request<Incoming>| {
         req.extensions_mut().insert(ConnectInfo(peer));
-        app.clone().oneshot(req)
+        let app = app.clone();
+        async move {
+            let mut res = app.oneshot(req).await?;
+            // One request per connection: the upgrade, or a health check. Otherwise a
+            // client could keep its slot for ever with requests on one connection.
+            if res.status() != StatusCode::SWITCHING_PROTOCOLS {
+                let close = HeaderValue::from_static("close");
+                res.headers_mut().insert(CONNECTION, close);
+            }
+            Ok::<_, Infallible>(res)
+        }
     });
     let conn = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(Duration::from_secs(10))
+        // A request head is under 2 KB; hyper's default buffer is about 400 KB.
+        .max_buf_size(MAX_HEAD)
+        .max_headers(MAX_HEADERS)
         .serve_connection(TokioIo::new(io), svc)
         .with_upgrades();
     let _ = conn.await;
@@ -384,5 +402,43 @@ mod tests {
         assert!(l.acquire(b, 2, 3).is_none(), "total limit");
         drop(first);
         assert!(l.acquire(a, 2, 3).is_some(), "a closed connection frees its slot");
+    }
+
+    /// Sends `request` to a plain test server and returns all it answers before closing.
+    async fn exchange(addr: SocketAddr, request: &[u8]) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let _ = tcp.write_all(request).await;
+        let mut got = Vec::new();
+        let read = timeout(Duration::from_secs(5), tcp.read_to_end(&mut got)).await;
+        let _ = read.expect("the server closes");
+        String::from_utf8_lossy(&got).into_owned()
+    }
+
+    #[tokio::test]
+    async fn a_connection_serves_one_request_with_a_small_head() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/healthz", get(|| async { "ok\n" }));
+        tokio::spawn(serve(listener, None, app, std::future::pending()));
+
+        let one = b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n";
+        let reply = exchange(addr, &[&one[..], &one[..]].concat()).await;
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert_eq!(reply.matches("HTTP/1.1").count(), 1, "one request only");
+
+        let mut big = b"GET /healthz HTTP/1.1\r\nHost: x\r\nX: ".to_vec();
+        big.extend(std::iter::repeat_n(b'a', MAX_HEAD));
+        big.extend(b"\r\n\r\n");
+        let reply = exchange(addr, &big).await;
+        assert!(!reply.contains(" 200 "), "{reply}");
+
+        let mut many = b"GET /healthz HTTP/1.1\r\nHost: x\r\n".to_vec();
+        for i in 0..MAX_HEADERS {
+            many.extend(format!("X-{i}: a\r\n").as_bytes());
+        }
+        many.extend(b"\r\n");
+        let reply = exchange(addr, &many).await;
+        assert!(!reply.contains(" 200 "), "{reply}");
     }
 }
