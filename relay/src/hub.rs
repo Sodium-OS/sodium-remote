@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rand::RngCore;
 use serde_json::{Value, json};
@@ -37,6 +37,10 @@ pub const MAX_DEVICES: usize = 10_000;
 /// Clients register without a token, so they get a share of their own: the rest of the table stays for hosts.
 pub const MAX_CLIENTS: usize = 8_000;
 const OUTBOX_DEPTH: usize = 256;
+/// A client that joins a pairing window must send its first message within this, and
+/// finish its attempt within [`ATTEMPT_TIMEOUT`]; otherwise the window is free again.
+const FIRST_PAIR_MSG_TIMEOUT: Duration = Duration::from_secs(10);
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -115,6 +119,10 @@ struct Pairing {
     name: String,
     /// The client making the current attempt, if any.
     client: Option<DeviceId>,
+    /// When it joined, and whether it has sent a message yet. An attempt counts, and
+    /// the host hears of it, from the client's first message.
+    joined: Instant,
+    spoke: bool,
     attempts: u32,
     expires: Instant,
     msgs: u32,
@@ -283,12 +291,16 @@ impl Inner {
     fn end_attempt(&mut self, id: &str, client_reason: Option<&'static str>) {
         let Some(p) = self.pairings.get_mut(id) else { return };
         let Some(client) = p.client.take() else { return };
-        let host = p.host;
+        let (host, spoke) = (p.host, std::mem::take(&mut p.spoke));
         match client_reason {
             Some(reason) => {
                 send_to(&self.conns, &client, &Event::PairClosed { pairing: id.to_string(), reason })
             }
-            None => send_to(&self.conns, &host, &Event::PairLeft { pairing: id.to_string() }),
+            // The host hears only of an attempt it was told about.
+            None if spoke => {
+                send_to(&self.conns, &host, &Event::PairLeft { pairing: id.to_string() })
+            }
+            None => {}
         }
     }
 
@@ -425,7 +437,10 @@ impl Inner {
         }
         let id = random_id();
         let expires = Instant::now() + cfg.pairing_ttl;
-        self.pairings.insert(id.clone(), Pairing { host, name, client: None, attempts: 0, expires, msgs: 0 });
+        let joined = Instant::now();
+        let p =
+            Pairing { host, name, client: None, joined, spoke: false, attempts: 0, expires, msgs: 0 };
+        self.pairings.insert(id.clone(), p);
         info!(pairing = &id[..8], host = %host.short(), "pairing window open");
         Ok(json!({ "pairing": id, "expires_in": cfg.pairing_ttl.as_secs() }))
     }
@@ -472,11 +487,10 @@ impl Inner {
         if p.attempts >= MAX_PAIR_ATTEMPTS {
             return Err(err(ErrorCode::TooMany, "this window has used its attempts"));
         }
-        p.attempts += 1;
         p.client = Some(client);
-        let (host, attempt) = (p.host, p.attempts);
+        p.joined = Instant::now();
+        let (host, attempt) = (p.host, p.attempts + 1);
         let expires_in = p.expires.saturating_duration_since(Instant::now()).as_secs();
-        send_to(&self.conns, &host, &Event::PairJoined { pairing: pairing.to_string(), attempt });
         info!(pairing = &pairing[..8], host = %host.short(), client = %client.short(), attempt, "pairing attempt");
         Ok(json!({ "pairing": pairing, "host": host, "attempt": attempt, "expires_in": expires_in }))
     }
@@ -496,6 +510,14 @@ impl Inner {
             return Err(err(ErrorCode::TooMany, "too many pairing messages"));
         }
         p.msgs += 1;
+        if peer == p.host && !p.spoke {
+            // The client's first message: the attempt counts from here.
+            p.spoke = true;
+            p.attempts += 1;
+            let attempt = p.attempts;
+            let ev = Event::PairJoined { pairing: pairing.clone(), attempt };
+            send_to(&self.conns, &peer, &ev);
+        }
         send_to(&self.conns, &peer, &Event::PairMsg { pairing, blob });
         Ok(json!({}))
     }
@@ -808,12 +830,31 @@ impl Hub {
         }
     }
 
-    /// Housekeeping: expire pairing sessions, count hosts asleep for over 24 h as
-    /// offline, forget idle rate-limit buckets and write changes that have waited.
+    /// Housekeeping: expire pairing sessions and stalled attempts, count hosts asleep
+    /// for over 24 h as offline, forget idle rate-limit buckets and write changes that
+    /// have waited.
     pub fn tick(&self) {
         let now = Instant::now();
         let mut g = self.lock();
         g.close_pairings(|_, p| p.expires <= now, "expired");
+        let stalled: Vec<(String, DeviceId)> = g
+            .pairings
+            .iter()
+            .filter_map(|(k, p)| {
+                let limit = match p.spoke {
+                    true => ATTEMPT_TIMEOUT,
+                    false => FIRST_PAIR_MSG_TIMEOUT,
+                };
+                let client = p.client.filter(|_| now >= p.joined + limit)?;
+                Some((k.clone(), client))
+            })
+            .collect();
+        for (id, client) in stalled {
+            g.end_attempt(&id, None);
+            let ev = Event::PairClosed { pairing: id.clone(), reason: "timed_out" };
+            send_to(&g.conns, &client, &ev);
+            info!(pairing = &id[..8], client = %client.short(), "pairing attempt timed out");
+        }
         let (unix, ttl) = (unix_now(), g.asleep_ttl);
         let woke_never: Vec<DeviceId> = g
             .store
@@ -891,5 +932,109 @@ impl Hub {
             info!(device = %d.short(), "host removed from the allowlist; disconnected");
         }
         info!(hosts = allow.len(), "allowlist reloaded");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(rx: &mut OutboxRx) -> Vec<Value> {
+        std::iter::from_fn(|| rx.rx.try_recv().ok())
+            .map(|f| serde_json::from_str(&f).unwrap())
+            .collect()
+    }
+
+    fn online(hub: &Hub, n: u8, role: Role) -> (ConnCtx, OutboxRx) {
+        let (ob, rx) = outbox();
+        let ip = IpAddr::from([203, 0, 113, n]);
+        (
+            hub.attach(DeviceId([n; 32]), role, ip, ob, None)
+                .unwrap()
+                .ctx,
+            rx,
+        )
+    }
+
+    #[test]
+    fn a_pairing_attempt_counts_from_the_first_message_and_times_out() {
+        let dir = std::env::temp_dir().join(format!("remote-hub-pair-{}", std::process::id()));
+        let mut cfg = Config::new(
+            "test.local",
+            dir.clone(),
+            b"test-secret-test-secret-test-secret".to_vec(),
+        );
+        cfg.enrol = Enrol::Open;
+        let hub = Hub::new(cfg).unwrap();
+        let (host, mut host_rx) = online(&hub, 1, Role::Host);
+        let (squatter, mut squatter_rx) = online(&hub, 2, Role::Client);
+        let (client, mut client_rx) = online(&hub, 3, Role::Client);
+        let r = hub
+            .handle(
+                &host,
+                Request::PairOpen {
+                    name: "Desk".into(),
+                },
+            )
+            .unwrap();
+        let pairing = r["pairing"].as_str().unwrap().to_string();
+        let backdate = |by: Duration| hub.lock().pairings.get_mut(&pairing).unwrap().joined -= by;
+
+        // A client that joins and says nothing: the host never hears of it, and the
+        // window frees up.
+        let r = hub
+            .handle(
+                &squatter,
+                Request::PairJoin {
+                    pairing: pairing.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(r["attempt"], 1);
+        backdate(FIRST_PAIR_MSG_TIMEOUT);
+        hub.tick();
+        assert_eq!(frames(&mut squatter_rx)[0]["reason"], "timed_out");
+        assert_eq!(frames(&mut host_rx), Vec::<Value>::new());
+
+        // A client that speaks: attempt 1, and the host hears of it before the message.
+        let r = hub
+            .handle(
+                &client,
+                Request::PairJoin {
+                    pairing: pairing.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(r["attempt"], 1);
+        let blob = b64(b"spake2 message A");
+        hub.handle(
+            &client,
+            Request::PairMsg {
+                pairing: pairing.clone(),
+                blob,
+            },
+        )
+        .unwrap();
+        let got = frames(&mut host_rx);
+        assert_eq!(
+            (&got[0]["t"], &got[0]["attempt"], &got[1]["t"]),
+            (&json!("pair_joined"), &json!(1), &json!("pair_msg"))
+        );
+
+        // An attempt that runs too long ends on both sides.
+        backdate(ATTEMPT_TIMEOUT);
+        hub.tick();
+        assert_eq!(frames(&mut host_rx)[0]["t"], "pair_left");
+        assert_eq!(frames(&mut client_rx)[0]["reason"], "timed_out");
+        let r = hub
+            .handle(
+                &squatter,
+                Request::PairJoin {
+                    pairing: pairing.clone(),
+                },
+            )
+            .unwrap();
+        assert_eq!(r["attempt"], 2);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

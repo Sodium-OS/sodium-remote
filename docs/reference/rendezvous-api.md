@@ -179,10 +179,10 @@ server → {"t":"auth_ok","device":"<id>","role":"host","registered":true|false,
 | `incoming` | `session`, `client`, `routes` (optional) | host | A paired client called `connect` |
 | `signal` | `session`, `blob` | the other side | The peer sent `signal` |
 | `session_closed` | `session`, `reason` | both sides | `closed` (either side), `revoked`, `peer_offline` (disconnected or replaced), `unregistered` |
-| `pair_joined` | `pairing`, `attempt` | host | A client started attempt 1, 2 or 3. The client's ID is deliberately not given: the host must learn and pin it from the SPAKE2-protected exchange, not from the server. |
+| `pair_joined` | `pairing`, `attempt` | host | A client started attempt 1, 2 or 3 (sent just before its first `pair_msg`). The client's ID is deliberately not given: the host must learn and pin it from the SPAKE2-protected exchange, not from the server. |
 | `pair_msg` | `pairing`, `blob` | the other side | |
 | `pair_left` | `pairing` | host | The client left its attempt or disconnected; the window stays open |
-| `pair_closed` | `pairing`, `reason` | client of the attempt, or both sides when the window closes | To the client: `failed` (the host's `pair_fail`) or `closed`. When the window closes: `closed`, `expired`, `attempts_used`, `peer_offline` (the host went away), `unregistered`. |
+| `pair_closed` | `pairing`, `reason` | client of the attempt, or both sides when the window closes | To the client: `failed` (the host's `pair_fail`), `closed` or `timed_out`. When the window closes: `closed`, `expired`, `attempts_used`, `peer_offline` (the host went away), `unregistered`. |
 | `presence` | `host`, `state`, `last_seen`, `since` | online clients the host authorises | The host connected, disconnected or went to sleep; it slept over 24 h and now counts as offline; or a new list added this client. Same fields as a `presence` reply entry. |
 | `revoked` | `host` | client | The host's new list dropped this client, or the host unregistered |
 | `replaced` | | the old connection | The same device authenticated again elsewhere |
@@ -208,7 +208,7 @@ server → {"t":"auth_ok","device":"<id>","role":"host","registered":true|false,
    - Each entry has `pairing`, `host` (ID), `name` and `expires_in`.
    - Windows with an attempt in progress, or with no attempts left, aren't listed.
 3. **One attempt.**
-   - The client sends `pair_join` with the `pairing` ID; the host gets `pair_joined` with `attempt` 1, 2 or 3.
+   - The client sends `pair_join` with the `pairing` ID, then its first `pair_msg`. With that message the attempt counts, and the host gets `pair_joined` with `attempt` 1, 2 or 3.
    - The two run SPAKE2 with the code the user typed, through `pair_msg` blobs (at most 4 KiB each), and pin each other's keys.
    - Only one client attempts at a time.
 4. **The outcome.**
@@ -217,7 +217,8 @@ server → {"t":"auth_ok","device":"<id>","role":"host","registered":true|false,
 5. **The end of a window.**
    - At most 3 attempts per window. The host counts failed SPAKE2 runs and closes the window; the server also stops after the third attempt as a backstop: `pair_fail` with no attempts left closes the window (`attempts_used`).
    - The window also ends at expiry (`expired`), when the host closes it, or when the host disconnects.
-   - A client that leaves (`pair_close`) or disconnects ends only its own attempt (the host gets `pair_left`). It still counts as one of the 3.
+   - A client that leaves (`pair_close`) or disconnects ends only its own attempt (the host gets `pair_left`). Once it has sent a message, it still counts as one of the 3.
+   - A client that sends nothing within about 10 s of joining, or hasn't finished within about 30 s, is let go: it gets `pair_closed` (`timed_out`), and the host gets `pair_left` if the attempt had started.
 
 **Limits:**
 - 32 messages per window, all attempts and both directions together.
