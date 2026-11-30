@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
 const AUTH_CONTEXT: &[u8] = b"remote-rendezvous/v1/auth\0";
 const PAIRED_LIST_CONTEXT: &[u8] = b"remote-rendezvous/v1/paired-list\0";
@@ -39,6 +40,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const RATE_LIMITED_BACKOFF: Duration = Duration::from_secs(300);
 /// How long a relay gets to answer the RTT check before it counts as unreachable.
 const RELAY_PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
+/// The most a WebSocket message or frame from the server may take. Its replies and
+/// events are a few KiB (it takes at most 64 KiB itself); the library's default is 64 MiB.
+const MAX_SERVER_MESSAGE: usize = 256 * 1024;
 
 /// Error codes a server may send that the apps
 /// show words for, beyond the original set.
@@ -249,9 +253,18 @@ pub struct TurnCredentials {
     pub relays: Vec<Relay>,
 }
 
-/// `host:port` of a `stun:`/`turn:`/`turns:` URL.
+fn ws_limits() -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_message_size(Some(MAX_SERVER_MESSAGE))
+        .max_frame_size(Some(MAX_SERVER_MESSAGE))
+}
+
+/// `host:port` of a `stun:`/`turn:`/`turns:` URL (nothing for any other scheme).
 fn ice_url_hostport(url: &str) -> Option<&str> {
-    let (_, rest) = url.split_once(':')?;
+    let (scheme, rest) = url.split_once(':')?;
+    if !matches!(scheme, "stun" | "turn" | "turns") {
+        return None;
+    }
     let hostport = rest.split('?').next()?;
     hostport.rsplit_once(':').map(|_| hostport)
 }
@@ -451,7 +464,8 @@ impl Rendezvous {
         let tls = tokio_rustls::TlsConnector::from(tls_config(cfg.ca_pem.as_deref(), true).map_err(RdvError::Protocol)?);
         let name = ServerName::try_from(host.clone()).map_err(|e| RdvError::Protocol(e.to_string()))?;
         let stream = tls.connect(name, tcp).await.map_err(|e| RdvError::Io(format!("TLS: {e}")))?;
-        let (mut ws, _) = tokio_tungstenite::client_async(url, stream).await.map_err(|e| RdvError::Io(e.to_string()))?;
+        let ws = tokio_tungstenite::client_async_with_config(url, stream, Some(ws_limits())).await;
+        let (mut ws, _) = ws.map_err(|e| RdvError::Io(e.to_string()))?;
 
         // The challenge.
         let ch = next_json(&mut ws).await?;
@@ -808,6 +822,33 @@ mod tests {
         assert_eq!(refusal("rate_limited", Some(10)).rate_limit_wait(), Some(RATE_LIMITED_BACKOFF));
         assert_eq!(refusal("rate_limited", Some(1800)).rate_limit_wait(), Some(Duration::from_secs(1800)));
         assert_eq!(refusal("server_full", None).rate_limit_wait(), None);
+    }
+
+    #[test]
+    fn only_ice_urls_name_a_relay_to_probe() {
+        let hp = |u| ice_url_hostport(u);
+        assert_eq!(hp("turn:relay.example.com:3478?transport=udp"), Some("relay.example.com:3478"));
+        assert_eq!(hp("turns:relay.example.com:5349"), Some("relay.example.com:5349"));
+        assert_eq!(hp("http:intranet.example.com:22"), None);
+    }
+
+    #[tokio::test]
+    async fn a_message_from_the_server_is_limited_to_256_kib() {
+        let (a, b) = tokio::io::duplex(1 << 16);
+        let server = tokio::spawn(async move {
+            let mut ws = tokio_tungstenite::accept_async(b).await.unwrap();
+            for n in [MAX_SERVER_MESSAGE, MAX_SERVER_MESSAGE + 1] {
+                let _ = ws.send(Message::Text("a".repeat(n).into())).await;
+            }
+        });
+        let url = "ws://rdv.test/remote";
+        let (mut ws, _) = tokio_tungstenite::client_async_with_config(url, a, Some(ws_limits()))
+            .await
+            .unwrap();
+        let first = ws.next().await;
+        assert!(matches!(first, Some(Ok(Message::Text(t))) if t.len() == MAX_SERVER_MESSAGE));
+        assert!(matches!(ws.next().await, Some(Err(_))), "too large");
+        server.abort();
     }
 
     #[test]
