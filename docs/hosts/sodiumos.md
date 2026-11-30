@@ -27,7 +27,7 @@ After an upgrade, `systemctl --user restart sodiumos-remoted` starts the new `re
 - **The monitor in front of you.** While a session runs, the monitor in front of you does what its **home mode** says: **Mirror** shows what the controlling computer sees, **Privacy** shows an "In use remotely" screen, and **Off** shows the privacy screen with the panel off and local input ignored.
 - **Input method.** A client with its own input method (a Mac, for example) types Chinese, Japanese and Korean into SodiumOS apps through the host's fcitx5 add-on.
 - **Locked desktops.** A paired device can connect to a locked desktop, and you unlock it with your password inside the session.
-- **Clipboard, sound and drag and drop.** Clipboard text and images both ways; sound plays on the client; files dropped onto the stream arrive on the host.
+- **Clipboard and sound.** Clipboard text and images both ways; sound plays on the client. Dropping files onto the stream isn't supported yet, and there is no file transfer.
 - **Sleep.** A host that is about to sleep tells its server, so its clients show "Asleep since …" instead of offline.
 - **A held session.** If the connection drops, the host holds the session for two minutes, so the client can resume.
 
