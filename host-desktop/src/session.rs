@@ -1298,7 +1298,8 @@ impl Shared {
     // ---- clipboard, as remoted does it --------------------------------
 
     fn clip_offer_out(&self, entry: ClipEntry) {
-        if self.live.lock().unwrap().client.is_none() || entry.items.is_empty() {
+        // Only to a client this computer is serving, not one connected and being refused (the computer locked, say).
+        if !self.live.lock().unwrap().serving || entry.items.is_empty() {
             return;
         }
         // One copy can change the clipboard twice (an OLE copy, then its flush): offer it once.
