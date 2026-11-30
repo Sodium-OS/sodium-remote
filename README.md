@@ -143,6 +143,40 @@ Version 0.2.3 is a preview.
 
 There is no automatic updater and nothing is sent anywhere to check for updates. Watch the [Releases](https://github.com/sodium-os/sodium-remote/releases) page (or this repository's release notifications) and update yourself. The full steps are in [docs/install.md](docs/install.md).
 
+### Install with an AI agent
+
+If you use a coding agent, you can paste this into it. It installs from this repository's releases or source only, and asks before anything that changes what your computer trusts.
+
+```text
+Install Sodium Remote, an open-source remote desktop, on this computer. Follow these steps and rules exactly.
+
+1. Find out which operating system this is.
+2. Windows 11:
+   - Open https://github.com/sodium-os/sodium-remote/releases and use the newest release (it may be marked Pre-release).
+     From that release only, download SodiumRemote-<version>-win64.zip and SHA256SUMS.
+   - Run Get-FileHash -Algorithm SHA256 on the zip and compare it with the zip's line in SHA256SUMS.
+     If they differ, stop and tell me.
+   - Unzip it into %LOCALAPPDATA%\Programs (the zip holds a SodiumRemote folder) and run SodiumRemote.exe.
+     The build is not code-signed, so SmartScreen warns: tell me to choose More info, then Run anyway.
+3. macOS 14 or later: clone https://github.com/sodium-os/sodium-remote and follow docs/building/macos.md in it.
+4. Arch Linux: clone https://github.com/sodium-os/sodium-remote and build the package from packaging/arch/,
+   as docs/install.md says under "Arch Linux".
+5. Other Linux (a Wayland session): clone https://github.com/sodium-os/sodium-remote and follow docs/building/linux.md.
+
+Rules:
+- Never download Sodium Remote, or anything that says it is Sodium Remote, from any other site, mirror or package registry.
+- Ask me before installing system packages or running anything with sudo or as administrator.
+- Don't open or forward ports on my router, and don't change firewall rules yourself.
+- On Windows, never turn on "Match the display to the connecting computer" yourself. If I ask for it, first explain
+  that it installs Sodium Remote's display driver and adds its self-signed certificate to this computer's
+  Trusted Root Certification Authorities and Trusted Publishers stores (after an administrator prompt),
+  and wait for my yes.
+
+When it is installed, tell me in two lines how to pair: on the computer to be controlled, open the app, turn on
+Allow remote control and choose Pair a device; on the other computer, choose Add a computer, pick it (or type its
+address) and type the six-digit code, which works once, for five minutes.
+```
+
 ## Quick start
 
 1. Install Sodium Remote on both computers.
