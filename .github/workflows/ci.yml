@@ -234,7 +234,7 @@ jobs:
           retention-days: 7
 
   # The Arch package (packaging/arch/PKGBUILD) built from a source tarball made of this commit, as the release does: system Qt,
-  # FFmpeg and the rest, the app's tests in check(), both packages split out. Nothing is installed or uploaded.
+  # FFmpeg and the rest, the app's tests in check(), the three packages split out. Nothing is installed or uploaded.
   arch-package:
     name: Arch package
     runs-on: ubuntu-latest
