@@ -135,6 +135,7 @@ remote-client --data DIR [connect] [--host ID] [network options] [stream options
             script: None,
             dump_frames: None,
             thumb: None,
+            signals: true,
             window: WindowOptions { title: "Sodium Remote".into(), fullscreen: false, hud: true, fixed: false, size: None, ppp: None },
         };
         let mut audio = client_windows::platform::AudioOptions { enabled: true, log: None };

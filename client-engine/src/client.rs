@@ -54,6 +54,9 @@ pub struct Options {
     pub dump_frames: Option<(PathBuf, u32)>,
     /// Where to leave a small picture of the last frame when the session ends (the Qt app's computer cards).
     pub thumb: Option<PathBuf>,
+    /// SIGINT and SIGTERM (Ctrl+C on Windows) end the session. The handlers stay for the life of the process, so an
+    /// app that runs sessions in its own process leaves this off and keeps its signals.
+    pub signals: bool,
 }
 
 /// The codec setting: Automatic lets the host pick among what the client decodes.
@@ -771,7 +774,7 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
             }
         });
     }
-    {
+    if o.signals {
         let app = app.clone();
         rt.spawn(async move {
             #[cfg(unix)]
