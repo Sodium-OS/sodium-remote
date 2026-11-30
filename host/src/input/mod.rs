@@ -96,6 +96,18 @@ impl KeyMapper {
 /// nothing here.
 pub fn to_plugin(ev: &InputEvent, t_ns: u64, keys: &mut KeyMapper, class: &str) -> Vec<PluginInput> {
     let mut out = Vec::with_capacity(2);
+    // A NaN or an infinity from the client doesn't reach the compositor.
+    let finite = |v: &[f64]| v.iter().all(|v| v.is_finite());
+    let numbers_ok = match *ev {
+        InputEvent::PointerAbs { x, y } => finite(&[x, y]),
+        InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => finite(&[dx, dy, dx_unaccel, dy_unaccel]),
+        InputEvent::Axis { value, .. } => value.is_finite(),
+        InputEvent::Gesture { dx, dy, scale, rotation, .. } => finite(&[dx, dy, scale, rotation]),
+        _ => true,
+    };
+    if !numbers_ok {
+        return out;
+    }
     match *ev {
         InputEvent::PointerAbs { x, y } => out.push(PluginInput::PointerAbs { x, y, t_ns }),
         InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => {
@@ -254,6 +266,13 @@ mod tests {
         // The next code (a joystick's trigger) and KEY_A: nothing.
         assert!(press(&mut m, BTN_TASK + 1).is_empty());
         assert!(press(&mut m, 30).is_empty());
+    }
+
+    #[test]
+    fn a_nan_from_the_client_reaches_nothing() {
+        let mut m = KeyMapper::default();
+        assert_eq!(to_plugin(&InputEvent::PointerAbs { x: 3.0, y: 4.0 }, 0, &mut m, "").len(), 1);
+        assert!(to_plugin(&InputEvent::PointerAbs { x: f64::NAN, y: 4.0 }, 0, &mut m, "").is_empty());
     }
 
     #[test]

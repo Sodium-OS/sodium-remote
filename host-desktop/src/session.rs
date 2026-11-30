@@ -910,6 +910,9 @@ impl Shared {
         if self.live.lock().unwrap().secure && !matches!(ev, InputEvent::ReleaseAll) {
             return;
         }
+        if !policy::finite(&ev) {
+            return;
+        }
         let mut input = self.input.lock().unwrap();
         match ev {
             InputEvent::Key { usage, down } => {

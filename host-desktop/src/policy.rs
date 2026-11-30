@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use remote_core::msg::{Codec, CodecChoice, DecodeSupport};
+use remote_core::msg::{Codec, CodecChoice, DecodeSupport, InputEvent};
 
 use crate::backend::EncoderCaps;
 
@@ -212,6 +212,19 @@ pub fn stream_to_display(x: f64, y: f64, stream: (u32, u32), display: (u32, u32)
     ((x * sx).clamp(0.0, display.0 as f64 - 1.0), (y * sy).clamp(0.0, display.1 as f64 - 1.0))
 }
 
+/// The client's event has only finite numbers. A NaN or an infinity would reach the OS as
+/// nonsense or stay in a backend's sums (Windows' wheel remainder) for the rest of the session.
+pub fn finite(ev: &InputEvent) -> bool {
+    let all = |v: &[f64]| v.iter().all(|v| v.is_finite());
+    match *ev {
+        InputEvent::PointerAbs { x, y } => all(&[x, y]),
+        InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => all(&[dx, dy, dx_unaccel, dy_unaccel]),
+        InputEvent::Axis { value, .. } => value.is_finite(),
+        InputEvent::Gesture { dx, dy, scale, rotation, .. } => all(&[dx, dy, scale, rotation]),
+        _ => true,
+    }
+}
+
 /// A pixel of the virtual desktop (`left`, `top`, `width`, `height`: all displays'
 /// bounding box) → `SendInput`'s `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`
 /// units, 0..=65535 on each axis. Windows maps a unit `d` back to `left + d * width /
@@ -228,6 +241,17 @@ pub fn virtual_desk_abs(x: i32, y: i32, left: i32, top: i32, width: i32, height:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nan_or_an_infinity_from_the_client_is_dropped() {
+        use remote_core::msg::{Axis, AxisSource};
+        let axis = |value| InputEvent::Axis { source: AxisSource::Finger, axis: Axis::Vertical, value, value120: 0, stop: false, more: false };
+        assert!(finite(&axis(-3.5)));
+        assert!(!finite(&axis(f64::NAN)));
+        assert!(!finite(&InputEvent::PointerAbs { x: 10.0, y: f64::INFINITY }));
+        assert!(!finite(&InputEvent::PointerRel { dx: 1.0, dy: 1.0, dx_unaccel: f64::NEG_INFINITY, dy_unaccel: 1.0 }));
+        assert!(finite(&InputEvent::ReleaseAll));
+    }
 
     #[test]
     fn the_stream_follows_the_window_without_upscaling() {
