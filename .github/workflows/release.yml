@@ -101,77 +101,20 @@ jobs:
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Restore the Cargo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: windows-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: windows-cargo-
-
-      # The same caches and steps as ci.yml's Windows job (the keys are the hashes of the scripts, so a CI run warms them).
-      - name: Restore the dependency prefix (FFmpeg, Opus, ICU)
-        id: deps
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/win-deps
-            !build/win-deps/work
-          key: win-deps-${{ hashFiles('packaging/windows/build-deps.sh', 'packaging/windows/build-icu.sh', 'packaging/windows/env.sh') }}
+      # The same steps as ci.yml's Windows job, from a cold start: nothing that ships is restored from a cache, since any
+      # workflow run on main can write the cache entries a tag's run would read. The sources are checked against their
+      # pins as they are fetched.
       - name: Build FFmpeg, Opus and the codec headers
         run: packaging/windows/build-deps.sh
       - name: Build ICU
         run: packaging/windows/build-icu.sh
-      - name: Save the dependency prefix
-        if: always() && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/win-deps
-            !build/win-deps/work
-          key: ${{ steps.deps.outputs.cache-primary-key }}
-
-      - name: Restore Qt for Windows (official build, for two run-time DLLs)
-        id: qtofficial
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/qt-win
-          key: qt-win-${{ hashFiles('packaging/windows/fetch-qt.sh') }}
       - name: Fetch Qt for Windows
         run: packaging/windows/fetch-qt.sh
-      - name: Save Qt for Windows
-        if: always() && steps.qtofficial.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/qt-win
-          key: ${{ steps.qtofficial.outputs.cache-primary-key }}
-
-      - name: Restore Qt built on UCRT
-        id: qtucrt
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: qt-win-ucrt-${{ hashFiles('packaging/windows/build-qt-ucrt.sh', 'packaging/windows/toolchain-mingw.cmake') }}
       - name: Build Qt on UCRT
         run: |
           packaging/windows/build-qt-ucrt.sh
           cp build/qt-win/6.12.1/mingw_64/opengl32sw.dll build/qt-win-ucrt/6.12.1/
           echo "QT_WIN_ROOT=$GITHUB_WORKSPACE/build/qt-win-ucrt/6.12.1" >> "$GITHUB_ENV"
-      - name: Save Qt built on UCRT
-        if: always() && steps.qtucrt.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: ${{ steps.qtucrt.outputs.cache-primary-key }}
-
       # stage-app.sh also writes THIRD-PARTY-NOTICES.md (cargo-about's Rust list, then the full text of every license in
       # licenses/) and fails when a shipped DLL has no license text (package-licenses.py check).
       # The matched display's driver is signed outside CI (the key never leaves the maintainer's PC) and committed as
