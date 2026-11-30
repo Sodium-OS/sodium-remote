@@ -31,6 +31,8 @@ jobs:
       mac: ${{ steps.mac.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: The tag, the workspace version and the changelog agree
         id: version
@@ -94,6 +96,8 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -225,6 +229,8 @@ jobs:
       - name: Install tools
         run: pacman -Syu --noconfirm --needed base-devel git rustup cargo-about
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -264,6 +270,8 @@ jobs:
       IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust and cargo-about
         run: |
           rustup default stable
@@ -330,6 +338,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
