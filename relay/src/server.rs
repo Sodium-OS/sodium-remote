@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Ning Bao
 //! HTTP and WebSocket front end: TLS, the `/remote` endpoint and one task per connection.
 
+use std::convert::Infallible;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::collections::HashMap;
@@ -10,11 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
+use axum::Extension;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{ConnectInfo, State, WebSocketUpgrade};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::header::CONNECTION;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use hyper::body::Incoming;
@@ -41,14 +44,20 @@ const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long one write may wait for a peer that has stopped reading.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Open connections one address (an IPv6 /64) may hold, and all addresses together.
 /// The total stays below the service's file limit (LimitNOFILE=4096), so a flood
 /// of half-open connections can't take every descriptor.
 const MAX_CONNS_PER_IP: u32 = 256;
 const MAX_CONNS: u32 = 3584;
+/// The most a request's head may take, and how many headers it may have.
+const MAX_HEAD: usize = 16 * 1024;
+const MAX_HEADERS: usize = 32;
 
 /// Counts open connections at accept, before TLS, so the limit applies to stalled
-/// handshakes too. A slot is freed when its [`ConnSlot`] drops.
+/// handshakes too. A slot is freed when its [`ConnSlot`] drops; an upgraded connection
+/// keeps its slot until its WebSocket closes.
 #[derive(Default)]
 struct ConnLimiter {
     inner: Mutex<(u32, HashMap<Key, u32>)>,
@@ -88,6 +97,44 @@ impl Drop for ConnSlot {
                 by_ip.remove(&self.key);
             }
         }
+    }
+}
+
+impl ConnSlot {
+    /// Counts the connection against `ip` instead, if `ip` has room for it.
+    fn move_to(&mut self, ip: IpAddr, per_ip: u32) -> bool {
+        let key = Key::ip(ip);
+        if key == self.key {
+            return true;
+        }
+        let mut g = self.limiter.inner.lock().unwrap();
+        let (_, by_ip) = &mut *g;
+        let theirs = by_ip.entry(key).or_insert(0);
+        if *theirs >= per_ip {
+            if *theirs == 0 {
+                by_ip.remove(&key);
+            }
+            return false;
+        }
+        *theirs += 1;
+        if let Some(n) = by_ip.get_mut(&self.key) {
+            *n -= 1;
+            if *n == 0 {
+                by_ip.remove(&self.key);
+            }
+        }
+        self.key = key;
+        true
+    }
+}
+
+/// A connection's slot, passed with its request so the WebSocket task can keep it.
+#[derive(Clone)]
+struct SlotCell(Arc<Mutex<Option<ConnSlot>>>);
+
+impl SlotCell {
+    fn take(&self) -> Option<ConnSlot> {
+        self.0.lock().unwrap().take()
     }
 }
 
@@ -145,30 +192,44 @@ pub async fn serve(
         let app = app.clone();
         let tls = tls.clone();
         tokio::spawn(async move {
-            let _slot = slot;
+            let slot = SlotCell(Arc::new(Mutex::new(Some(slot))));
             match tls {
                 Some(acceptor) => match timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await {
-                    Ok(Ok(stream)) => serve_conn(stream, peer, app).await,
+                    Ok(Ok(stream)) => serve_conn(stream, peer, app, slot).await,
                     Ok(Err(e)) => debug!(error = %e, "tls handshake failed"),
                     Err(_) => debug!("tls handshake timed out"),
                 },
-                None => serve_conn(tcp, peer, app).await,
+                None => serve_conn(tcp, peer, app, slot).await,
             }
         });
     }
 }
 
-async fn serve_conn<S>(io: S, peer: SocketAddr, app: Router)
+async fn serve_conn<S>(io: S, peer: SocketAddr, app: Router, slot: SlotCell)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let svc = hyper::service::service_fn(move |mut req: hyper::Request<Incoming>| {
         req.extensions_mut().insert(ConnectInfo(peer));
-        app.clone().oneshot(req)
+        req.extensions_mut().insert(slot.clone());
+        let app = app.clone();
+        async move {
+            let mut res = app.oneshot(req).await?;
+            // One request per connection: the upgrade, or a health check. Otherwise a
+            // client could keep its slot for ever with requests on one connection.
+            if res.status() != StatusCode::SWITCHING_PROTOCOLS {
+                let close = HeaderValue::from_static("close");
+                res.headers_mut().insert(CONNECTION, close);
+            }
+            Ok::<_, Infallible>(res)
+        }
     });
     let conn = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(Duration::from_secs(10))
+        // A request head is under 2 KB; hyper's default buffer is about 400 KB.
+        .max_buf_size(MAX_HEAD)
+        .max_headers(MAX_HEADERS)
         .serve_connection(TokioIo::new(io), svc)
         .with_upgrades();
     let _ = conn.await;
@@ -178,15 +239,25 @@ async fn ws_handler(
     ws: WebSocketUpgrade,
     State(hub): State<Arc<Hub>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    slot: Option<Extension<SlotCell>>,
     headers: HeaderMap,
 ) -> Response {
     let ip = client_ip(&hub.config().trusted_proxies, peer.ip(), &headers);
     if !hub.admit(ip) {
         return (StatusCode::TOO_MANY_REQUESTS, "slow down\n").into_response();
     }
+    // The WebSocket outlives this request, so it takes the connection's slot with it.
+    let mut slot = slot.and_then(|Extension(cell)| cell.take());
+    // Behind a trusted proxy, the connection counts against the client, not the proxy.
+    if slot.as_mut().is_some_and(|s| !s.move_to(ip, MAX_CONNS_PER_IP)) {
+        return (StatusCode::TOO_MANY_REQUESTS, "too many connections\n").into_response();
+    }
     ws.max_message_size(MAX_FRAME)
         .max_frame_size(MAX_FRAME)
-        .on_upgrade(move |socket| run_connection(hub, socket, ip))
+        .on_upgrade(move |socket| async move {
+            let _slot = slot;
+            run_connection(hub, socket, ip).await
+        })
 }
 
 /// The address a connection counts as: the TCP peer, or, when the peer is a trusted
@@ -198,8 +269,17 @@ fn client_ip(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     headers.get("x-real-ip").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()).unwrap_or(peer)
 }
 
-async fn send(ws: &mut WebSocket, frame: String) -> Result<(), axum::Error> {
-    ws.send(Message::Text(frame.into())).await
+/// Writes one message. A peer that stops reading gets [`WRITE_TIMEOUT`], then an error,
+/// so its task can't wait for ever.
+async fn send_msg(ws: &mut WebSocket, msg: Message) -> Result<(), ()> {
+    match timeout(WRITE_TIMEOUT, ws.send(msg)).await {
+        Ok(Ok(())) => Ok(()),
+        _ => Err(()),
+    }
+}
+
+async fn send(ws: &mut WebSocket, frame: String) -> Result<(), ()> {
+    send_msg(ws, Message::Text(frame.into())).await
 }
 
 fn bad(message: &'static str) -> ApiError {
@@ -299,17 +379,17 @@ async fn run_connection(hub: Arc<Hub>, mut ws: WebSocket, ip: IpAddr) {
         }
         Ok(Err(AuthErr::Refused(e))) => {
             let _ = send(&mut ws, error_frame(None, &e)).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
         Ok(Err(AuthErr::Redirect(url))) => {
             let _ = send(&mut ws, serde_json::to_string(&Event::Redirect { url }).expect("serializes")).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
         Err(_) => {
             let _ = send(&mut ws, error_frame(None, &bad("auth timed out"))).await;
-            let _ = ws.send(Message::Close(None)).await;
+            let _ = send_msg(&mut ws, Message::Close(None)).await;
             return;
         }
     };
@@ -357,14 +437,14 @@ async fn run_connection(hub: Arc<Hub>, mut ws: WebSocket, ip: IpAddr) {
             }
             _ = ping.tick() => {
                 if last_rx.elapsed() > IDLE_TIMEOUT
-                    || ws.send(Message::Ping(Bytes::new())).await.is_err()
+                    || send_msg(&mut ws, Message::Ping(Bytes::new())).await.is_err()
                 {
                     break;
                 }
             }
         }
     }
-    let _ = ws.send(Message::Close(None)).await;
+    let _ = send_msg(&mut ws, Message::Close(None)).await;
     hub.detach(&ctx);
 }
 
@@ -384,5 +464,57 @@ mod tests {
         assert!(l.acquire(b, 2, 3).is_none(), "total limit");
         drop(first);
         assert!(l.acquire(a, 2, 3).is_some(), "a closed connection frees its slot");
+    }
+
+    #[test]
+    fn a_slot_moves_from_a_proxy_to_its_client() {
+        let l = Arc::new(ConnLimiter::default());
+        let proxy: IpAddr = "10.0.0.1".parse().unwrap();
+        let client: IpAddr = "203.0.113.1".parse().unwrap();
+        let mut first = l.acquire(proxy, 1, 9).unwrap();
+        assert!(first.move_to(client, 1));
+        let mut second = l.acquire(proxy, 1, 9).expect("the proxy has room again");
+        assert!(!second.move_to(client, 1), "the client is at its limit");
+        drop(first);
+        assert!(second.move_to(client, 1));
+        assert!(l.acquire(proxy, 1, 9).is_some());
+    }
+
+    /// Sends `request` to a plain test server and returns all it answers before closing.
+    async fn exchange(addr: SocketAddr, request: &[u8]) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let _ = tcp.write_all(request).await;
+        let mut got = Vec::new();
+        let read = timeout(Duration::from_secs(5), tcp.read_to_end(&mut got)).await;
+        let _ = read.expect("the server closes");
+        String::from_utf8_lossy(&got).into_owned()
+    }
+
+    #[tokio::test]
+    async fn a_connection_serves_one_request_with_a_small_head() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/healthz", get(|| async { "ok\n" }));
+        tokio::spawn(serve(listener, None, app, std::future::pending()));
+
+        let one = b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n";
+        let reply = exchange(addr, &[&one[..], &one[..]].concat()).await;
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert_eq!(reply.matches("HTTP/1.1").count(), 1, "one request only");
+
+        let mut big = b"GET /healthz HTTP/1.1\r\nHost: x\r\nX: ".to_vec();
+        big.extend(std::iter::repeat_n(b'a', MAX_HEAD));
+        big.extend(b"\r\n\r\n");
+        let reply = exchange(addr, &big).await;
+        assert!(!reply.contains(" 200 "), "{reply}");
+
+        let mut many = b"GET /healthz HTTP/1.1\r\nHost: x\r\n".to_vec();
+        for i in 0..MAX_HEADERS {
+            many.extend(format!("X-{i}: a\r\n").as_bytes());
+        }
+        many.extend(b"\r\n");
+        let reply = exchange(addr, &many).await;
+        assert!(!reply.contains(" 200 "), "{reply}");
     }
 }
