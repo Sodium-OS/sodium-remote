@@ -682,7 +682,12 @@ impl Shared {
                     self.on_control(m);
                 }
             }
-            HostEvent::PeerLostFrame { .. } | HostEvent::ReceiverReport { .. } => {}
+            HostEvent::PeerLostFrame { frame_id } => {
+                if let Some(m) = self.media.lock().unwrap().as_ref() {
+                    m.frame_lost(frame_id);
+                }
+            }
+            HostEvent::ReceiverReport { .. } => {}
             HostEvent::Route(r) => eprintln!("sodium-remote-host: route {:?} {} -> {} ({:.1} ms)", r.kind, r.local, r.remote, r.rtt_ms),
             HostEvent::Stats(s) => self.live.lock().unwrap().stats = Some(s),
         }
@@ -1220,7 +1225,7 @@ impl Shared {
     }
 
     /// Reference hints (every 5 ms: to the media loop, whose gate turns them into at most
-    /// one keyframe per 250 ms, since these encoders can't predict from an older frame)
+    /// one keyframe per gap (the RTT plus 4 frames, 250 ms at most), since these encoders can't predict from an older frame)
     /// and the host's stats to the client (every second).
     async fn tick_loop(self: Arc<Self>) {
         let mut t = tokio::time::interval(Duration::from_millis(5));
@@ -1256,6 +1261,11 @@ impl Shared {
                 .stats
                 .as_ref()
                 .map_or((0, 0, 0, 0.0), |s| (s.target_bps, s.c_est_bps, s.probe_ceiling_bps, s.rtt_ms));
+            if rtt > 0.0
+                && let Some(m) = self.media.lock().unwrap().as_ref()
+            {
+                m.set_rtt(Duration::from_secs_f64(rtt / 1e3));
+            }
             let (hs, line) = {
                 let mut a = acc.lock().unwrap();
                 let fps = a.frames as f64 / secs;

@@ -18,7 +18,12 @@
 //!   delay hiccup on an idle or app-limited stream) holds.
 //! - under 2 ms, loss under 2%: increase. +60%/s far from the last overuse
 //!   point, +10%/s near it, never above 1.5x the receive rate.
-//! - otherwise hold. Loss over 10% cuts the target by half the loss fraction.
+//! - otherwise hold. Loss over 10% (500 ms) cuts the target by half the loss fraction. Sustained loss
+//!   (over `LOSS_SUSTAINED` of the last 2 s, once per window) cuts it by 4 x the loss, between 10% and 30%, and
+//!   holds in between: Wi-Fi at the edge of its range loses a few per cent of a stream that is too fast for it
+//!   long before it queues or loses 10%. The delay rule goes first.
+//! - the target never climbs above `DEMAND_CEILING_MULT` x the session's demand (0.2 bit per pixel per frame),
+//!   25 Mbit/s at least: a 3K stream has no use for 300 Mbit/s.
 //!
 //! The output is a target bitrate, read before every frame, and an FEC ratio.
 //!
@@ -56,6 +61,24 @@ const DRAIN_TIME_S: f64 = 0.5;
 const BASE_BUCKET_US: u64 = 5_000_000;
 const LOSS_WINDOW_US: u64 = 500_000;
 const FEC_LOSS_WINDOW_US: u64 = 2_000_000;
+/// Loss over the last 2 s (this much, with `LOSS_MIN_PACKETS` behind it) is a link too slow for the
+/// stream, not a hiccup: the target is cut, at most once per window so the next verdict is of the new rate.
+const LOSS_SUSTAINED: f64 = 0.015;
+const LOSS_MIN_PACKETS: u32 = 500;
+/// After a cut, no other for this long (the new rate needs a window of its own); the target holds.
+const LOSS_CUT_SETTLE_US: u64 = 1_000_000;
+/// A sustained-loss cut is 4 x the loss, kept between 10% and 30%.
+const LOSS_CUT_PER_LOSS: f64 = 4.0;
+const LOSS_CUT_MIN: f64 = 0.10;
+const LOSS_CUT_MAX: f64 = 0.30;
+/// A link that loses packets at any rate (not because of ours) must not whittle the stream down to nothing:
+/// sustained loss never takes the target under this (the delay rule and the 10% rule still can).
+const LOSS_CUT_FLOOR_BPS: f64 = 20_000_000.0;
+/// The target's ceiling is this many times the session's demand (`set_demand`: 0.2 bit per pixel per frame
+/// at the stream's mode, 58 Mbit/s at 2940 x 1652 x 60, so 0.3 bpp there: 87 Mbit/s), never below the floor.
+/// No demand (0) is no ceiling.
+const DEMAND_CEILING_MULT: f64 = 1.5;
+const DEMAND_CEILING_FLOOR_BPS: f64 = 25_000_000.0;
 /// C_est is let go after this long with no standing queue while the stream
 /// used at least `C_EST_RELEASE_USE` of it.
 const C_EST_RELEASE_US: u64 = 10_000_000;
@@ -181,6 +204,8 @@ pub struct CongestionController {
     losses: VecDeque<(u64, u32, u32)>,
     last_update_us: Option<u64>,
     last_loss_cut_us: u64,
+    /// When sustained loss last cut the target (its window starts there).
+    last_sustained_cut_us: Option<u64>,
     overuse_rate: Option<f64>,
     /// The measured bottleneck rate (C_est); see the module docs.
     c_est: Option<f64>,
@@ -227,6 +252,7 @@ impl CongestionController {
             losses: VecDeque::new(),
             last_update_us: None,
             last_loss_cut_us: 0,
+            last_sustained_cut_us: None,
             overuse_rate: None,
             c_est: None,
             c_est_clear_since: None,
@@ -258,7 +284,13 @@ impl CongestionController {
     /// Change the cap (the user's bandwidth limit).
     pub fn set_max_bps(&mut self, max: u64) {
         self.cfg.max_bps = max;
-        self.target = self.target.min(max as f64);
+        self.target = self.target.min(self.max_bps());
+    }
+
+    /// The most the target may be: the cap, and `DEMAND_CEILING_MULT` x the demand when there is one.
+    pub fn max_bps(&self) -> f64 {
+        let cap = self.cfg.max_bps as f64;
+        if self.demand > 0.0 { cap.min((self.demand * DEMAND_CEILING_MULT).max(DEMAND_CEILING_FLOOR_BPS)) } else { cap }
     }
 
     /// After a path switch the old base delay means nothing, and neither does
@@ -273,6 +305,7 @@ impl CongestionController {
         self.c_est = None;
         self.c_est_clear_since = None;
         self.queue_free_since = None;
+        self.last_sustained_cut_us = None;
         self.frozen = false;
         self.void_probe();
         self.last_probe_us = None;
@@ -284,7 +317,7 @@ impl CongestionController {
     /// Start over on a new path at this rate (the failover thin stream).
     pub fn rebaseline(&mut self, bps: u64) {
         self.reset_path();
-        self.target = (bps as f64).clamp(self.cfg.min_bps as f64, self.cfg.max_bps as f64);
+        self.target = (bps as f64).clamp(self.cfg.min_bps as f64, self.max_bps().max(self.cfg.min_bps as f64));
         self.state = CcState::Increase;
     }
 
@@ -310,6 +343,7 @@ impl CongestionController {
     /// to min(demand, cap). 0: no probes.
     pub fn set_demand(&mut self, bps: u64) {
         self.demand = bps as f64;
+        self.target = self.target.min(self.max_bps());
     }
 
     /// A refused probe's rate: no probe at or over it goes while it is set.
@@ -337,13 +371,13 @@ impl CongestionController {
     }
 
     fn probe_rate(&self) -> f64 {
-        (self.target * PROBE_GAIN).min(self.demand.min(self.cfg.max_bps as f64))
+        (self.target * PROBE_GAIN).min(self.demand.min(self.max_bps()))
     }
 
     /// When the next probe may start (µs), if one is wanted at all: the
     /// conditions of `probe_due` but the time.
     pub fn probe_not_before(&self) -> Option<u64> {
-        let limit = self.demand.min(self.cfg.max_bps as f64);
+        let limit = self.demand.min(self.max_bps());
         // Under a refused probe's rate a probe may still go, so a target cut on
         // that link (loss, an unloaded queue) climbs back while it is idle.
         let refused = self.probe_ceiling.is_some_and(|c| self.probe_rate() >= c);
@@ -410,13 +444,25 @@ impl CongestionController {
         self.loss_over(now_us, FEC_LOSS_WINDOW_US)
     }
 
-    fn loss_over(&self, now_us: u64, window: u64) -> f64 {
-        let (lost, total) = self
-            .losses
+    fn loss_counts(&self, now_us: u64, window: u64) -> (u32, u32) {
+        self.losses
             .iter()
             .filter(|(t, _, _)| *t + window >= now_us)
-            .fold((0u32, 0u32), |(l, n), (_, a, b)| (l + a, n + b));
+            .fold((0u32, 0u32), |(l, n), (_, a, b)| (l + a, n + b))
+    }
+
+    fn loss_over(&self, now_us: u64, window: u64) -> f64 {
+        let (lost, total) = self.loss_counts(now_us, window);
         if total == 0 { 0.0 } else { lost as f64 / total as f64 }
+    }
+
+    /// Loss over the last 2 s, counted from the last sustained cut on, once at least
+    /// `LOSS_MIN_PACKETS` packets are in it and more than `LOSS_SUSTAINED` of them were lost (0: not sustained).
+    fn sustained_loss(&self, now_us: u64) -> f64 {
+        let window = FEC_LOSS_WINDOW_US.min(self.last_sustained_cut_us.map_or(u64::MAX, |t| now_us.saturating_sub(t)));
+        let (lost, total) = self.loss_counts(now_us, window);
+        let loss = if total == 0 { 0.0 } else { lost as f64 / total as f64 };
+        if total >= LOSS_MIN_PACKETS && loss > LOSS_SUSTAINED { loss } else { 0.0 }
     }
 
     /// Loss-adaptive FEC: none on a clean path, then 4x the recent loss plus 2%,
@@ -510,6 +556,8 @@ impl CongestionController {
             .map_or(0.0, |t| (now_us.saturating_sub(t) as f64 / 1e6).min(0.1));
         self.last_update_us = Some(now_us);
         let rate = (self.receive_rate_bps > 0.0).then_some(self.receive_rate_bps);
+        // Under the floor the rule has nothing to cut.
+        let sustained = if self.target > LOSS_CUT_FLOOR_BPS { self.sustained_loss(now_us) } else { 0.0 };
 
         if self.queue_delay_us < Q_LOW_US {
             self.queue_free_since.get_or_insert(now_us);
@@ -559,6 +607,19 @@ impl CongestionController {
                 self.last_loss_cut_us = now_us;
             }
             self.probe_seen = None;
+        } else if self.last_sustained_cut_us.is_some_and(|t| now_us < t + LOSS_CUT_SETTLE_US) {
+            // The last sustained-loss cut has not shown yet.
+            self.state = CcState::Hold;
+        } else if sustained > 0.0 {
+            // A link too slow for the stream, not a hiccup (it loses a few per cent long before
+            // it queues or loses 10%): back off by a step, to a floor, and climb back slowly from
+            // this rate (the increase's near-the-overuse-rate branch).
+            self.state = CcState::Decrease;
+            let cut = (LOSS_CUT_PER_LOSS * sustained).clamp(LOSS_CUT_MIN, LOSS_CUT_MAX);
+            self.overuse_rate = Some(self.target);
+            self.target = (self.target * (1.0 - cut)).max(LOSS_CUT_FLOOR_BPS.min(self.target));
+            self.last_sustained_cut_us = Some(now_us);
+            self.probe_seen = None;
         } else if self.queue_delay_us < Q_LOW_US && self.loss < 0.02 {
             self.state = CcState::Increase;
             let near = self.overuse_rate.is_some_and(|r| self.target > 0.8 * r && self.target < 1.1 * r);
@@ -580,7 +641,7 @@ impl CongestionController {
         if let Some(v) = self.judge_probe() {
             self.apply_probe(v);
         }
-        self.target = self.target.clamp(self.cfg.min_bps as f64, self.cfg.max_bps as f64);
+        self.target = self.target.clamp(self.cfg.min_bps as f64, self.max_bps().max(self.cfg.min_bps as f64));
         self.update_c_est(now_us, rate);
         self.update_ceiling(now_us, rate);
         delivered
@@ -750,8 +811,8 @@ mod tests {
         counter: u64,
         /// To send: (time, size, probe id, is a frame's).
         pending: VecDeque<(u64, usize, Option<u32>, bool)>,
-        /// Sent, not reported yet: (counter, arrival).
-        flight: VecDeque<(u64, u64)>,
+        /// Sent, not reported yet: (counter, arrival, lost).
+        flight: VecDeque<(u64, u64, bool)>,
         next_ping: u64,
         next_frame: u64,
         next_fb: u64,
@@ -763,6 +824,9 @@ mod tests {
         /// relay): packets sent in the first `len` µs of every `period` arrive
         /// `extra` µs late. (period, len, extra)
         spikes: Option<(u64, u64, u64)>,
+        /// Loss that isn't a queue (Wi-Fi at the edge of its range): while the target is over `.0` bps, a
+        /// fraction `.1` of the packets is lost; `.2` is lost at any rate.
+        loss: Option<(f64, f64, f64)>,
     }
 
     const FI: u64 = 16_667;
@@ -788,6 +852,7 @@ mod tests {
                 worst_standing_us: 0.0,
                 worst_signal_us: 0,
                 spikes: None,
+                loss: None,
             }
         }
 
@@ -835,7 +900,9 @@ mod tests {
                     }
                     self.link_free = self.link_free.max(t as f64) + size as f64 * 8.0 / self.capacity * 1e6;
                     let extra = self.spikes.map_or(0, |(period, len, extra)| if t % period < len { extra } else { 0 });
-                    self.flight.push_back((c, self.link_free as u64 + 5_000 + extra));
+                    let chance = self.loss.map_or(0.0, |(over, p, always)| if frame && self.cc.target_bps() as f64 > over { p + always } else { always });
+                    let lost = (c.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as f64 / ((1u64 << 24) as f64) < chance;
+                    self.flight.push_back((c, self.link_free as u64 + 5_000 + extra, lost));
                 }
                 while self.checks.front().is_some_and(|t| *t <= self.now) {
                     let t = self.checks.pop_front().unwrap();
@@ -846,7 +913,8 @@ mod tests {
                     let from = self.flight.front().map(|f| f.0);
                     let mut fb = TransportFeedback { fb_seq: 0, from: from.unwrap_or(0), received: Vec::new() };
                     while self.flight.front().is_some_and(|f| f.1 <= self.now) {
-                        fb.received.push(Some(self.flight.pop_front().unwrap().1));
+                        let (_, arrival, lost) = self.flight.pop_front().unwrap();
+                        fb.received.push((!lost).then_some(arrival));
                     }
                     if !fb.received.is_empty() {
                         self.cc.on_feedback(self.now, &fb, &mut self.log);
@@ -940,5 +1008,87 @@ mod tests {
         }
         let (t, c) = (bed.cc.target_bps(), bed.cc.c_est());
         assert!(t >= 10_000_000 && c.is_none_or(|c| c >= 10_000_000), "scrolling: target {t}, C_est {c:?}");
+    }
+
+    impl Bed {
+        /// Frames at the controller's own target, for `secs`; the target after each frame.
+        fn follow(&mut self, secs: f64) -> Vec<f64> {
+            let mut v = Vec::new();
+            let end = self.now + (secs * 1e6) as u64;
+            while self.now < end {
+                let r = self.cc.target_bps() as f64;
+                self.run(FI as f64 / 1e6, Some(r));
+                v.push(self.cc.target_bps() as f64);
+            }
+            v
+        }
+    }
+
+    #[test]
+    fn sustained_loss_on_a_fast_queueless_link_stops_the_climb() {
+        // Wi-Fi at the edge of its range: no standing queue, but 4% of what is sent over 90 Mbit/s is lost.
+        let mut bed = Bed::new(1e9, 0);
+        bed.loss = Some((90e6, 0.04, 0.0));
+        let v = bed.follow(40.0);
+        let tail = &v[v.len() * 3 / 4..];
+        let (hi, lo) = (tail.iter().cloned().fold(0.0, f64::max), tail.iter().cloned().fold(f64::MAX, f64::min));
+        assert!(hi < 125e6, "the climb stopped near the lossy rate: up to {hi}");
+        assert!(lo > 45e6, "and did not collapse: down to {lo}");
+        assert!(bed.cc.last_sustained_cut_us.is_some());
+    }
+
+    #[test]
+    fn a_link_that_loses_at_any_rate_keeps_a_floor_and_a_single_burst_cuts_nothing() {
+        let mut bed = Bed::new(1e9, 0);
+        bed.follow(6.0);
+        // One frame with 30% lost: over 2 s it is under 1.5%.
+        bed.loss = Some((0.0, 0.0, 0.3));
+        bed.follow(FI as f64 / 1e6);
+        bed.loss = None;
+        bed.follow(3.0);
+        assert!(bed.cc.last_sustained_cut_us.is_none(), "a report is not sustained loss");
+        // 1.8% at any rate, for good: no climb to the cap, no whittling away either.
+        let before = bed.cc.target_bps() as f64;
+        bed.loss = Some((0.0, 0.0, 0.018));
+        let v = bed.follow(30.0);
+        let tail = &v[v.len() / 2..];
+        let (hi, lo) = (tail.iter().cloned().fold(0.0, f64::max), tail.iter().cloned().fold(f64::MAX, f64::min));
+        assert!(before > 100e6 && lo >= 20e6 && hi < before, "from {before}: {lo}..{hi}");
+    }
+
+    #[test]
+    fn the_delay_rule_goes_first_and_light_loss_changes_nothing() {
+        // A 30 Mbit/s bottleneck with 0.5% random loss: the delay rule settles it, as without the loss.
+        let mut bed = Bed::new(30e6, 0);
+        bed.loss = Some((0.0, 0.0, 0.005));
+        bed.follow(20.0);
+        let t = bed.cc.target_bps() as f64;
+        assert!(t > 20e6 && t < 33e6 && bed.cc.last_sustained_cut_us.is_none(), "{t}");
+        // With 2%: the queue still decides, the loss rule only keeps the target from above the floor.
+        let mut bed = Bed::new(30e6, 0);
+        bed.loss = Some((0.0, 0.0, 0.02));
+        bed.follow(30.0);
+        let t = bed.cc.target_bps() as f64;
+        assert!(t >= 20e6 && t < 36e6, "{t}");
+    }
+
+    #[test]
+    fn the_target_stays_under_what_the_resolution_and_frame_rate_ask_for() {
+        // 2940 x 1652 at 60 fps: 0.2 bit per pixel per frame is 58 Mbit/s; the ceiling is 1.5 x that.
+        let demand = (0.2 * 2940.0 * 1652.0 * 60.0) as u64;
+        let mut bed = Bed::new(1e9, demand);
+        let v = bed.follow(25.0);
+        let top = v.iter().cloned().fold(0.0, f64::max);
+        let ceiling = 1.5 * demand as f64;
+        assert!(top <= ceiling + 1.0 && *v.last().unwrap() > 0.9 * ceiling, "{top} against {ceiling}");
+        // A small, slow stream still gets 25 Mbit/s, no demand no ceiling, and the user's cap still wins.
+        let mut cc = CongestionController::new(CcConfig::default(), Duration::from_micros(FI));
+        assert_eq!(cc.max_bps(), 300e6);
+        cc.set_demand((0.2 * 1280.0 * 720.0 * 30.0) as u64);
+        assert_eq!(cc.max_bps(), 25e6);
+        cc.set_demand(3_840 * 2_160 * 60 / 5);
+        assert!((cc.max_bps() - 1.5 * 99_532_800.0).abs() < 1.0);
+        cc.set_max_bps(60_000_000);
+        assert_eq!(cc.max_bps(), 60e6);
     }
 }

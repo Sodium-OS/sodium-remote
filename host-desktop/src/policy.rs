@@ -94,25 +94,30 @@ impl Refresh {
 /// any other change of more than a third acts once it has lasted 2 s, and a rise only when the encoder is
 /// using at least 80% of its rate (`used`, the last second's output): a re-open is a stall of 50–90 ms and a
 /// keyframe (NVENC, 2026-11-29: every 1–2 s during a full-screen animation, for rises from 76 to 108 to 151 Mbit/s
-/// while it used 63–84), so a rise must buy quality the encoder was short of.
+/// while it used 63–84), so a rise must buy quality the encoder was short of. The exception is the way back
+/// after a cut: an encoder cut to a low rate may never use 80% of it (libx264 cut to 4 Mbit/s on the noise
+/// scene used 2.8, 2026-11-30, and stayed there for 18 minutes while core's target was back at 51), so the
+/// climb back to the rate before a cut doesn't wait for that.
 /// Each re-open costs a keyframe, so never more than one per 500 ms.
 #[derive(Clone, Copy, Debug)]
 pub struct RateFollower {
     pub current: u64,
     off_since: Option<Instant>,
     last: Option<Instant>,
+    /// The rate before the last cuts: rises back up to it don't need a short encoder.
+    restore: u64,
 }
 
 impl RateFollower {
     pub fn new(current: u64) -> Self {
-        RateFollower { current, off_since: None, last: None }
+        RateFollower { current, off_since: None, last: None, restore: 0 }
     }
 
     /// Whether to re-open at `target` now. When true, `current` is `target`.
     pub fn reopen(&mut self, target: u64, used: u64, now: Instant) -> bool {
         let r = target as f64 / self.current.max(1) as f64;
         let starved = used as f64 >= 0.8 * self.current as f64;
-        let off = r < 0.75 || (r > 1.33 && starved);
+        let off = r < 0.75 || (r > 1.33 && (starved || self.current < self.restore));
         if !off {
             self.off_since = None;
             return false;
@@ -122,6 +127,11 @@ impl RateFollower {
         let lasted = now.duration_since(since) >= Duration::from_secs(2);
         let spaced = self.last.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(500));
         if (urgent || lasted) && spaced {
+            if target < self.current {
+                self.restore = self.restore.max(self.current);
+            } else if target >= self.restore {
+                self.restore = 0;
+            }
             self.current = target;
             self.off_since = None;
             self.last = Some(now);
@@ -131,12 +141,21 @@ impl RateFollower {
     }
 }
 
-/// The shortest gap between two keyframes the client or core asked for (
-/// review): a loss burst becomes one keyframe, not a storm.
+/// The longest gap between two keyframes the client or core asked for (
+/// review): a loss burst becomes one keyframe, not a storm. It is the gap until the round trip is known.
 pub const KEYFRAME_GAP: Duration = Duration::from_millis(250);
 
+/// The gap on this link: a keyframe goes out, reaches the client and the client's next report comes back after
+/// about one round trip plus 4 frame intervals (the keyframe's own transmission and decode), so a request
+/// before that is answered by the keyframe in flight; at the shortest 4 frame intervals (67 ms at 60 fps),
+/// at the longest `KEYFRAME_GAP`. Weak Wi-Fi at 8 ms: 75 ms, a lost frame costs a few frames, not ten.
+pub fn keyframe_gap(rtt: Duration, interval: Duration) -> Duration {
+    let floor = (4 * interval).min(KEYFRAME_GAP);
+    (rtt + 4 * interval).clamp(floor, KEYFRAME_GAP)
+}
+
 /// Requested keyframes (the client's `KeyframeRequest`, core's `RefHint`s), coalesced
-///: at most one per 250 ms, a request inside that gap waits
+///: at most one per gap (`keyframe_gap`, 250 ms until the RTT is known), a request inside that gap waits
 /// for its end, and a hint naming a frame older than the last keyframe sent is stale
 /// (that keyframe already replaced it) and dropped. Keyframes the stream itself needs
 /// (its start, a new encoder, the end of a secure screen) don't go through the gate,
@@ -146,6 +165,8 @@ pub struct KeyframeGate {
     /// When the last keyframe went out, and its frame id in this connection.
     last: Option<(Instant, Option<u32>)>,
     pending: bool,
+    /// None: `KEYFRAME_GAP`.
+    gap: Option<Duration>,
 }
 
 impl KeyframeGate {
@@ -162,15 +183,32 @@ impl KeyframeGate {
         }
     }
 
+    /// The client gave up on frame `id`. A frame older than the last keyframe sent is stale (that keyframe replaced
+    /// it); the keyframe itself, or a later frame, is not. `lost_after` can't tell: a lost keyframe leaves the
+    /// client's last good frame before it, which reads as a loss the keyframe already answered, so the stream
+    /// froze (up to 12 s on weak Wi-Fi, half of all the frames lost) until the next encoder re-open.
+    pub fn lost_frame(&mut self, id: u32) {
+        let stale = self.last.is_some_and(|(_, k)| k.is_some_and(|k| seq_older(id, k)));
+        if !stale {
+            self.pending = true;
+        }
+    }
+
     /// A keyframe went out (`id`: its frame id, when core gave one).
     pub fn sent(&mut self, id: Option<u32>, now: Instant) {
         self.last = Some((now, id));
         self.pending = false;
     }
 
+    /// The gap between keyframes (`keyframe_gap`).
+    pub fn set_gap(&mut self, gap: Duration) {
+        self.gap = Some(gap);
+    }
+
     /// When the pending request may be sent (None: nothing pending).
     pub fn due(&self) -> Option<Instant> {
-        self.pending.then(|| self.last.map_or_else(Instant::now, |(t, _)| t + KEYFRAME_GAP))
+        let gap = self.gap.unwrap_or(KEYFRAME_GAP);
+        self.pending.then(|| self.last.map_or_else(Instant::now, |(t, _)| t + gap))
     }
 
     /// A requested keyframe is due at `now`.
@@ -345,6 +383,18 @@ mod tests {
         assert!(!g.reopen(30_000_000, 5_000_000, ms(5000)), "using half its rate: no re-open");
         assert!(!g.reopen(30_000_000, 9_000_000, ms(5100)));
         assert!(g.reopen(30_000_000, 9_000_000, ms(7200)), "short of rate for 2 s: up");
+        // After a cut the encoder may never use 80% of its low rate: the climb back doesn't wait for it.
+        let mut h = RateFollower::new(50_000_000);
+        assert!(h.reopen(4_000_000, 40_000_000, t0), "cut");
+        assert!(!h.reopen(12_000_000, 2_900_000, ms(1000)));
+        assert!(!h.reopen(12_000_000, 2_900_000, ms(2900)));
+        assert!(h.reopen(12_000_000, 2_900_000, ms(3000)), "up after 2 s, though it used 73%");
+        assert!(!h.reopen(40_000_000, 9_000_000, ms(3100)));
+        assert!(h.reopen(40_000_000, 9_000_000, ms(5100)), "still under the rate before the cut");
+        assert!(!h.reopen(60_000_000, 30_000_000, ms(5200)));
+        assert!(h.reopen(60_000_000, 30_000_000, ms(7300)), "back past it");
+        assert!(!h.reopen(90_000_000, 30_000_000, ms(9000)), "a rise past it needs a short encoder again");
+        assert!(!h.reopen(90_000_000, 30_000_000, ms(12000)));
     }
 
     #[test]
@@ -371,6 +421,54 @@ mod tests {
         assert_eq!(w.due(), None, "older across the wrap");
         w.lost_after(3);
         assert_eq!(w.due(), Some(ms(250)));
+    }
+
+    #[test]
+    fn a_lost_keyframe_is_asked_for_again_but_a_loss_it_replaced_is_not() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut g = KeyframeGate::default();
+        g.sent(Some(100), t0);
+        g.lost_frame(99); // lost before the keyframe: it replaced that
+        assert_eq!(g.due(), None);
+        // The client's last good frame is 99, so core's hint reads as stale: the keyframe (100) itself was lost.
+        g.lost_after(99);
+        assert_eq!(g.due(), None, "the hint alone can't tell");
+        g.lost_frame(100);
+        assert_eq!(g.due(), Some(ms(250)), "a lost keyframe is sent again");
+        g.sent(Some(130), ms(250));
+        g.lost_frame(120);
+        g.lost_frame(129);
+        assert_eq!(g.due(), None, "older than the new keyframe");
+        g.lost_frame(131);
+        assert!(g.due().is_some(), "a later frame");
+        // Frame ids wrap.
+        let mut w = KeyframeGate::default();
+        w.sent(Some(1), t0);
+        w.lost_frame(u32::MAX);
+        assert_eq!(w.due(), None);
+    }
+
+    #[test]
+    fn the_keyframe_gap_follows_the_round_trip_between_4_frames_and_250_ms() {
+        let iv = Duration::from_micros(16_667);
+        let ms = Duration::from_millis;
+        assert_eq!(keyframe_gap(ms(8), iv), ms(8) + 4 * iv, "weak Wi-Fi: 75 ms");
+        assert_eq!(keyframe_gap(ms(1), iv), 4 * iv + ms(1));
+        assert_eq!(keyframe_gap(Duration::ZERO, iv), 4 * iv, "never under 4 frames");
+        assert_eq!(keyframe_gap(ms(120), iv), ms(120) + 4 * iv);
+        assert_eq!(keyframe_gap(ms(400), iv), KEYFRAME_GAP, "a long path keeps today's gap");
+        assert_eq!(keyframe_gap(ms(8), ms(100)), KEYFRAME_GAP, "10 fps: 4 frames are over it");
+        // A loss 100 ms after a keyframe waits only for the gap on a short path.
+        let t0 = Instant::now();
+        let mut g = KeyframeGate::default();
+        g.sent(Some(10), t0);
+        g.set_gap(keyframe_gap(ms(8), iv));
+        g.lost_after(12);
+        assert!(!g.ready(t0 + ms(60)));
+        assert!(g.ready(t0 + ms(80)));
+        g.sent(Some(20), t0 + ms(80));
+        assert_eq!(g.due(), None);
     }
 
     #[test]
