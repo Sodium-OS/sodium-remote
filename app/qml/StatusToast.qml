@@ -41,6 +41,7 @@ Rectangle {
         Icon { visible: !toast.busy && toast.iconName !== ""; name: toast.iconName; size: toast.metrics.icon; color: toast.iconColor }
         Text {
             text: toast.text
+            textFormat: Text.PlainText
             font: Theme.font("body", { weight: toast.pill ? 500 : 400 })
             color: Theme.text
         }

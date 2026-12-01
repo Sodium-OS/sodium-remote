@@ -81,6 +81,7 @@ Item {
                         WrappedLabel {
                             Layout.fillWidth: true
                             text: qsTr("%1 is controlling this computer").arg(Host.controller.name ?? "")
+                            textItem.textFormat: Text.PlainText
                             font: Theme.font("heading")
                             color: Theme.text
                         }

@@ -152,6 +152,7 @@ Window {
                         Layout.fillWidth: true
                         text: Host.controlled ? qsTr("%1 is connected").arg(Host.controller.name ?? "")
                             : Host.state === "on" ? qsTr("Remote control is on") : qsTr("Remote control is off")
+                        textFormat: Text.PlainText
                         font: Theme.font("caption", { weight: 400 })
                         lineHeight: 16
                         lineHeightMode: Text.FixedHeight
@@ -183,6 +184,7 @@ Window {
                     Text {
                         Layout.fillWidth: true
                         text: Host.controller.name ?? ""
+                        textFormat: Text.PlainText
                         font: Theme.font("small", { weight: 600 })
                         lineHeight: 17
                         lineHeightMode: Text.FixedHeight

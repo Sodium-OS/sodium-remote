@@ -154,6 +154,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: card.computer.name ?? ""
+                    textFormat: Text.PlainText
                     font: Theme.font("row", { weight: 600 })
                     color: Theme.text
                     elide: Text.ElideRight // a computer's own name is user content

@@ -338,6 +338,7 @@ pub fn run_with(app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions, wake: 
             app.quit();
         }
         let _ = DestroyWindow(hwnd);
+        destroy_cursors(std::mem::take(&mut win.cursors).into_values());
         if app.quitting() {
             // fine
         }
@@ -562,8 +563,7 @@ impl Win {
             eprintln!("remote-client: resizing the swapchain: {e:#}");
         }
         self.update_display();
-        self.cursors.clear();
-        self.apply_cursor();
+        self.reset_cursors();
         self.dirty = true;
     }
 
@@ -571,8 +571,7 @@ impl Win {
         match m {
             WinMsg::Stream(s) => {
                 self.stream = Some(s);
-                self.cursors.clear();
-                self.apply_cursor();
+                self.reset_cursors();
                 self.dirty = true;
             }
             WinMsg::CursorShape { hash, image } => {
@@ -634,6 +633,20 @@ impl Win {
                 _ => {
                     let _ = ClipCursor(None);
                 }
+            }
+        }
+    }
+
+    /// Makes the cursors again (a new scale), then destroys the old ones.
+    fn reset_cursors(&mut self) {
+        let old = std::mem::take(&mut self.cursors);
+        self.apply_cursor();
+        for (k, c) in old {
+            if c == self.cursor {
+                // Still the one shown (no image for the new shape yet): kept until it is replaced.
+                self.cursors.insert(k, c);
+            } else {
+                destroy_cursors([c]);
             }
         }
     }
@@ -791,8 +804,7 @@ impl Win {
                 }
             }
             if self.gfx.video_size() != before {
-                self.cursors.clear();
-                self.apply_cursor();
+                self.reset_cursors();
                 self.video_changed = true;
             }
         }
@@ -1197,6 +1209,19 @@ fn text_panel(lines: &[String], px: i32, alpha: u8) -> (u32, u32, Vec<u8>) {
         let _ = DeleteObject(font.into());
         let _ = DeleteDC(dc);
         (w0 as u32, h0 as u32, out)
+    }
+}
+
+/// Destroys cursors from `make_cursor`, putting the arrow back first if one of them is showing.
+fn destroy_cursors(cursors: impl IntoIterator<Item = isize>) {
+    unsafe {
+        let shown = GetCursor().0 as isize;
+        for c in cursors {
+            if c == shown {
+                SetCursor(LoadCursorW(None, IDC_ARROW).ok());
+            }
+            let _ = DestroyCursor(HCURSOR(c as *mut c_void));
+        }
     }
 }
 

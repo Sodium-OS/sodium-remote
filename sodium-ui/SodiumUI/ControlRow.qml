@@ -21,7 +21,7 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    /// The label: what the control does.
+    /// The label: what the control does. Plain text, like the description: rows show names other computers send.
     property string text: ""
     /// More about it, under the label; wraps with no limit.
     property string description: ""
@@ -53,6 +53,7 @@ Item {
         visible: false
         width: root._besideWidth - (root.iconName !== "" ? 44 : 0)
         text: root.text
+        textFormat: Text.PlainText
         style: "body"
         font: Theme.font("body", { size: 13.5 })
         wrapMode: Text.Wrap
@@ -91,6 +92,7 @@ Item {
                 id: label
                 Layout.fillWidth: true
                 text: root.text
+                textItem.textFormat: Text.PlainText
                 style: "body"
                 font: Theme.font("body", { size: 13.5 })   // the boards' row label (RemoteXpClient2, RemoteXpHost)
             }
@@ -98,6 +100,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.description !== ""
                 text: root.description
+                textFormat: Text.PlainText
                 style: "caption"
                 color: Theme.text2
                 wrapMode: Text.Wrap
