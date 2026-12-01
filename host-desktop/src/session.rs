@@ -170,6 +170,8 @@ struct Shared {
     media: Mutex<Option<Media>>,
     /// Counts `Resize` messages: a resize applies once no newer one came within 150 ms.
     resize_gen: AtomicU64,
+    /// The newest resize's wait: a newer `Resize` stops it, so a flood of them keeps one task, not one each.
+    resize_wait: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// The matched display while it is up.
     matched: Mutex<Option<Matched>>,
     /// Counts lost connections and new ones: a lost one's matched display goes 15 s later
@@ -262,7 +264,7 @@ pub fn stored_paired(data: &std::path::Path, store: &dyn Store) -> Vec<PairedCli
 
 /// Revokes a paired device in a data directory, for when no session runs.
 pub fn stored_revoke(store: &dyn Store, id: &DeviceId) -> std::io::Result<bool> {
-    let mut p = remote_core::keys::Pairings::load(store);
+    let mut p = remote_core::keys::Pairings::try_load(store)?;
     let removed = p.remove(id);
     if removed {
         p.save(store)?;
@@ -371,6 +373,7 @@ impl Session {
             live: Mutex::new(Live::default()),
             media: Mutex::new(None),
             resize_gen: AtomicU64::new(0),
+            resize_wait: Mutex::new(None),
             matched: Mutex::new(None),
             lost_gen: AtomicU64::new(0),
             audio: Mutex::new(None),
@@ -915,6 +918,9 @@ impl Shared {
         if self.live.lock().unwrap().secure && !matches!(ev, InputEvent::ReleaseAll) {
             return;
         }
+        if !policy::finite(&ev) {
+            return;
+        }
         let mut input = self.input.lock().unwrap();
         match ev {
             InputEvent::Key { usage, down } => {
@@ -999,7 +1005,7 @@ impl Shared {
                 self.live.lock().unwrap().window = (d.width, d.height);
                 let generation = self.resize_gen.fetch_add(1, Ordering::Relaxed) + 1;
                 let me = self.clone();
-                tokio::spawn(async move {
+                let wait = tokio::spawn(async move {
                     tokio::time::sleep(RESIZE_QUIET).await;
                     if me.resize_gen.load(Ordering::Relaxed) == generation {
                         me.apply_resize();
@@ -1012,6 +1018,9 @@ impl Shared {
                         }
                     }
                 });
+                if let Some(older) = self.resize_wait.lock().unwrap().replace(wait) {
+                    older.abort();
+                }
             }
             // A physical display: no UI size or home monitor mode (Welcome says so).
             Msg::Vsync(r) => self.align_phase(&r),
@@ -1308,7 +1317,8 @@ impl Shared {
     // ---- clipboard, as remoted does it --------------------------------
 
     fn clip_offer_out(&self, entry: ClipEntry) {
-        if self.live.lock().unwrap().client.is_none() || entry.items.is_empty() {
+        // Only to a client this computer is serving, not one connected and being refused (the computer locked, say).
+        if !self.live.lock().unwrap().serving || entry.items.is_empty() {
             return;
         }
         // One copy can change the clipboard twice (an OLE copy, then its flush): offer it once.

@@ -16,6 +16,8 @@
 //! - Without the add-on (not installed yet), all of this is skipped quietly and
 //!   committed text falls back to typed keys on the client's side.
 
+use std::time::Duration;
+
 use anyhow::Result;
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
@@ -60,6 +62,15 @@ pub fn from_plugin_caret(visible: bool, purpose: u32, x: i32, y: i32, w: i32, h:
         out.push(ImeEvent::Caret { x, y, w, h });
     }
     out
+}
+
+/// How long a call to the add-on may take. The session waits on each call, and zbus waits
+/// forever: a stuck fcitx5 must not hold the session.
+const CALL: Duration = Duration::from_secs(1);
+
+/// `call`'s answer, or an error once it has taken longer than [`CALL`].
+async fn timed<T>(call: impl Future<Output = zbus::Result<T>>) -> Result<T> {
+    Ok(tokio::time::timeout(CALL, call).await.map_err(|_| anyhow::anyhow!("no answer in {CALL:?}"))??)
 }
 
 pub struct ImeBridge {
@@ -115,30 +126,38 @@ impl ImeBridge {
 
     pub async fn activate(&self) {
         self.session.store(true, std::sync::atomic::Ordering::SeqCst);
-        if let Err(e) = self.proxy.activate().await {
+        if let Err(e) = timed(self.proxy.activate()).await {
             eprintln!("remoted: ime: Activate: {e} (is the fcitx5 add-on installed?)");
         }
     }
 
     pub async fn deactivate(&self) {
         self.session.store(false, std::sync::atomic::Ordering::SeqCst);
-        if let Err(e) = self.proxy.deactivate().await {
+        if let Err(e) = timed(self.proxy.deactivate()).await {
             eprintln!("remoted: ime: Deactivate: {e}");
         }
     }
 
     pub async fn preedit(&self, text: &str, cursor: i32) -> bool {
-        self.proxy.set_preedit(text, cursor).await.unwrap_or(false)
+        timed(self.proxy.set_preedit(text, cursor)).await.unwrap_or(false)
     }
 
     pub async fn commit(&self, text: &str) -> bool {
-        self.proxy.commit(text).await.unwrap_or(false)
+        timed(self.proxy.commit(text)).await.unwrap_or(false)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_call_that_never_answers_ends_after_its_time() {
+        let start = std::time::Instant::now();
+        assert!(timed(std::future::pending::<zbus::Result<bool>>()).await.is_err());
+        assert!(start.elapsed() < 2 * CALL);
+        assert!(timed(async { Ok(true) }).await.unwrap());
+    }
 
     #[test]
     fn plugin_caret_maps_password_purpose_to_secure_input() {

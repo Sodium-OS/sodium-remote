@@ -256,8 +256,8 @@ async fn the_paired_name_follows_the_device_unless_the_desk_named_it() {
     let id = host.paired()[0].id.clone();
     let name = || host.paired()[0].name.clone();
 
-    connect_as(&host, &mut hev, &client, "Nao's Air").await;
-    assert_eq!(name(), "Nao's Air", "the device's new name is taken");
+    connect_as(&host, &mut hev, &client, "Nao's Air\u{202E}\n").await;
+    assert_eq!(name(), "Nao's Air", "the device's new name is taken, without control or text-direction characters");
 
     assert!(host.rename_paired(&id, "Laptop"));
     connect_as(&host, &mut hev, &client, "Air 2").await;

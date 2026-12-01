@@ -10,13 +10,17 @@
 //! can invalidate it as a reference.
 
 use crate::wire::{Channel, Reader, Writer, seq32_newer};
-use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 /// Bytes of the video header inside the decrypted payload (channel byte included).
 pub const VIDEO_HEADER_LEN: usize = 1 + 4 + 2 + 2 + 2 + 4 + 1;
 pub const MAX_FEC_RATIO: f32 = 0.30;
 const MAX_SHARDS: usize = 32_768;
+/// A frame further ahead of the next one to hand out than this is a new start:
+/// the receiver reports one loss and goes on from it, instead of walking the gap.
+const MAX_AHEAD: u32 = 1024;
 
 pub mod flags {
     pub const KEYFRAME: u8 = 1;
@@ -65,7 +69,9 @@ impl VideoPacket {
             flags: r.u8()?,
             shard: r.rest().to_vec(),
         };
-        if p.k == 0 || (p.index as usize) >= p.k as usize + p.m as usize || p.shard.is_empty() {
+        let (k, m) = (p.k as usize, p.m as usize);
+        // The sender's limits: at most MAX_SHARDS shards, and the frame fits its k data shards.
+        if k == 0 || k + m > MAX_SHARDS || (p.index as usize) >= k + m || p.shard.is_empty() || p.frame_len as usize > k * p.shard.len() {
             return None;
         }
         Some(p)
@@ -182,7 +188,10 @@ struct Assembly {
     m: usize,
     frame_len: usize,
     flags: u8,
-    shards: Vec<Option<Vec<u8>>>,
+    /// Every shard of a frame has this length.
+    shard_len: usize,
+    /// The shards that arrived, by index; nothing is set aside for the others.
+    shards: BTreeMap<usize, Vec<u8>>,
     have: usize,
     first_arrival: Instant,
     last_arrival: Instant,
@@ -193,18 +202,16 @@ struct Assembly {
 
 impl Assembly {
     fn rebuild(&mut self, frame_id: u32) -> Option<AssembledFrame> {
-        let missing: Vec<usize> = (0..self.k).filter(|&i| self.shards[i].is_none()).collect();
+        let missing: Vec<usize> = (0..self.k).filter(|i| !self.shards.contains_key(i)).collect();
         if !missing.is_empty() {
-            let original = (0..self.k).filter_map(|i| self.shards[i].as_ref().map(|s| (i, s)));
-            let recovery = (self.k..self.k + self.m).filter_map(|i| self.shards[i].as_ref().map(|s| (i - self.k, s)));
+            let original = self.shards.range(..self.k).map(|(&i, s)| (i, s));
+            let recovery = self.shards.range(self.k..).map(|(&i, s)| (i - self.k, s));
             let restored = reed_solomon_simd::decode(self.k, self.m, original, recovery).ok()?;
-            for (i, s) in restored {
-                self.shards[i] = Some(s);
-            }
+            self.shards.extend(restored);
         }
         let mut data = Vec::with_capacity(self.frame_len);
-        for s in &self.shards[..self.k] {
-            data.extend_from_slice(s.as_ref()?);
+        for i in 0..self.k {
+            data.extend_from_slice(self.shards.get(&i)?);
         }
         data.truncate(self.frame_len);
         Some(AssembledFrame {
@@ -230,7 +237,7 @@ pub struct Depacketizer {
     frames: BTreeMap<u32, Assembly>,
     /// The next frame id to hand out.
     next: Option<u32>,
-    out: Vec<RxOutput>,
+    out: VecDeque<RxOutput>,
     pub frame_interval: Duration,
     /// Set by the session: NACK only while RTT is under half a frame interval.
     pub rtt: Duration,
@@ -245,7 +252,7 @@ impl Depacketizer {
         Depacketizer {
             frames: BTreeMap::new(),
             next: None,
-            out: Vec::new(),
+            out: VecDeque::new(),
             frame_interval,
             rtt: Duration::from_millis(100),
             nack_enabled: false,
@@ -267,6 +274,13 @@ impl Depacketizer {
             if p.frame_id != next && !seq32_newer(p.frame_id, next) {
                 return; // already delivered or given up
             }
+            if p.frame_id.wrapping_sub(next) > MAX_AHEAD {
+                // Every frame before this one is lost: say so once and start over from it.
+                self.frames.clear();
+                self.frames_lost += 1;
+                self.out.push_back(RxOutput::Lost(next));
+                self.next = Some(p.frame_id);
+            }
         } else {
             self.next = Some(p.frame_id);
         }
@@ -276,7 +290,8 @@ impl Depacketizer {
             m: p.m as usize,
             frame_len: p.frame_len as usize,
             flags: p.flags & !flags::RETRANSMIT,
-            shards: vec![None; p.k as usize + p.m as usize],
+            shard_len: p.shard.len(),
+            shards: BTreeMap::new(),
             have: 0,
             first_arrival: now,
             last_arrival: now,
@@ -284,12 +299,11 @@ impl Depacketizer {
             next_nack: None,
             done: None,
         });
-        if a.done.is_some() || p.k as usize != a.k || p.m as usize != a.m {
+        if a.done.is_some() || p.k as usize != a.k || p.m as usize != a.m || p.shard.len() != a.shard_len {
             return;
         }
-        let i = p.index as usize;
-        if a.shards[i].is_none() {
-            a.shards[i] = Some(p.shard);
+        if let Entry::Vacant(e) = a.shards.entry(p.index as usize) {
+            e.insert(p.shard);
             a.have += 1;
             a.last_arrival = now;
         }
@@ -315,7 +329,7 @@ impl Depacketizer {
                 Some(a) if a.done.is_some() => {
                     let f = a.done.take().unwrap();
                     self.frames.remove(&next);
-                    self.out.push(RxOutput::Frame(f));
+                    self.out.push_back(RxOutput::Frame(f));
                     self.next = Some(next.wrapping_add(1));
                 }
                 Some(a) => {
@@ -326,7 +340,7 @@ impl Depacketizer {
                     if stale || (newer_done && !nack_pending) {
                         self.frames.remove(&next);
                         self.frames_lost += 1;
-                        self.out.push(RxOutput::Lost(next));
+                        self.out.push_back(RxOutput::Lost(next));
                         self.next = Some(next.wrapping_add(1));
                     } else {
                         return;
@@ -338,7 +352,7 @@ impl Depacketizer {
                         seq32_newer(id, next) && now.duration_since(self.frames[&id].first_arrival) >= give_up
                     }) {
                         self.frames_lost += 1;
-                        self.out.push(RxOutput::Lost(next));
+                        self.out.push_back(RxOutput::Lost(next));
                         self.next = Some(next.wrapping_add(1));
                     } else {
                         return;
@@ -353,7 +367,7 @@ impl Depacketizer {
     }
 
     pub fn poll_output(&mut self) -> Option<RxOutput> {
-        if self.out.is_empty() { None } else { Some(self.out.remove(0)) }
+        self.out.pop_front()
     }
 
     /// NACKs to send now: (frame, missing data-shard indexes), at most as many
@@ -383,7 +397,7 @@ impl Depacketizer {
             }
             let need = a.k - a.have;
             let missing: Vec<u16> = (0..a.k)
-                .filter(|&i| a.shards[i].is_none())
+                .filter(|i| !a.shards.contains_key(i))
                 .take(need)
                 .map(|i| i as u16)
                 .collect();
@@ -456,6 +470,66 @@ mod tests {
         }
         assert_eq!(rx.poll_output(), Some(RxOutput::Lost(1)));
         assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == 2));
+    }
+
+    #[test]
+    fn a_frame_far_ahead_is_one_loss_and_a_new_start() {
+        let now = Instant::now();
+        let mut rx = Depacketizer::new(Duration::from_millis(16));
+        for p in packetize(1, &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == 1));
+        // Half the id space ahead: nothing walks the gap.
+        let far = 2u32.wrapping_add(0x7fff_fff0);
+        let started = Instant::now();
+        for p in packetize(far, &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        rx.handle_timeout(now + Duration::from_millis(100));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(rx.poll_output(), Some(RxOutput::Lost(2)));
+        assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.frame_id == far));
+        assert_eq!(rx.poll_output(), None);
+        assert_eq!(rx.frames_lost, 1);
+        // A gap within reach is still walked frame by frame.
+        for p in packetize(far.wrapping_add(4), &frame(3000), 0, 1150, 0.0) {
+            rx.on_packet(now, p);
+        }
+        let out: Vec<RxOutput> = std::iter::from_fn(|| rx.poll_output()).collect();
+        let lost = out.iter().filter(|o| matches!(o, RxOutput::Lost(_))).count();
+        assert_eq!((lost, out.len()), (3, 4), "{out:?}");
+    }
+
+    #[test]
+    fn a_header_the_sender_could_not_have_written_is_refused() {
+        let decode = |p: &VideoPacket| VideoPacket::decode(&mut Reader::new(&p.encode()[1..]));
+        let mut p = packetize(3, &frame(3000), 0, 1150, 0.3).remove(0);
+        assert!(decode(&p).is_some());
+        // The frame can't be longer than its data shards.
+        p.frame_len = p.k as u32 * p.shard.len() as u32 + 1;
+        assert!(decode(&p).is_none());
+        p.frame_len = u32::MAX;
+        assert!(decode(&p).is_none());
+        p.frame_len = 3000;
+        // No more shards than the sender makes.
+        (p.k, p.m) = (MAX_SHARDS as u16, 1);
+        assert!(decode(&p).is_none());
+    }
+
+    #[test]
+    fn a_shard_of_another_length_is_dropped() {
+        let now = Instant::now();
+        let mut rx = Depacketizer::new(Duration::from_millis(16));
+        let packets = packetize(1, &frame(3000), 0, 1150, 0.0);
+        let mut odd = packets[1].clone();
+        odd.shard.truncate(10);
+        rx.on_packet(now, packets[0].clone());
+        rx.on_packet(now, odd);
+        for p in packets.into_iter().skip(1) {
+            rx.on_packet(now, p);
+        }
+        assert!(matches!(rx.poll_output(), Some(RxOutput::Frame(f)) if f.data == frame(3000)));
     }
 
     #[test]

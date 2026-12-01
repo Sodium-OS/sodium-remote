@@ -274,11 +274,26 @@ pub struct Responder {
     pinned: Vec<[u8; 32]>,
     /// Newest timestamp seen per pinned key, to refuse replayed first messages.
     last_timestamp: Vec<([u8; 32], u64)>,
+    /// Unpinned keys already logged as a warning (at most `UNPINNED_LOGGED`).
+    unpinned_logged: Vec<[u8; 32]>,
 }
+
+/// Unpinned keys whose handshakes are logged as a warning; after that (or for one seen
+/// before) only at debug level, so a stream of them can't flood the log.
+const UNPINNED_LOGGED: usize = 16;
 
 impl Responder {
     pub fn new(local: StaticKeypair, pinned: Vec<[u8; 32]>) -> Self {
-        Responder { local, pinned, last_timestamp: Vec::new() }
+        Responder { local, pinned, last_timestamp: Vec::new(), unpinned_logged: Vec::new() }
+    }
+
+    /// Whether a handshake from this unpinned key is the first worth a warning.
+    fn warn_unpinned(&mut self, key: &[u8; 32]) -> bool {
+        if self.unpinned_logged.len() >= UNPINNED_LOGGED || self.unpinned_logged.contains(key) {
+            return false;
+        }
+        self.unpinned_logged.push(*key);
+        true
     }
 
     /// Handle a first message; returns the response to send and the transport.
@@ -302,7 +317,11 @@ impl Responder {
         let n = hs.read_message(r.rest(), &mut payload).ok()?;
         let remote_static: [u8; 32] = hs.get_remote_static()?.try_into().ok()?;
         if !self.pinned.contains(&remote_static) {
-            tracing::warn!("handshake from an unpinned key {}", hex(&remote_static));
+            if self.warn_unpinned(&remote_static) {
+                tracing::warn!("handshake from an unpinned key {}", hex(&remote_static));
+            } else {
+                tracing::debug!("handshake from an unpinned key {}", hex(&remote_static));
+            }
             return None;
         }
         let ts = u64::from_be_bytes(payload.get(..8)?.try_into().ok()?);
@@ -336,6 +355,15 @@ impl Responder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unpinned_key_is_warned_about_once_and_only_the_first_few() {
+        let mut r = Responder::new(StaticKeypair::generate(), vec![]);
+        assert!(r.warn_unpinned(&[1; 32]));
+        assert!(!r.warn_unpinned(&[1; 32]), "the same key again");
+        let warned = (2..40u8).filter(|&i| r.warn_unpinned(&[i; 32])).count();
+        assert_eq!(warned, UNPINNED_LOGGED - 1, "then only up to the cap");
+    }
 
     #[test]
     fn handshake_then_seal_open_and_replay() {

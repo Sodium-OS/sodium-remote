@@ -10,6 +10,7 @@ Sodium Remote is an open-source remote desktop: [README](../README.md) first, th
 | [User guide](user-guide.md) | Pairing, connecting, displays, keyboard, clipboard, full screen, and the server settings |
 | [Hosts](hosts/) | Being controlled: setup and limits for [Windows](hosts/windows.md), [macOS](hosts/macos.md), [SodiumOS](hosts/sodiumos.md) and [other Linux desktops](hosts/linux.md) |
 | [Troubleshooting and FAQ](troubleshooting.md) | When it doesn't connect, and short answers |
+| [Compared with other remote desktops](comparison.md) | What Sodium Remote is and isn't, and when to choose something else |
 
 ## Networks and servers
 

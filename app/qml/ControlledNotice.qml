@@ -97,6 +97,7 @@ Window {
             Layout.fillWidth: true
             Layout.topMargin: 8
             text: qsTr("%1 is controlling this computer").arg(win.who)
+            textItem.textFormat: Text.PlainText
             font: Theme.font("heading", { size: 14 })
             color: Theme.text
         }

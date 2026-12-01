@@ -166,10 +166,11 @@ async fn pairing_window_found_without_the_code_and_three_attempts_at_most() {
     );
 
     // Attempt 1: SPAKE2 messages pass through untouched, then the host reports a failure.
+    // The attempt starts, for the host, with the client's first message.
     assert_eq!(client.request(json!({ "t": "pair_join", "pairing": pairing })).await["attempt"], 1);
-    assert_eq!(host.event("pair_joined").await["attempt"], 1);
     let spake_a = b64(b"spake2 message A");
     client.request(json!({ "t": "pair_msg", "pairing": pairing, "blob": spake_a })).await;
+    assert_eq!(host.event("pair_joined").await["attempt"], 1);
     assert_eq!(host.event("pair_msg").await["blob"], spake_a);
     let spake_b = b64(b"spake2 message B");
     host.request(json!({ "t": "pair_msg", "pairing": pairing, "blob": spake_b })).await;
@@ -187,6 +188,7 @@ async fn pairing_window_found_without_the_code_and_three_attempts_at_most() {
     // Attempts 2 and 3 fail too, and the window closes after the third.
     for (attempt, left) in [(2, 1), (3, 0)] {
         assert_eq!(other.request(json!({ "t": "pair_join", "pairing": pairing })).await["attempt"], attempt);
+        other.request(json!({ "t": "pair_msg", "pairing": pairing, "blob": spake_a })).await;
         assert_eq!(host.request(json!({ "t": "pair_fail", "pairing": pairing })).await["attempts_left"], left);
     }
     assert_eq!(host.event("pair_closed").await["reason"], "attempts_used");

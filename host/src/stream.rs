@@ -871,7 +871,7 @@ impl ClientLink for CoreLink {
                 let (name, scales, version) = {
                     let l = s.live.lock().unwrap();
                     (
-                        crate::session::store::Settings::load(&crate::keys::data_dir()).name,
+                        crate::session::store::Settings::load(&crate::keys::data_dir()).display_name(),
                         crate::display::scales_for(&request_of(&l)),
                         l.hello.as_ref().map_or(msg::VERSION, |h| h.negotiated()),
                     )

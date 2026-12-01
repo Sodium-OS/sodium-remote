@@ -84,7 +84,7 @@ The apps and programs take options. `sodium-remote-server --help` lists its opti
 - **`sodium-remote`** (Linux) / **`SodiumRemote.exe`** (Windows): `--data DIR`, `--lan-only` (don't use the server), and `--background` on Windows.
 - **`sodium-remote-host`** (the desktop host program: Windows, macOS): `--data DIR`, `--name NAME`, `--port N` (LAN listener), `--pair`, `--no-mdns`, `--rendezvous URL`, `--bind ADDR`, `--backend windows|mac|fake`, `--encoder NAME`, `--list`.
 - **`remoted`** (the SodiumOS host): `remoted run`, `remoted id` (prints the device ID and short code).
-- **`sodium-remote-server`**: see [self-hosting](self-hosting.md). One option worth knowing: `--client-idle-days N` (default 30; 0 never) forgets a client no host has paired after N days without a connection, so devices that register and leave can't fill the table. Clients also share a quota of 8,000 of the 10,000 device slots, which leaves room for hosts.
+- **`sodium-remote-server`**: see [self-hosting](self-hosting.md). One option worth knowing: `--client-idle-days N` (default 30; 0 never) forgets a client no host has paired after N days without a connection, so devices that register and leave can't fill the table. Clients also share a quota of 8,000 of the 10,000 device slots, which leaves room for hosts. When that quota is full, a new client takes the place of the one seen longest ago that no host has paired and that isn't online.
 
 ## Server-side files
 

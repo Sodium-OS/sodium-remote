@@ -78,6 +78,9 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     private(set) var passwordFocus = false
     private var pointer: PointerLock = PointerLock.none
     private var cursorImages: [UInt64: CursorImage] = [:]
+    /// Bytes in `cursorImages`. The host sends each shape once, so none is dropped later: past `cursorBudget` a new one is.
+    private var cursorBytes = 0
+    private static let cursorBudget = 64 << 20
     private var cursorShape: UInt64 = 0
     private var cursorVisible = true
     private var takenOverBy: String?
@@ -387,6 +390,10 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         case .control(let m):
             onControl(m)
         case .cursorShape(let hash, let image):
+            if cursorImages[hash] == nil {
+                guard cursorBytes + image.pixels.count <= Self.cursorBudget else { break }
+                cursorBytes += image.pixels.count
+            }
             cursorImages[hash] = image
             if hash == cursorShape { applyCursor() }
         case .cursorPosition(_, _, let visible, let shape):

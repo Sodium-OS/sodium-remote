@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use sha2::{Digest, Sha256};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DICD_GENERATE_ID, DIF_REGISTERDEVICE, DIF_REMOVE, DiUninstallDevice, GUID_DEVCLASS_DISPLAY, HDEVINFO, INSTALLFLAG_FORCE, SP_COPY_STYLE,
     SP_DEVINFO_DATA, SPDRP_HARDWAREID, SPOST_PATH, SUOI_FORCEDELETE, SETUP_DI_GET_CLASS_DEVS_FLAGS, SetupCopyOEMInfW, SetupDiCallClassInstaller,
@@ -30,11 +29,15 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW, SetupDiSetDeviceRegistryPropertyW, SetupUninstallOEMInfW,
     UpdateDriverForPlugAndPlayDevicesW,
 };
-use windows::Win32::Foundation::{ERROR_SUCCESS, HWND};
+use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, HWND};
 use windows::Win32::Security::Cryptography::{
     CERT_FIND_SHA1_HASH, CERT_OPEN_STORE_FLAGS, CERT_QUERY_ENCODING_TYPE, CERT_STORE_ADD_REPLACE_EXISTING, CERT_STORE_PROV_SYSTEM_W,
     CERT_SYSTEM_STORE_LOCAL_MACHINE, CRYPT_INTEGER_BLOB, CertAddEncodedCertificateToStore, CertCloseStore, CertDeleteCertificateFromStore,
     CertFindCertificateInStore, CertOpenStore, HCERTSTORE, PKCS_7_ASN_ENCODING, X509_ASN_ENCODING,
+};
+use windows::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, GetFileInformationByHandle,
+    GetFinalPathNameByHandleW,
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW,
@@ -61,20 +64,6 @@ fn hexs(b: &[u8]) -> String {
 pub fn driver_dir() -> Result<PathBuf> {
     let exe = std::env::current_exe().context("finding this program")?;
     Ok(exe.parent().context("this program's folder")?.join(vdd_pin::DIR))
-}
-
-/// Every file is there and matches its pin.
-fn check_files(dir: &Path) -> Result<[u8; 20]> {
-    let (files, thumb) = vdd_pin::pinned().map_err(anyhow::Error::msg)?;
-    for (name, want) in files {
-        let path = dir.join(name);
-        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        let got: [u8; 32] = Sha256::digest(&bytes).into();
-        if got != want {
-            bail!("{} doesn't match the pinned checksum (got {}, want {})", path.display(), hexs(&got), hexs(&want));
-        }
-    }
-    Ok(thumb)
 }
 
 // ---- the registry key ------------------------------------------------------------------
@@ -242,15 +231,15 @@ pub fn install(dir: Option<&Path>) -> Result<()> {
         Some(d) => d.to_path_buf(),
         None => driver_dir()?,
     };
-    let thumb = check_files(&dir)?;
+    // The certificate is imported from the bytes that were checked.
+    let (cer, thumb) = vdd_pin::check(&dir).map_err(anyhow::Error::msg)?;
     // Our device from an earlier install (recorded, else any with our hardware ID), else a new one.
     let existing = {
         let d = ours()?;
         let mine = reg_get("Device");
         d.found.iter().find(|(id, _)| mine.as_deref().is_some_and(|m| id.eq_ignore_ascii_case(m))).or(d.found.first()).map(|(id, _)| id.clone())
     };
-    let der = std::fs::read(dir.join(vdd_pin::CER))?;
-    import_cert(&der)?;
+    import_cert(&cer)?;
     let inf = dir.join(vdd_pin::INF);
     let inf_w = wstr(&inf.to_string_lossy());
     // Staged first, so its published name (oemNN.inf) is known for the uninstall.
@@ -329,3 +318,44 @@ pub fn uninstall() -> Result<()> {
 pub fn installed() -> bool {
     reg_get("Device").is_some_and(|m| ours().is_ok_and(|d| d.found.iter().any(|(id, _)| id.eq_ignore_ascii_case(&m))))
 }
+
+/// Writes the elevated helper's result to `path`, the app's log in the user's own folder. This runs elevated, and a
+/// link put in that folder would point the write at any file, so the file is opened without following a link at its
+/// end and without truncating it, and is written only when it is a plain file with one name whose final path is the
+/// one asked for (no junction on the way). Else nothing is written: at most an empty file was made.
+pub fn write_log(path: &Path, text: &str) -> Result<()> {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    let h = HANDLE(f.as_raw_handle());
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(h, &mut info) }.context("reading the log's attributes")?;
+    if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 || info.nNumberOfLinks != 1 {
+        bail!("{} is a link", path.display());
+    }
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { GetFinalPathNameByHandleW(h, &mut buf, FILE_NAME_NORMALIZED) } as usize;
+    if n == 0 || n >= buf.len() {
+        bail!("finding where {} is: {}", path.display(), std::io::Error::last_os_error());
+    }
+    let fin = String::from_utf16_lossy(&buf[..n]);
+    // `\\?\C:\...`, or `\\?\UNC\server\...` for `\\server\...`.
+    let fin = match fin.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => fin.strip_prefix(r"\\?\").unwrap_or(&fin).to_string(),
+    };
+    if fin.to_lowercase() != path.to_string_lossy().to_lowercase() {
+        bail!("{} leads to {fin}", path.display());
+    }
+    f.set_len(0)?;
+    f.write_all(text.as_bytes())?;
+    Ok(())
+}
+

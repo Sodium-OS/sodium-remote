@@ -54,6 +54,11 @@ pub struct Options {
     pub dump_frames: Option<(PathBuf, u32)>,
     /// Where to leave a small picture of the last frame when the session ends (the Qt app's computer cards).
     pub thumb: Option<PathBuf>,
+    /// SIGINT and SIGTERM (Ctrl+C on Windows) end the session. The handlers stay for the life of the process, so an
+    /// app that runs sessions in its own process leaves this off and keeps its signals.
+    pub signals: bool,
+    /// `{session}-frames.csv`: one row per frame. Off in the app, where a session can run for hours.
+    pub frame_csv: bool,
 }
 
 /// The codec setting: Automatic lets the host pick among what the client decodes.
@@ -102,6 +107,34 @@ const BTN_LEFT: u32 = 0x110;
 /// Headless: the 13-inch MacBook Air the default size stands for.
 const HEADLESS_SIZE: (u32, u32) = (2560, 1664);
 const HEADLESS_PPP: f32 = 1.741;
+
+/// The most cursor image bytes a session passes to the window, which keeps every one: the host sends each shape once,
+/// so none can be dropped later. A desktop needs a few dozen; this is thousands.
+const CURSOR_BYTES: usize = 64 << 20;
+
+/// The cursor shapes passed to the window so far.
+#[derive(Default)]
+struct CursorBudget {
+    hashes: std::collections::HashSet<u64>,
+    bytes: usize,
+    /// A shape was dropped (said once).
+    full: bool,
+}
+
+impl CursorBudget {
+    /// A shape the window has already is passed again (it replaces itself); a new one while the total fits `CURSOR_BYTES`.
+    fn admit(&mut self, hash: u64, len: usize) -> bool {
+        if self.hashes.contains(&hash) {
+            return true;
+        }
+        if self.bytes + len > CURSOR_BYTES {
+            return false;
+        }
+        self.hashes.insert(hash);
+        self.bytes += len;
+        true
+    }
+}
 
 /// The decoder thread: frames in order, pictures out to the presenter.
 /// The thumbnail's width: the card's picture at about twice its size.
@@ -373,6 +406,7 @@ async fn session(
         }
     };
     let mut offset = 0i64;
+    let mut cursors = CursorBudget::default();
     while let Some(e) = events.recv().await {
         match e {
             ClientEvent::Connected { route } => {
@@ -460,7 +494,13 @@ async fn session(
                 let _ = dec.send(DecMsg::Frame(f, offset));
             }
             ClientEvent::VideoFrameLost { .. } => app.stats.on_lost(),
-            ClientEvent::CursorShape { hash, image } => to_win(WinMsg::CursorShape { hash, image }),
+            ClientEvent::CursorShape { hash, image } => {
+                if cursors.admit(hash, image.pixels.len()) {
+                    to_win(WinMsg::CursorShape { hash, image });
+                } else if !std::mem::replace(&mut cursors.full, true) {
+                    eprintln!("remote-client: the host has sent {CURSOR_BYTES} bytes of cursor shapes: new ones are dropped");
+                }
+            }
             ClientEvent::CursorPosition { x, y, visible, shape } => to_win(WinMsg::CursorPos { x, y, visible, hash: shape }),
             ClientEvent::Route(r) => {
                 eprintln!("remote-client: route {} {} -> {} rtt {:.1} ms", crate::stats::route_name(&r), r.local, r.remote, r.rtt_ms);
@@ -692,7 +732,7 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
     let (client, events) = rt.block_on(connect::start(&o.net))?;
     let host = connect::pick_host_or_address(&client, o.host.as_deref())?;
     let clock = connect::SessionClock::now();
-    let stats = Arc::new(Stats::new(&o.stats_dir, clock, windowed)?);
+    let stats = Arc::new(Stats::new(&o.stats_dir, clock, windowed, o.frame_csv)?);
     eprintln!("remote-client: stats in {}", stats.path("*").display());
     let click = match &o.click {
         Some(c) => Some(Arc::new(ClickTest::new(c.clone(), windowed, &stats.path("clicks.csv"), clock.epoch_mono_ns)?)),
@@ -771,7 +811,7 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
             }
         });
     }
-    {
+    if o.signals {
         let app = app.clone();
         rt.spawn(async move {
             #[cfg(unix)]
@@ -854,4 +894,19 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
     rt.shutdown_timeout(Duration::from_secs(1));
     result?;
     Ok(app.exit_code())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_budget_stops_new_shapes_only() {
+        let mut b = CursorBudget::default();
+        let big = 256 * 256 * 4;
+        let fit = (CURSOR_BYTES / big) as u64;
+        assert!((0..fit).all(|h| b.admit(h, big)));
+        assert!(!b.admit(fit, big));
+        assert!(b.admit(0, big));
+    }
 }

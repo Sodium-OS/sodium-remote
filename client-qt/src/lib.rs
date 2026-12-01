@@ -546,12 +546,13 @@ pub unsafe extern "C" fn rq_view(p: *mut Arc<Rq>, x: c_int, y: c_int, w: c_int, 
     let _ = (p, x, y, w, h, scale, fullscreen);
 }
 
-/// The app's own bars, menus and toasts over the video, in window logical pixels: `rects` is `n` x,y,w,h.
+/// The app's own bars, menus and toasts over the video, in window logical pixels: `rects` is `n` x,y,w,h (null: none).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rq_hud_rects(p: *mut Arc<Rq>, rects: *const c_int, n: c_int) {
     #[cfg(target_os = "linux")]
     if let Some(s) = unsafe { rq(p) }.session.lock().unwrap().as_ref() {
-        let v: Vec<[i32; 4]> = (0..n.max(0) as usize).map(|i| unsafe { [*rects.add(i * 4), *rects.add(i * 4 + 1), *rects.add(i * 4 + 2), *rects.add(i * 4 + 3)] }).collect();
+        let n = if rects.is_null() { 0 } else { n.max(0) as usize };
+        let v: Vec<[i32; 4]> = (0..n).map(|i| unsafe { [*rects.add(i * 4), *rects.add(i * 4 + 1), *rects.add(i * 4 + 2), *rects.add(i * 4 + 3)] }).collect();
         s.surface.embed.update(|st| st.hud_rects = v);
         s.app.wake.wake();
     }

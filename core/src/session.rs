@@ -634,6 +634,15 @@ impl Session {
     fn dispatch(&mut self, now: Instant, plain: &[u8]) -> Option<()> {
         let mut r = Reader::new(plain);
         let channel = Channel::from_u8(r.u8()?)?;
+        // Video, sound and the cursor only come from the host, the microphone only from the client.
+        let expected = match channel {
+            Channel::Video | Channel::Audio | Channel::Cursor => self.cfg.role == Role::Client,
+            Channel::Mic => self.cfg.role == Role::Host,
+            _ => true,
+        };
+        if !expected {
+            return None;
+        }
         let now_us = self.us(now);
         match channel {
             Channel::Video => {
@@ -1619,6 +1628,21 @@ mod tests {
             .collect();
         assert_eq!(frames, vec![0, 1], "padding never reaches the decoder");
         assert_eq!(client.stats(now).frames_lost, 0);
+    }
+
+    #[test]
+    fn a_host_takes_no_video_or_sound_from_its_client() {
+        let t0 = Instant::now();
+        let (mut host, mut client) = pair(t0);
+        let now = pump(&mut host, &mut client, t0, t0 + Duration::from_millis(50), 0);
+        while host.poll_event().is_some() {}
+        client.send_video_frame(now, frame(0, 3000));
+        client.send_audio(now, false, 0, &[1, 2, 3]);
+        client.send_audio(now, true, 0, &[4, 5, 6]);
+        pump(&mut host, &mut client, now, now + Duration::from_millis(50), 0);
+        let events: Vec<Event> = std::iter::from_fn(|| host.poll_event()).collect();
+        assert!(!events.iter().any(|e| matches!(e, Event::VideoFrame(_) | Event::Audio { mic: false, .. })), "{events:?}");
+        assert!(events.iter().any(|e| matches!(e, Event::Audio { mic: true, .. })), "the microphone still arrives");
     }
 
     #[test]
