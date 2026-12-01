@@ -57,7 +57,6 @@ if [[ -f $SUDOVDA/sodiumremotedisplay.cat && -f $HERE/sudovda/sodium-remote-driv
 fi
 QT_VER=$(sed -n 's/^QT_VER=//p' "$HERE/build-qt-ucrt.sh" | head -1)
 FFMPEG_VER=$(sed -n 's/^FFMPEG_VER=\([0-9.]*\).*/\1/p' "$HERE/build-deps.sh" | head -1)
-TAG=v$VERSION
 cat >"$OUT/licenses/README.txt" <<EOF
 Sodium Remote $VERSION for Windows: the third-party software in this folder, its licenses and its sources
 ==========================================================================================================
@@ -90,8 +89,8 @@ Not in this package:
   OpenH264 Video Codec provided by Cisco Systems, Inc. Cisco's own prebuilt DLL is downloaded when it is first needed
   (OpenH264-Cisco-NOTICE.txt). d3dcompiler_47.dll is not shipped: Windows 10 and 11 have it in System32 and Qt loads it there.
 
-Sources (LGPL): the release this zip came from, https://github.com/sodium-os/sodium-remote/releases/tag/$TAG, has these as
-assets, the exact archives the DLLs were built from (SHA256SUMS on the release lists them):
+Sources (LGPL): https://remote.sodiumos.com/sources/ has the exact archives the DLLs were built from (its SHA256SUMS
+lists them):
   qtbase-everywhere-src-$QT_VER.tar.xz, qtshadertools-everywhere-src-$QT_VER.tar.xz,
   qtdeclarative-everywhere-src-$QT_VER.tar.xz, qtsvg-everywhere-src-$QT_VER.tar.xz   (Qt, built unmodified)
   ffmpeg-$FFMPEG_VER.tar.xz                                                          (FFmpeg, built unmodified)

@@ -7,8 +7,8 @@
 #   remote/packaging/windows/build-deps.sh [step ...]
 #
 # Steps (default: all, in order): ffnvcodec amf libvpl openh264-headers opus ffmpeg licenses
-# Extra step ffmpeg-source (never in the default): copies the checked FFmpeg source tarball to $FFMPEG_SOURCE_DIR (the release
-# attaches it: the LGPL asks for the exact source of the FFmpeg DLLs).
+# Extra step ffmpeg-source (never in the default): copies the checked FFmpeg source tarball to $FFMPEG_SOURCE_DIR (to upload to
+# remote.sodiumos.com/sources/: the LGPL asks for the exact source of the FFmpeg DLLs).
 # Idempotent: a step whose stamp file exists is skipped (FORCE=1 redoes every step;
 # a changed version below changes the stamp). Every source archive is pinned by SHA-256
 # and checked after download and before every unpack.

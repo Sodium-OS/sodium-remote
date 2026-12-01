@@ -66,6 +66,11 @@ jobs:
             echo "::error file=packaging/windows/build-qt-ucrt.sh::The SHA-256 of Qt's source archives are placeholders. Run packaging/windows/build-qt-ucrt.sh --print-pins, paste the result into the script, commit, and tag again."; exit 1
           fi
 
+      # The LGPL asks for the exact source of the Qt and FFmpeg DLLs. They are served from remote.sodiumos.com/sources/ (the
+      # zip's licenses/README.txt says so), not attached here: the pinned archives must be there before anything is built.
+      - name: The Qt and FFmpeg sources are hosted
+        run: packaging/windows/check-hosted-sources.sh
+
       # Secrets cannot be tested in `if:`, so the answer is computed here. No Developer ID, no Mac binary.
       - name: Are the macOS signing secrets there?
         id: mac
@@ -138,20 +143,12 @@ jobs:
       - name: The display driver is in the package
         run: test -f build/win-app/SodiumRemote/drivers/sudovda/sodiumremotedisplay.cat
 
-      # The LGPL asks for the source of the Qt and FFmpeg DLLs: the exact archives they were built from (checked against the
-      # pins) go to the release as assets; licenses/README.txt in the zip says so.
-      - name: Qt and FFmpeg source archives
-        run: |
-          mkdir -p dist
-          packaging/windows/build-qt-ucrt.sh --sources dist
-          FFMPEG_SOURCE_DIR=dist packaging/windows/build-deps.sh ffmpeg-source
-          ls -la dist
-
       - name: No msvcrt in the package
         run: packaging/windows/check-no-msvcrt.sh build/win-app/SodiumRemote
 
       - name: Zip
         run: |
+          mkdir -p dist
           (cd build/win-app && 7z a -tzip -mx=6 -bso0 -bsp0 "$GITHUB_WORKSPACE/dist/SodiumRemote-$VERSION-win64.zip" SodiumRemote)
           ls -la dist
 
@@ -321,7 +318,6 @@ jobs:
             echo
             echo "- \`SodiumRemote-$VERSION-win64.zip\`: Windows, portable, **not code-signed** (SmartScreen will warn)."
             echo "  Its \`drivers\\sudovda\\\` folder is Sodium Remote Display, the matched display's driver: SudoVDA (MIT/CC0, MS-PL) with our patches, built unsigned in CI and signed outside CI with Sodium Remote's own certificate; \`packaging/windows/sudovda/signed/BUILDINFO\` records both builds' hashes."
-            echo "- \`qt*-everywhere-src-*.tar.xz\` and \`ffmpeg-*.tar.xz\`: the exact Qt and FFmpeg sources the Windows DLLs were built from (LGPL), unmodified."
             echo "- \`sodium-remote-$VERSION.tar.gz\`: the source, with the third-party notices of each program."
             echo "- \`PKGBUILD\` and \`sodium-remote.SRCINFO\`: the Arch Linux package; put them next to the tarball and run \`makepkg -si\`."
             if ls dist/*.dmg >/dev/null 2>&1; then
