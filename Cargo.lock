@@ -1148,6 +1148,7 @@ dependencies = [
  "remote-linux-media",
  "rustix",
  "serde_json",
+ "sha1 0.10.7",
  "sha2",
  "tokio",
  "tracing-subscriber",
