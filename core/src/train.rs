@@ -48,9 +48,10 @@ impl TrainReceiver {
         if t.received > 0 {
             t.bytes_after_first += size as u64;
         }
-        t.received += 1;
+        // Both come from the peer: a repeated packet or the last index must not overflow.
+        t.received = t.received.saturating_add(1);
         t.last = now;
-        if index + 1 >= count { self.finish(id) } else { None }
+        if index.saturating_add(1) >= count { self.finish(id) } else { None }
     }
 
     fn finish(&mut self, id: u32) -> Option<TrainResult> {
@@ -81,4 +82,23 @@ pub(crate) fn decode_report(r: &mut Reader) -> Option<(u32, u64, f64)> {
     let rate = bytes as f64 * 8.0 / (spread.max(MIN_SPREAD_US as u32) as f64 / 1e6);
     let loss = 1.0 - received as f64 / count.max(1) as f64;
     Some((id, rate as u64, loss.max(0.0)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_index_or_a_flood_of_one_train_does_not_overflow() {
+        let now = Instant::now();
+        let mut rx = TrainReceiver::default();
+        assert!(rx.on_packet(now, 1, 0, TRAIN_LEN, 1200).is_none());
+        // Index u16::MAX ends the train instead of overflowing.
+        assert_eq!(rx.on_packet(now, 1, u16::MAX, TRAIN_LEN, 1200).map(|r| (r.0, r.2)), Some((1, 2)));
+        // More packets than a u16 counts stay at u16::MAX.
+        for _ in 0..=u16::MAX as u32 {
+            assert!(rx.on_packet(now, 2, 0, u16::MAX, 1200).is_none());
+        }
+        assert_eq!(rx.on_packet(now, 2, u16::MAX - 1, u16::MAX, 1200).map(|r| r.2), Some(u16::MAX));
+    }
 }

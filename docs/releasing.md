@@ -6,7 +6,7 @@ For maintainers. How a release of Sodium Remote is made, from a tag to the publi
 
 - **Source**, tagged `vX.Y.Z`: `sodium-remote-X.Y.Z.tar.gz`, the tracked files plus the third-party notices of each program (GitHub's own source archives are there too, without the notices).
 - **Windows:** a portable zip, `SodiumRemote-X.Y.Z-win64.zip`, built from the tag. Unsigned until a signing certificate exists.
-- **Arch Linux:** a `PKGBUILD` and `sodium-remote.SRCINFO` with the source tarball's checksum filled in (the template is `packaging/arch/PKGBUILD`); `makepkg` next to the tarball builds the packages `sodium-remote` and `sodium-remote-server`.
+- **Arch Linux:** a `PKGBUILD` and `sodium-remote.SRCINFO` with the source tarball's checksum filled in (the template is `packaging/arch/PKGBUILD`); `makepkg` next to the tarball builds the packages `sodium-remote`, `sodium-remote-server` and `sodium-remote-sodiumos`.
 - **macOS:** a disk image **only when a Developer ID** certificate is available to sign and notarize it. Until then the release says to build from source.
 - **Checksums** (SHA-256) for every file, and **attestations** (build provenance) from GitHub Actions.
 - **Third-party notices** for each binary, in the package.

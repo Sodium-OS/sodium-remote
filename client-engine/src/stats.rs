@@ -82,11 +82,45 @@ pub fn percentile(v: &mut [f64], p: f64) -> f64 {
     v[((v.len() - 1) as f64 * p).round() as usize]
 }
 
+/// Most times a stage keeps for its percentiles.
+const SAMPLES: usize = 16_384;
+
+/// One stage's times (ms): every one until `SAMPLES`, then every 2nd, 4th... (the kept ones are thinned to match), so a
+/// session of any length keeps an even spread over all of it. `n` and `max` count every time.
+#[derive(Clone, Default)]
+struct Samples {
+    v: Vec<f64>,
+    n: u64,
+    max: f64,
+    stride: u64,
+}
+
+impl Samples {
+    fn push(&mut self, x: f64) {
+        if self.n == 0 || x > self.max {
+            self.max = x;
+        }
+        let stride = self.stride.max(1);
+        if self.n.is_multiple_of(stride) {
+            self.v.push(x);
+            if self.v.len() >= SAMPLES {
+                let mut k = 0;
+                self.v.retain(|_| {
+                    k += 1;
+                    k % 2 == 1
+                });
+                self.stride = stride * 2;
+            }
+        }
+        self.n += 1;
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     pending: BTreeMap<u32, FrameRec>,
     csv: Option<BufWriter<File>>,
-    stages: Vec<Vec<f64>>,
+    stages: Vec<Samples>,
     frames_decoded: u64,
     frames_presented: u64,
     frames_skipped: u64,
@@ -106,7 +140,9 @@ struct Inner {
     recent_present: VecDeque<i64>,
     /// The last second's frames, for per-stage HUD medians.
     recent_recs: VecDeque<FrameRec>,
-    present_intervals: Vec<f64>,
+    present_intervals: Samples,
+    /// Present intervals over 1.5 refresh periods.
+    late_presents: u64,
     last_present: Option<i64>,
     refresh_ns: u32,
     decode_errors: u64,
@@ -144,14 +180,20 @@ pub fn route_name(r: &RouteInfo) -> String {
 }
 
 impl Stats {
-    pub fn new(dir: &Path, clock: SessionClock, windowed: bool) -> std::io::Result<Stats> {
+    /// `frame_csv`: also write `{session}-frames.csv`, one row per frame.
+    pub fn new(dir: &Path, clock: SessionClock, windowed: bool, frame_csv: bool) -> std::io::Result<Stats> {
         std::fs::create_dir_all(dir)?;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
         let session_name = format!("session-{unix}");
-        let mut csv = BufWriter::new(File::create(dir.join(format!("{session_name}-frames.csv")))?);
-        writeln!(csv, "# epoch_mono_ns={} (add us*1000 for CLOCK_MONOTONIC)", clock.epoch_mono_ns)?;
-        writeln!(csv, "{CSV_HEADER}")?;
-        let inner = Inner { csv: Some(csv), stages: vec![Vec::new(); STAGES.len()], route: "none".into(), ..Default::default() };
+        let csv = if frame_csv {
+            let mut csv = BufWriter::new(File::create(dir.join(format!("{session_name}-frames.csv")))?);
+            writeln!(csv, "# epoch_mono_ns={} (add us*1000 for CLOCK_MONOTONIC)", clock.epoch_mono_ns)?;
+            writeln!(csv, "{CSV_HEADER}")?;
+            Some(csv)
+        } else {
+            None
+        };
+        let inner = Inner { csv, stages: vec![Samples::default(); STAGES.len()], route: "none".into(), ..Default::default() };
         Ok(Stats { inner: Mutex::new(inner), clock, windowed, dir: dir.to_path_buf(), session_name })
     }
 
@@ -286,6 +328,9 @@ impl Stats {
             if let Some(l) = i.last_present {
                 let d = (present_us - l) as f64 / 1e3;
                 i.present_intervals.push(d);
+                if refresh_ns > 0 && d > 1.5 * refresh_ns as f64 / 1e6 {
+                    i.late_presents += 1;
+                }
             }
             i.last_present = Some(present_us);
             i.frames_presented += 1;
@@ -470,21 +515,22 @@ impl Stats {
         }
         let mut stages = Vec::new();
         for (n, (name, _)) in STAGES.iter().enumerate() {
-            let mut v = i.stages[n].clone();
-            if v.is_empty() {
+            let s = &i.stages[n];
+            if s.n == 0 {
                 continue;
             }
+            let (count, max, mut v) = (s.n, s.max, s.v.clone());
             stages.push(format!(
                 "\"{name}\": {{\"n\": {}, \"p50\": {:.3}, \"p95\": {:.3}, \"max\": {:.3}}}",
-                v.len(),
+                count,
                 percentile(&mut v, 0.5),
                 percentile(&mut v, 0.95),
-                percentile(&mut v, 1.0)
+                max
             ));
         }
-        let mut iv = i.present_intervals.clone();
+        let mut iv = i.present_intervals.v.clone();
         let refresh_ms = i.refresh_ns as f64 / 1e6;
-        let late = if refresh_ms > 0.0 { iv.iter().filter(|&&d| d > 1.5 * refresh_ms).count() } else { 0 };
+        let late = i.late_presents;
         let s = &i.session;
         let (ht, hc, hp) = i.host.as_ref().map_or((0, 0, 0), |h| (h.target_bps, h.c_est_bps, h.probe_ceiling_bps));
         let mut out = format!(
@@ -529,9 +575,44 @@ impl Stats {
             .iter()
             .enumerate()
             .map(|(n, (name, _))| {
-                let mut v = i.stages[n].clone();
-                (*name, percentile(&mut v, 0.5), percentile(&mut v, 0.95), v.len())
+                let mut v = i.stages[n].v.clone();
+                (*name, percentile(&mut v, 0.5), percentile(&mut v, 0.95), i.stages[n].n as usize)
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn samples_stay_bounded_and_even() {
+        let mut s = Samples::default();
+        for x in 0..10 {
+            s.push(x as f64);
+        }
+        assert_eq!(s.v, (0..10).map(|x| x as f64).collect::<Vec<_>>());
+        let total = 40 * SAMPLES as u64;
+        let mut s = Samples::default();
+        for x in 0..total {
+            s.push(x as f64);
+        }
+        assert!(s.v.len() < SAMPLES);
+        assert_eq!((s.n, s.max), (total, (total - 1) as f64));
+        let p50 = percentile(&mut s.v, 0.5);
+        assert!((p50 - total as f64 / 2.0).abs() < total as f64 * 0.01, "p50 {p50}");
+    }
+
+    #[test]
+    fn frame_csv_only_when_asked() {
+        let dir = std::env::temp_dir().join(format!("remote-stats-test-{}", std::process::id()));
+        let csvs = |d: &Path| std::fs::read_dir(d).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with("-frames.csv")).count();
+        let _ = std::fs::remove_dir_all(&dir);
+        drop(Stats::new(&dir, SessionClock::now(), false, false).unwrap());
+        assert_eq!(csvs(&dir), 0);
+        drop(Stats::new(&dir, SessionClock::now(), false, true).unwrap());
+        assert_eq!(csvs(&dir), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

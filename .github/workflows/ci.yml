@@ -43,6 +43,8 @@ jobs:
           rustup default stable
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -120,6 +122,8 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
@@ -234,7 +238,7 @@ jobs:
           retention-days: 7
 
   # The Arch package (packaging/arch/PKGBUILD) built from a source tarball made of this commit, as the release does: system Qt,
-  # FFmpeg and the rest, the app's tests in check(), both packages split out. Nothing is installed or uploaded.
+  # FFmpeg and the rest, the app's tests in check(), the three packages split out. Nothing is installed or uploaded.
   arch-package:
     name: Arch package
     runs-on: ubuntu-latest
@@ -249,6 +253,8 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           runuser -u builder -- rustup default stable
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Source tarball
@@ -264,8 +270,8 @@ jobs:
         run: |
           for p in /opt/builder/pkg/*.pkg.tar.zst; do echo "== $p"; tar -tf "$p" | grep -v '/$' | sort; done
 
-  # Manual while the repository is private: a Mac runner builds the Rust library and the Swift bindings, checks that
-  # every string has all ten languages, builds the app and runs RemoteKit's tests.
+  # Manual (workflow_dispatch): a Mac runner builds the Rust library and the Swift bindings, checks that every string
+  # has all ten languages, builds the app and runs RemoteKit's tests.
   macos:
     name: macOS (manual)
     if: github.event_name == 'workflow_dispatch'
@@ -273,6 +279,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Restore the Cargo cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

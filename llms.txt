@@ -1,0 +1,45 @@
+# Sodium Remote
+
+> Sodium Remote is an open-source (AGPL-3.0-only) remote desktop for Windows 11, macOS 14 or later and Linux. Each computer can control the others and be controlled, over its own end-to-end encrypted protocol, with no port forwarding and no hosted service: on a local network or by address it needs no server, and across the internet it uses a rendezvous and relay server you run yourself.
+
+Version 0.2.4 is a preview. Windows has been tested on one real PC and in virtual machines; hosting from Linux desktops other than SodiumOS (GNOME and KDE Plasma 6 on Wayland) in virtual machines only. The Windows build is not code-signed, the Mac disk image is neither signed nor notarized, and there is no hosted relay service yet.
+
+Two computers pair once with a six-digit code (SPAKE2; the code never leaves the two devices). Sessions use Noise IK with ChaCha20-Poly1305, and a host accepts only keys it pinned at pairing. The cursor is drawn on the controlling computer, and bitrate and error correction follow the network frame by frame. There is no telemetry and no update check. The interface is in ten languages, including Simplified and Traditional Chinese.
+
+There is no file transfer, no phone or tablet app, and one device controls a computer at a time.
+
+## Docs
+
+- [README](https://github.com/sodium-os/sodium-remote/blob/main/README.md): what it does, platforms, install, quick start, status and known limits
+- [Install](https://github.com/sodium-os/sodium-remote/blob/main/docs/install.md): getting it onto Windows, macOS and Linux, and updating it
+- [User guide](https://github.com/sodium-os/sodium-remote/blob/main/docs/user-guide.md): pairing, connecting, displays, keyboard, clipboard, full screen and server settings
+- [Hosting on Windows](https://github.com/sodium-os/sodium-remote/blob/main/docs/hosts/windows.md): setup and limits, and what matching the display installs
+- [Hosting on macOS](https://github.com/sodium-os/sodium-remote/blob/main/docs/hosts/macos.md): permissions, setup and limits
+- [Hosting on SodiumOS](https://github.com/sodium-os/sodium-remote/blob/main/docs/hosts/sodiumos.md): the SodiumOS host and what it needs
+- [Hosting on other Linux desktops](https://github.com/sodium-os/sodium-remote/blob/main/docs/hosts/linux.md): GNOME and KDE Plasma 6 through the desktop portal
+- [Networking](https://github.com/sodium-os/sodium-remote/blob/main/docs/networking.md): discovery, direct connections, hole punching, relays, ports and firewalls
+- [Self-hosting](https://github.com/sodium-os/sodium-remote/blob/main/docs/self-hosting.md): running your own rendezvous and relay server
+- [Configuration](https://github.com/sodium-os/sodium-remote/blob/main/docs/configuration.md): configuration files, environment variables and data directories
+- [Security](https://github.com/sodium-os/sodium-remote/blob/main/docs/security.md): the threat model, pairing, encryption, keys and what a server can see
+- [Troubleshooting and FAQ](https://github.com/sodium-os/sodium-remote/blob/main/docs/troubleshooting.md): when it doesn't connect, and short answers
+- [Compared with other remote desktops](https://github.com/sodium-os/sodium-remote/blob/main/docs/comparison.md): what it is and isn't, and when to choose something else
+
+## Development
+
+- [Architecture](https://github.com/sodium-os/sodium-remote/blob/main/docs/architecture.md): the crates, and how a frame gets from one computer to the other
+- [Compatibility](https://github.com/sodium-os/sodium-remote/blob/main/docs/compatibility.md): which versions work together
+- [Design decisions](https://github.com/sodium-os/sodium-remote/blob/main/docs/design-decisions.md): what was chosen, and why
+- [Protocol reference](https://github.com/sodium-os/sodium-remote/blob/main/docs/reference/protocol.md): ICE, the Noise session, every channel, congestion control
+- [Rendezvous API](https://github.com/sodium-os/sodium-remote/blob/main/docs/reference/rendezvous-api.md): the contract between devices and the server
+- [Building on Linux](https://github.com/sodium-os/sodium-remote/blob/main/docs/building/linux.md), [Windows](https://github.com/sodium-os/sodium-remote/blob/main/docs/building/windows.md) and [macOS](https://github.com/sodium-os/sodium-remote/blob/main/docs/building/macos.md): from a fresh clone to a running binary
+- [AGENTS.md](https://github.com/sodium-os/sodium-remote/blob/main/AGENTS.md): layout, build and test commands, checks and rules for coding agents
+- [Contributing](https://github.com/sodium-os/sodium-remote/blob/main/CONTRIBUTING.md): how to take part, the CLA and the UI language rules
+
+## Project
+
+- [Changelog](https://github.com/sodium-os/sodium-remote/blob/main/CHANGELOG.md): what changed in each release
+- [Releases](https://github.com/sodium-os/sodium-remote/releases): downloads and SHA256SUMS
+- [Security policy](https://github.com/sodium-os/sodium-remote/blob/main/SECURITY.md): reporting a vulnerability
+- [Licensing](https://github.com/sodium-os/sodium-remote/blob/main/LICENSING.md): AGPL-3.0-only and the commercial license
+- [Trademarks](https://github.com/sodium-os/sodium-remote/blob/main/TRADEMARKS.md): what the names and icon allow
+- [Website](https://sodiumos.com/remote/)

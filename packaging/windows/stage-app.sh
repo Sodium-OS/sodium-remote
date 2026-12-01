@@ -30,7 +30,7 @@ done
 if [[ $NO_UI == 0 ]]; then JOBS=$JOBS "$HERE/build-sodiumui.sh" --no-stage; fi
 
 # 2. the engine: remote-qt's static library (client engine, Windows platform layer, in-process host)
-"$HERE/cargo-win.sh" build --release -p remote-qt
+"$HERE/cargo-win.sh" build --locked --release -p remote-qt
 cp -n "$(ls ~/.cargo/registry/src/*/windows_x86_64_gnu-0.52.*/lib/libwindows.0.52.0.a | head -1)" "$WIN_DEPS/lib/" || true
 
 # 3. the app

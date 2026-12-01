@@ -96,7 +96,7 @@ final class ClockMap {
         lock.lock()
         defer { lock.unlock() }
         guard let o = sessionOffsetUs else { return nil }
-        return Int64(t * 1e6 + o)
+        return clampedUs(t * 1e6 + o)
     }
 
     /// Session µs → recorder µs.
@@ -104,12 +104,18 @@ final class ClockMap {
         lock.lock()
         let o = sessionOffsetUs ?? 0
         lock.unlock()
-        return Int64(Double(s) - o - epochHost * 1e6)
+        return clampedUs(Double(s) - o - epochHost * 1e6)
     }
 
     /// Host seconds → recorder µs.
     func recorderUs(host t: Double) -> Int64 {
-        Int64((t - epochHost) * 1e6)
+        clampedUs((t - epochHost) * 1e6)
+    }
+
+    /// Int64(Double) traps out of range: a time from a host's bad stamp is clamped instead.
+    private func clampedUs(_ d: Double) -> Int64 {
+        guard d.isFinite else { return 0 }
+        return Int64(min(max(d, -9.2e18), 9.2e18))
     }
 }
 

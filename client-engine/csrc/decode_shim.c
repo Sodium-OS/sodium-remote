@@ -358,6 +358,11 @@ int rc_dec_open(int codec, int hw, rc_dec **out, char *backend, int backend_len,
     d->out = av_frame_alloc();
     d->tmp = av_frame_alloc();
     d->sw = av_frame_alloc();
+    if (!d->pkt || !d->out || !d->tmp || !d->sw) {
+        set_err(err, errlen, "allocating the decoder's packet and frames", AVERROR(ENOMEM));
+        rc_dec_close(d);
+        return AVERROR(ENOMEM);
+    }
     enum AVHWDeviceType order[3];
     int n = 0;
     switch (hw) {

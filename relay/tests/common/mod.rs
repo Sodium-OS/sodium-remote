@@ -83,6 +83,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Dev<S> {
         Self::auth_with(ws, key, &signer, role).await
     }
 
+    /// The WebSocket itself, for a test that writes raw frames.
+    pub fn into_ws(self) -> WebSocketStream<S> {
+        self.ws
+    }
+
     async fn send(&mut self, v: &Value) {
         self.ws.send(Message::Text(v.to_string().into())).await.expect("send");
     }

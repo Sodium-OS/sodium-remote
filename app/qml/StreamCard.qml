@@ -71,6 +71,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: card.title !== ""
                     text: card.title
+                    textItem.textFormat: Text.PlainText
                     style: "dialogTitle"
                     color: Theme.text
                 }
@@ -78,6 +79,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: card.text !== ""
                     text: card.text
+                    textFormat: Text.PlainText
                     style: "message"
                     color: Theme.text2
                     wrapMode: Text.Wrap

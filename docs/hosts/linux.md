@@ -1,6 +1,6 @@
 # Hosting on other Linux desktops
 
-A Linux computer running GNOME or KDE Plasma 6 on Wayland can be controlled by any paired Sodium Remote client. The host uses the desktop's own screen-sharing permission, the same one video-call apps ask for, so the desktop asks before anything is shared. Version 0.2.3 is a preview: the Linux host has so far been tested only in virtual machines (GNOME 49 and KDE Plasma 6.8). The Sodium Remote app has a **This computer** page for it; the host also runs from the command line.
+A Linux computer running GNOME or KDE Plasma 6 on Wayland can be controlled by any paired Sodium Remote client. The host uses the desktop's own screen-sharing permission, the same one video-call apps ask for, so the desktop asks before anything is shared. Version 0.2.4 is a preview: the Linux host has so far been tested only in virtual machines (GNOME 49 and KDE Plasma 6.8). The Sodium Remote app has a **This computer** page for it; the host also runs from the command line.
 
 If you run SodiumOS, it has its own host: see [the SodiumOS page](sodiumos.md).
 
@@ -8,7 +8,7 @@ If you run SodiumOS, it has its own host: see [the SodiumOS page](sodiumos.md).
 
 | | GNOME 46 or later | KDE Plasma 6 | Hyprland, Sway, other wlroots | X11 sessions |
 |---|---|---|---|---|
-| Screen | Yes | Yes | Not in 0.1 | Not in 0.1 |
+| Screen | Yes | Yes | Not yet | Not yet |
 | Mouse and keyboard | Yes, if allowed in the dialog | Yes | | |
 | Clipboard (text, HTML, images) | Yes | Yes | | |
 | Sound | Yes | Yes | | |
@@ -62,7 +62,7 @@ While a client is connected the desktop shows that the screen is being shared.
 
 ## Limits
 
-- **Desktops.** Only GNOME and KDE Plasma 6 on Wayland. Hyprland, Sway and other wlroots compositors, X11 sessions and the sign-in screen are not supported in 0.1.
+- **Desktops.** Only GNOME and KDE Plasma 6 on Wayland. Hyprland, Sway and other wlroots compositors, X11 sessions and the sign-in screen are not supported yet.
 - **Lock screen.** On GNOME locking the computer ends the session: the other computer shows "is locked" with "Unlock it at that computer, then reconnect.", and a connection to a locked computer gets the same card. The permission you gave and the saved choice stay, so reconnecting after unlocking needs no dialog. On KDE the session continues and shows the lock screen; a paired device can unlock it by typing your account password (it shows on the monitor). Nobody can connect before you sign in on either.
 - **No pinch to zoom.**
 - **Text.** On GNOME only characters on the computer's keyboard layout can be typed from the other computer (an input method's é, ñ or Chinese, Japanese and Korean text is dropped); KDE types any character. Workaround on GNOME: copy the text on the other computer and paste it; the clipboard works from the other computer to GNOME. The app's Limits list says the same on GNOME.
