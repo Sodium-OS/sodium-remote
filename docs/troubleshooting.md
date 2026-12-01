@@ -97,7 +97,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Do I need to open a port on my router?** No. Sodium Remote connects directly on a local network or by address, uses hole punching to get through home routers, and falls back to an encrypted relay when no direct path exists.
 
-**Do I need a server?** Not on your own network, or when you connect by address: computers talk to each other directly. To find and reach your computers from anywhere, point Sodium Remote at a server you run yourself. A hosted relay service at remote.sodiumos.com is planned; until then, use your own server or connect on your network or by address.
+**Do I need a server?** Not on your own network, or when you connect by address: computers talk to each other directly. To find and reach your computers from anywhere, point Sodium Remote at a server you run yourself. Or sign in to Sodium SmartRoute, our hosted solution, in the Windows and Mac downloads.
 
 **How is it different from VNC or RDP?** VNC and RDP send screen updates over a reliable connection. Sodium Remote sends hardware-encoded video over its own UDP protocol with error correction, draws the cursor on your side and adapts quality on every frame, which keeps latency low on imperfect networks.
 

@@ -71,7 +71,7 @@ When someone is connected to your computer, an indicator shows who ("… is cont
 
 ## Servers: finding computers away from home
 
-On your own network, and by address, you don't need a server. To find and reach your computers from anywhere, point Sodium Remote at a server you run yourself ([self-hosting](self-hosting.md)). A hosted relay service at remote.sodiumos.com is planned; until then, use your own server or connect on your network or by address.
+On your own network, and by address, you don't need a server. To find and reach your computers from anywhere, point Sodium Remote at a server you run yourself ([self-hosting](self-hosting.md)). The Windows and Mac downloads also include Sodium SmartRoute, our hosted solution: sign in and no server of your own is needed.
 
 In **Settings › Server**:
 

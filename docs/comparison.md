@@ -15,7 +15,7 @@ What Sodium Remote is and isn't, and when another program may suit you better. F
 
 Version 0.2.4 is a preview ([status and known limits](../README.md#status-and-known-limits)).
 
-- **No hosted service.** A hosted relay service at remote.sodiumos.com is planned. Until then, away from your network you need a server of your own.
+- **Hosted service.** Sodium SmartRoute, our hosted solution, is in the Windows and Mac downloads. Builds from this source reach computers away from your network through a server of your own.
 - **No phone or tablet apps.** The clients are for Windows, macOS and Linux.
 - **No file transfer.** The clipboard carries text, HTML and images both ways; files can't be sent or dropped onto the stream.
 - **One controller at a time.** A second paired device that connects takes the session over ([user guide](user-guide.md)).

@@ -1,6 +1,6 @@
 # Self-hosting
 
-Away from your own network, Sodium Remote's computers find each other through a **rendezvous server** and fall back to a **relay**. You can run both on one small server you own. A hosted relay service at remote.sodiumos.com is planned; until then, use your own server or connect on your network or by address.
+Away from your own network, Sodium Remote's computers find each other through a **rendezvous server** and fall back to a **relay**. You can run both on one small server you own. The Windows and Mac downloads also include Sodium SmartRoute, our hosted solution, which needs no server of your own.
 
 The server and its deploy scripts are in the repository's `relay/` directory.
 

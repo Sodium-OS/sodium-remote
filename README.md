@@ -38,7 +38,7 @@
 Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 14 or later and Linux, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
 
 > [!NOTE]
-> **Version 0.2.4 is a preview.** Windows has been tested on one real PC and in virtual machines, the generic Linux host in virtual machines only, and there is no hosted relay service yet. See [Status and known limits](#status-and-known-limits).
+> **Version 0.2.4 is a preview.** Windows has been tested on one real PC and in virtual machines, and the generic Linux host in virtual machines only. See [Status and known limits](#status-and-known-limits).
 
 ## What it does
 
@@ -197,7 +197,7 @@ Sodium Remote picks the path that works, in this order of preference:
 - **Hole punching.** Through home routers, directly, with no port forwarding.
 - **A relay**, when no direct path exists: an encrypted TURN relay on a server you run.
 
-A hosted relay service at remote.sodiumos.com is planned; until then, use your own server or connect on your network or by address.
+The Windows and Mac downloads include **Sodium SmartRoute**, our hosted solution: sign in, and your computers reach each other from anywhere with no server of your own. Or use your own server, or connect on your network or by address.
 
 The details, including ports and firewalls, are in [docs/networking.md](docs/networking.md).
 
@@ -248,7 +248,6 @@ Version 0.2.4 is a preview.
 - Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet.
 - The Windows build is not signed, and there is no signed macOS build yet.
 - On a Windows host, **Match the display to the connecting computer** is off by default. Turning it on installs Sodium Remote's own display driver and adds its self-signed signing certificate to the computer's Trusted Root Certification Authorities and Trusted Publishers stores, after an administrator prompt. Turning it off removes both. See [hosting on Windows](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer).
-- There is no hosted relay service yet.
 - No automatic updates.
 - The interface is available in ten languages; translations are reviewed over time, so wording can still change.
 

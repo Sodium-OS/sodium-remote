@@ -20,7 +20,7 @@ The choices that shape Sodium Remote, and what they cost. Outcomes only: each is
 - **You can run the whole thing.** The server and its deploy scripts are open source and generic: no built-in names, ports are parameters, TLS from a public CA or a private one.
 - **Enrolment by token by default.** A host registers with a short-lived token or an allowlist, so a public server isn't a free relay.
 - **Additive API.** The rendezvous API only grows. Control versions are negotiated by range, and every release speaks the previous one too ([compatibility](compatibility.md)).
-- **A hosted relay service is planned and separate.** The software has no billing or account system; hooks for quotas exist and are off. See [LICENSING.md](../LICENSING.md).
+- **The hosted service, Sodium SmartRoute, is separate.** The software has no billing or account system; hooks for quotas exist and are off. See [LICENSING.md](../LICENSING.md).
 
 ## Video and input
 

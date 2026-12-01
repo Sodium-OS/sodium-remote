@@ -49,7 +49,7 @@ Unknown keys inside `[server]` are an error, so a typo is noticed. A file withou
 
 You can write it by hand, or **import a link**: opening a `sodium-remote://server?url=…&ca=…&token=…` link (or pasting it in Settings › Server) writes `server.toml` (and the CA as `server-ca.pem`, beside it, mode 0600) after the app asks you to trust the CA. See [self-hosting](self-hosting.md#connecting-devices).
 
-A server named `remote.sodiumos.com` (the planned hosted service) is trusted through the public CA system without a CA prompt, and shown as "Sodium Remote service". Nothing contacts it unless a link or file names it.
+A server named `remote.sodiumos.com` (Sodium SmartRoute, our hosted solution) is trusted through the public CA system without a CA prompt, and shown as "Sodium Remote service". Nothing contacts it unless a link or file names it.
 
 ## `networks.toml`
 

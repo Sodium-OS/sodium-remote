@@ -42,7 +42,7 @@
 Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 11、macOS 14 及以上版本和 Linux，可以完全自建服务器，可作为 RustDesk、TeamViewer、AnyDesk、Parsec、Chrome 远程桌面以及 Moonlight + Sunshine 的替代方案。两台电脑用六位配对码配对，会话端到端加密（Noise IK + ChaCha20-Poly1305）；局域网内或知道地址时直接连接，跨网络时先打洞直连，打不通再走你自己服务器上的中继。软件不发送任何遥测数据。
 
 > [!NOTE]
-> **0.2.4 是预览版。** Windows 已在一台实体 PC 和虚拟机中测试过，其他 Linux 桌面上的被控端只在虚拟机中测试过；目前也还没有官方托管的中继服务。详见[现状与已知限制](#现状与已知限制)。
+> **0.2.4 是预览版。** Windows 已在一台实体 PC 和虚拟机中测试过，其他 Linux 桌面上的被控端只在虚拟机中测试过。详见[现状与已知限制](#现状与已知限制)。
 
 ## 它能做什么
 
@@ -199,7 +199,7 @@ Sodium Remote 会自动选择能走通的路径，优先顺序如下：
 - **打洞（NAT 穿透）**：穿过家用路由器直接连接，不需要端口转发。
 - **中继**：找不到直连路径时，走你自己服务器上的加密 TURN 中继。
 
-官方托管的中继服务（remote.sodiumos.com）正在计划中；在那之前，请使用自己的服务器，或在局域网内、通过地址连接。
+Windows 和 Mac 安装包自带我们的托管服务**全球智联（Sodium SmartRoute）**：登录后，你的电脑在任何地方都能互相连接，不需要自建服务器。也可以使用自建服务器，或在局域网内、通过地址连接。
 
 端口、防火墙等细节见 [docs/networking.md](docs/networking.md)。
 
@@ -250,7 +250,6 @@ Rust 工作区在仓库根目录，Linux 和 Windows 的 Qt 应用在 `app/`，M
 - 以其他 Linux 桌面作为被控端，支持 Wayland 下的 GNOME 和 KDE Plasma 6，目前只在虚拟机中测试过。Hyprland、Sway、X11 会话和登录界面暂不支持。
 - Windows 版和 macOS 版都还没有签名。
 - 在 Windows 被控端上，**使显示器与连接的电脑匹配** 默认关闭。打开它会安装 Sodium Remote 自己的显示驱动，并把它的自签名签名证书加入这台电脑的“受信任的根证书颁发机构”和“受信任的发布者”证书存储，期间会弹出管理员权限提示。关闭时两者都会被移除。见 [Windows 被控端说明](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer)。
-- 还没有官方托管的中继服务。
 - 没有自动更新。
 - 界面支持十种语言；翻译会持续校对，措辞仍可能调整。
 
