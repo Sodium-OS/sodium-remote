@@ -27,6 +27,7 @@ anyhow = "1"
 png = "0.17"
 tokio = { version = "1", features = ["rt"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+yuv = "0.8.21"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.61"

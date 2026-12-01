@@ -43,6 +43,7 @@ The Mac app is on the release for the first time, as a disk image that is **not 
 - **A reconnect no longer rewrites a server's whole state file.**
 - **The pills on a computer's picture in the light theme.** Online, Asleep and the system's name were dark text on a dark pill; on the light theme the pill is light again.
 - **"On this network" under your computers.** With computers paired, the list of computers nearby sits at the left under them instead of centred on its own.
+- **The Windows client on a PC without a GPU uses far less CPU.** With the software renderer (WARP) every frame's colour conversion and clear ran on the CPU's worker threads, over 1.5 cores at 1080p. The picture is now converted with SIMD and copied straight into the window, and only the bars around it are cleared.
 
 ## [0.2.3] - 2026-11-29
 

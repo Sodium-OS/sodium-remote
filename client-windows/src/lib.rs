@@ -5,6 +5,7 @@
 //! (main.rs) is a CLI on it; the Qt app (remote-qt) runs the same window as a child of its own
 //! (`embed`, docs/reference/client-app.md).
 
+pub mod cpu_yuv;
 pub mod scancode;
 
 #[cfg(windows)]
