@@ -216,6 +216,7 @@ Rectangle {
         }
         Text {
             text: Remote.hostName
+            textFormat: Text.PlainText
             font: Theme.font("windowTitle")
             color: Theme.text
             elide: Text.ElideRight // a computer's own name is user content

@@ -31,6 +31,8 @@ jobs:
       mac: ${{ steps.mac.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: The tag, the workspace version and the changelog agree
         id: version
@@ -94,80 +96,25 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Restore the Cargo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: windows-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: windows-cargo-
-
-      # The same caches and steps as ci.yml's Windows job (the keys are the hashes of the scripts, so a CI run warms them).
-      - name: Restore the dependency prefix (FFmpeg, Opus, ICU)
-        id: deps
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/win-deps
-            !build/win-deps/work
-          key: win-deps-${{ hashFiles('packaging/windows/build-deps.sh', 'packaging/windows/build-icu.sh', 'packaging/windows/env.sh') }}
+      # The same steps as ci.yml's Windows job, from a cold start: nothing that ships is restored from a cache, since any
+      # workflow run on main can write the cache entries a tag's run would read. The sources are checked against their
+      # pins as they are fetched.
       - name: Build FFmpeg, Opus and the codec headers
         run: packaging/windows/build-deps.sh
       - name: Build ICU
         run: packaging/windows/build-icu.sh
-      - name: Save the dependency prefix
-        if: always() && steps.deps.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/win-deps
-            !build/win-deps/work
-          key: ${{ steps.deps.outputs.cache-primary-key }}
-
-      - name: Restore Qt for Windows (official build, for two run-time DLLs)
-        id: qtofficial
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/qt-win
-          key: qt-win-${{ hashFiles('packaging/windows/fetch-qt.sh') }}
       - name: Fetch Qt for Windows
         run: packaging/windows/fetch-qt.sh
-      - name: Save Qt for Windows
-        if: always() && steps.qtofficial.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/qt-win
-          key: ${{ steps.qtofficial.outputs.cache-primary-key }}
-
-      - name: Restore Qt built on UCRT
-        id: qtucrt
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: qt-win-ucrt-${{ hashFiles('packaging/windows/build-qt-ucrt.sh', 'packaging/windows/toolchain-mingw.cmake') }}
       - name: Build Qt on UCRT
         run: |
           packaging/windows/build-qt-ucrt.sh
           cp build/qt-win/6.12.1/mingw_64/opengl32sw.dll build/qt-win-ucrt/6.12.1/
           echo "QT_WIN_ROOT=$GITHUB_WORKSPACE/build/qt-win-ucrt/6.12.1" >> "$GITHUB_ENV"
-      - name: Save Qt built on UCRT
-        if: always() && steps.qtucrt.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: ${{ steps.qtucrt.outputs.cache-primary-key }}
-
       # stage-app.sh also writes THIRD-PARTY-NOTICES.md (cargo-about's Rust list, then the full text of every license in
       # licenses/) and fails when a shipped DLL has no license text (package-licenses.py check).
       # The matched display's driver is signed outside CI (the key never leaves the maintainer's PC) and committed as
@@ -225,6 +172,8 @@ jobs:
       - name: Install tools
         run: pacman -Syu --noconfirm --needed base-devel git rustup cargo-about
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trust the checkout
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -264,6 +213,8 @@ jobs:
       IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Rust and cargo-about
         run: |
           rustup default stable
@@ -274,6 +225,11 @@ jobs:
           mkdir -p build
           cargo about generate --locked about.hbs --manifest-path host-desktop/Cargo.toml --target aarch64-apple-darwin \
             --output-file build/THIRD-PARTY-NOTICES-mac.md
+      # Built with an ad-hoc signature first, so no build script or compiler runs while the Developer ID key is in a keychain.
+      - name: Build
+        working-directory: client-mac
+        run: REMOTE_NOTICES="$GITHUB_WORKSPACE/build/THIRD-PARTY-NOTICES-mac.md" ./build-app.sh
+      # The key is imported not extractable (-x) and usable by codesign only (-T), just for the signing below.
       - name: Import the signing certificate
         env:
           CERT: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
@@ -285,14 +241,13 @@ jobs:
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$pw" "$keychain"
           echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -x -T /usr/bin/codesign -f pkcs12 -k "$keychain"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$keychain"
           security list-keychains -d user -s "$keychain" login.keychain-db
           rm "$RUNNER_TEMP/cert.p12"
-      - name: Build, sign (hardened runtime) and make the disk image
+      - name: Sign (hardened runtime) and make the disk image
         working-directory: client-mac
         run: |
-          REMOTE_SIGN_IDENTITY="$IDENTITY" REMOTE_NOTICES="$GITHUB_WORKSPACE/build/THIRD-PARTY-NOTICES-mac.md" ./build-app.sh
           app="build/Sodium Remote.app"
           codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
@@ -300,6 +255,9 @@ jobs:
           dmg="$GITHUB_WORKSPACE/dist/Sodium-Remote-$VERSION.dmg"
           hdiutil create -volname "Sodium Remote" -srcfolder "$app" -ov -format UDZO "$dmg"
           codesign --force --timestamp --sign "$IDENTITY" "$dmg"
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
       - name: Notarize and staple
         env:
           NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
@@ -330,6 +288,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*

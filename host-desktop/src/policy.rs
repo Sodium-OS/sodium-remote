@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Ning Bao
 //! The host's small rules, pure so they are tested on any OS: the codec, the
 //! stream size, the refresh after stillness and the encoder's rate,
-//! and pointer coordinates.
+//! pointer coordinates, and the size of a clipboard image.
 
 use std::time::{Duration, Instant};
 
-use remote_core::msg::{Codec, CodecChoice, DecodeSupport};
+use remote_core::msg::{Codec, CodecChoice, DecodeSupport, InputEvent};
 
 use crate::backend::EncoderCaps;
 
@@ -212,6 +212,19 @@ pub fn stream_to_display(x: f64, y: f64, stream: (u32, u32), display: (u32, u32)
     ((x * sx).clamp(0.0, display.0 as f64 - 1.0), (y * sy).clamp(0.0, display.1 as f64 - 1.0))
 }
 
+/// The client's event has only finite numbers. A NaN or an infinity would reach the OS as
+/// nonsense or stay in a backend's sums (Windows' wheel remainder) for the rest of the session.
+pub fn finite(ev: &InputEvent) -> bool {
+    let all = |v: &[f64]| v.iter().all(|v| v.is_finite());
+    match *ev {
+        InputEvent::PointerAbs { x, y } => all(&[x, y]),
+        InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => all(&[dx, dy, dx_unaccel, dy_unaccel]),
+        InputEvent::Axis { value, .. } => value.is_finite(),
+        InputEvent::Gesture { dx, dy, scale, rotation, .. } => all(&[dx, dy, scale, rotation]),
+        _ => true,
+    }
+}
+
 /// A pixel of the virtual desktop (`left`, `top`, `width`, `height`: all displays'
 /// bounding box) → `SendInput`'s `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`
 /// units, 0..=65535 on each axis. Windows maps a unit `d` back to `left + d * width /
@@ -225,9 +238,32 @@ pub fn virtual_desk_abs(x: i32, y: i32, left: i32, top: i32, width: i32, height:
     (f(x, left, width), f(y, top, height))
 }
 
+/// A PNG's reader, its output 8-bit samples (`normalize_to_color8`), when its pixels at
+/// 4 bytes each fit in `max` bytes. The size is the header's, checked before the caller
+/// allocates `output_buffer_size()`: a small file can claim a huge picture.
+pub fn png_reader(data: &[u8], max: usize) -> Option<png::Reader<std::io::Cursor<&[u8]>>> {
+    let mut dec = png::Decoder::new_with_limits(std::io::Cursor::new(data), png::Limits { bytes: max });
+    dec.set_transformations(png::Transformations::normalize_to_color8());
+    let reader = dec.read_info().ok()?;
+    let (w, h) = (reader.info().width as usize, reader.info().height as usize);
+    let fits = w > 0 && h > 0 && w.checked_mul(h)?.checked_mul(4)? <= max && reader.output_buffer_size() <= max;
+    fits.then_some(reader)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nan_or_an_infinity_from_the_client_is_dropped() {
+        use remote_core::msg::{Axis, AxisSource};
+        let axis = |value| InputEvent::Axis { source: AxisSource::Finger, axis: Axis::Vertical, value, value120: 0, stop: false, more: false };
+        assert!(finite(&axis(-3.5)));
+        assert!(!finite(&axis(f64::NAN)));
+        assert!(!finite(&InputEvent::PointerAbs { x: 10.0, y: f64::INFINITY }));
+        assert!(!finite(&InputEvent::PointerRel { dx: 1.0, dy: 1.0, dx_unaccel: f64::NEG_INFINITY, dy_unaccel: 1.0 }));
+        assert!(finite(&InputEvent::ReleaseAll));
+    }
 
     #[test]
     fn the_stream_follows_the_window_without_upscaling() {
@@ -368,5 +404,38 @@ mod tests {
         // Stream pixels on a stream scaled to half the display.
         assert_eq!(stream_to_display(960.0, 540.0, (1920, 1080), (3840, 2160)), (1920.0, 1080.0));
         assert_eq!(stream_to_display(5000.0, -3.0, (1920, 1080), (1920, 1080)), (1919.0, 0.0));
+    }
+
+    /// A PNG of `w` x `h`: its pixels when `pixels`, else only its header and a stub
+    /// IDAT (a few bytes that claim any size).
+    fn png_of(w: u32, h: u32, pixels: bool) -> Vec<u8> {
+        let mut out = vec![];
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut writer = enc.write_header().unwrap();
+        if pixels {
+            writer.write_image_data(&vec![7; (w * h * 4) as usize]).unwrap();
+        } else {
+            writer.write_chunk(png::chunk::IDAT, &[0x78, 0x9c, 0x03, 0x00]).unwrap();
+        }
+        drop(writer);
+        out
+    }
+
+    #[test]
+    fn a_clipboard_png_is_sized_by_its_header_first() {
+        // The pixels fit exactly; one more row doesn't.
+        let fits = png_of(2, 2, true);
+        let mut reader = png_reader(&fits, 16).unwrap();
+        let mut buf = vec![0; reader.output_buffer_size()];
+        assert_eq!(reader.next_frame(&mut buf).unwrap().buffer_size(), 16);
+        assert!(png_reader(&png_of(2, 3, true), 16).is_none());
+        // A file of a few dozen bytes that claims 60000 x 60000: its header reads, and it is
+        // refused before any buffer.
+        let bomb = png_of(60000, 60000, false);
+        assert!(bomb.len() < 100);
+        assert!(png_reader(&bomb, usize::MAX).is_some());
+        assert!(png_reader(&bomb, remote_core::msg::CLIPBOARD_MAX).is_none());
     }
 }

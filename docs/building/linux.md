@@ -68,7 +68,7 @@ The translations are not built by CMake: `i18n/i18n.sh release` makes `build/i18
 
 ## Arch Linux package
 
-`packaging/arch/PKGBUILD` builds two packages with the system's Qt, FFmpeg and PipeWire: `sodium-remote` (the app, its desktop entry, icon, translations and notices) and `sodium-remote-server` (the rendezvous server, a systemd unit, `/etc/sodium-remote-server/server.env`). It builds from the release's source tarball, which holds the tracked files plus the third-party notices:
+`packaging/arch/PKGBUILD` builds three packages with the system's Qt, FFmpeg and PipeWire: `sodium-remote` (the app, its desktop entry, icon, translations and notices), `sodium-remote-server` (the rendezvous server, a systemd unit, `/etc/sodium-remote-server/server.env`) and `sodium-remote-sodiumos` (the SodiumOS host, `remoted`, with its user unit and the input-method add-on; see [the SodiumOS host page](../hosts/sodiumos.md)). It builds from the release's source tarball, which holds the tracked files plus the third-party notices:
 
 ```sh
 # from a release: download PKGBUILD and sodium-remote-<version>.tar.gz into one folder, then

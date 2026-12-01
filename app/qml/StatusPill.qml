@@ -14,7 +14,9 @@ Rectangle {
     implicitWidth: chip.implicitWidth
     implicitHeight: chip.implicitHeight
     radius: height / 2
-    color: Qt.rgba(26 / 255, 28 / 255, 38 / 255, 0.84)
+    // The board's wrap is drawn on the dark theme; on the light one the chip's ink is dark, so the wrap is the light
+    // surface, as in 0.1.0.
+    color: Theme.dark ? Qt.rgba(26 / 255, 28 / 255, 38 / 255, 0.84) : Qt.rgba(Theme.surfaceSolid.r, Theme.surfaceSolid.g, Theme.surfaceSolid.b, 0.88)
 
     StatusChip {
         id: chip

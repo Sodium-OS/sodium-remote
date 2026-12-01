@@ -238,7 +238,7 @@ final class VideoDecoder: VideoSink {
         }
 
         // The frame's life on the recorder's clock.
-        let toRec = { (s: UInt64) -> Int64 in self.clock.recorderUs(session: Int64(s)) }
+        let toRec = { (s: UInt64) -> Int64 in self.clock.recorderUs(session: Int64(clamping: s)) }
         var rec = FrameRec(frameId: f.frameId, keyframe: f.keyframe, bytes: f.data.count, firstPkt: toRec(f.firstArrivalUs),
                            lastPkt: toRec(f.lastArrivalUs), decodeStart: clock.recorderUs(host: decodeStartHost),
                            decoded: clock.recorderUs(host: decodedHost), ready: clock.recorderUs(host: frame.readyHost))
@@ -246,9 +246,9 @@ final class VideoDecoder: VideoSink {
             let sendRec = clock.recorderUs(session: local)
             rec.send = sendRec
             let meta = FrameMeta.decode([UInt8](f.meta))
-            if let s = meta.stamps {
-                // Host clock minus ours, through the frame's own send time.
-                rec.setHost(s, offsetUs: Int64(f.sendUs) - sendRec)
+            if let s = meta.stamps, let sent = Int64(exactly: f.sendUs) {
+                // Host clock minus ours, through the frame's own send time (a send time past Int64 leaves the stamps out).
+                rec.setHost(s, offsetUs: sent &- sendRec)
             }
         }
         lock.lock()

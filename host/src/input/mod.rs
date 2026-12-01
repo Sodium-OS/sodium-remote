@@ -56,6 +56,7 @@ pub const BTN_RIGHT: u32 = 0x111;
 pub const BTN_MIDDLE: u32 = 0x112;
 pub const BTN_SIDE: u32 = 0x113;
 pub const BTN_EXTRA: u32 = 0x114;
+pub const BTN_TASK: u32 = 0x117;
 
 /// The terminals `KeyCondition::Terminal` means: kitty (also
 /// SodiumOS's terminal), foot, Alacritty, wezterm and ghostty.
@@ -95,6 +96,18 @@ impl KeyMapper {
 /// nothing here.
 pub fn to_plugin(ev: &InputEvent, t_ns: u64, keys: &mut KeyMapper, class: &str) -> Vec<PluginInput> {
     let mut out = Vec::with_capacity(2);
+    // A NaN or an infinity from the client doesn't reach the compositor.
+    let finite = |v: &[f64]| v.iter().all(|v| v.is_finite());
+    let numbers_ok = match *ev {
+        InputEvent::PointerAbs { x, y } => finite(&[x, y]),
+        InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => finite(&[dx, dy, dx_unaccel, dy_unaccel]),
+        InputEvent::Axis { value, .. } => value.is_finite(),
+        InputEvent::Gesture { dx, dy, scale, rotation, .. } => finite(&[dx, dy, scale, rotation]),
+        _ => true,
+    };
+    if !numbers_ok {
+        return out;
+    }
     match *ev {
         InputEvent::PointerAbs { x, y } => out.push(PluginInput::PointerAbs { x, y, t_ns }),
         InputEvent::PointerRel { dx, dy, dx_unaccel, dy_unaccel } => {
@@ -108,7 +121,9 @@ pub fn to_plugin(ev: &InputEvent, t_ns: u64, keys: &mut KeyMapper, class: &str) 
                 // Mac buttons 3 and 4 are Back and Forward: libinput's BTN_SIDE and BTN_EXTRA.
                 msg::Button::Back => BTN_SIDE,
                 msg::Button::Forward => BTN_EXTRA,
-                msg::Button::Other(code) => code,
+                // A mouse button's code only, never a key's or another device's.
+                msg::Button::Other(code) if (BTN_LEFT..=BTN_TASK).contains(&code) => code,
+                msg::Button::Other(_) => return out,
             };
             out.push(PluginInput::Button { button, pressed: down, t_ns })
         }
@@ -242,6 +257,23 @@ mod tests {
     const KEY_HOME: u32 = 102;
     const KEY_TAB: u32 = 15;
     const KEY_BACKSPACE: u32 = 14;
+
+    #[test]
+    fn only_mouse_buttons_reach_the_plugin() {
+        let mut m = KeyMapper::default();
+        let press = |m: &mut KeyMapper, code| to_plugin(&InputEvent::Button { button: msg::Button::Other(code), down: true }, 0, m, "");
+        assert!(matches!(press(&mut m, BTN_TASK)[..], [PluginInput::Button { button: BTN_TASK, pressed: true, .. }]));
+        // The next code (a joystick's trigger) and KEY_A: nothing.
+        assert!(press(&mut m, BTN_TASK + 1).is_empty());
+        assert!(press(&mut m, 30).is_empty());
+    }
+
+    #[test]
+    fn a_nan_from_the_client_reaches_nothing() {
+        let mut m = KeyMapper::default();
+        assert_eq!(to_plugin(&InputEvent::PointerAbs { x: 3.0, y: 4.0 }, 0, &mut m, "").len(), 1);
+        assert!(to_plugin(&InputEvent::PointerAbs { x: f64::NAN, y: 4.0 }, 0, &mut m, "").is_empty());
+    }
 
     #[test]
     fn the_mac_table_juggles_modifiers_by_focus() {

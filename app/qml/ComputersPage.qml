@@ -148,11 +148,12 @@ Item {
                 }
             }
 
-            // Computers nearby that aren't paired yet: one grouped card, 520 at most, centred.
+            // Computers nearby that aren't paired yet: one grouped card, 520 at most, centred under the empty state and
+            // at the left under the computers' grid.
             SettingsRowGroup {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 520
-                Layout.alignment: Qt.AlignHCenter
+                Layout.alignment: Remote.computers.count === 0 ? Qt.AlignHCenter : Qt.AlignLeft
                 visible: Remote.nearby.count > 0
                 title: qsTr("On this network")
                 ColumnLayout {

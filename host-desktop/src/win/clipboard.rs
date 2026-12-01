@@ -12,7 +12,6 @@
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -492,15 +491,11 @@ fn set_png(png: &[u8]) -> Result<()> {
 
 /// A PNG as a bottom-up 32-bit BGRA CF_DIBV5 block.
 fn png_to_dib(data: &[u8]) -> Option<Vec<u8>> {
-    let mut dec = png::Decoder::new(Cursor::new(data));
-    dec.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = dec.read_info().ok()?;
+    // The header's size is checked before its buffer is allocated.
+    let mut reader = crate::policy::png_reader(data, MAX_BYTES)?;
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let (w, h) = (info.width as usize, info.height as usize);
-    if w == 0 || h == 0 || w.checked_mul(h)? * 4 > MAX_BYTES {
-        return None;
-    }
     let src = &buf[..info.buffer_size()];
     let rgba = |i: usize| -> [u8; 4] {
         match info.color_type {

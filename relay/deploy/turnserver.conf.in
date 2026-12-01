@@ -61,7 +61,8 @@ permission-lifetime=300
 # reserved space, so the relay can't reach the server's own networks (VPC, VPN) or loopback services.
 # coturn still grants its own relay address (@PRIVATE_IP@) whatever this list says
 # (it's where relay-to-relay traffic goes); the nft guard (relay-guard.nft) lets the
-# turnserver user reach only the relay ports (@MIN_PORT@-@MAX_PORT@) there.
+# turnserver user reach only the relay ports (@MIN_PORT@-@MAX_PORT@) there and at the
+# public address.
 denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
 denied-peer-ip=100.64.0.0-100.127.255.255

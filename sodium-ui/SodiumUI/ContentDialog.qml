@@ -207,6 +207,7 @@ T.Dialog {
                     WrappedLabel {
                         Layout.fillWidth: true
                         text: control.title
+                        textItem.textFormat: Text.PlainText
                         style: "dialogTitle"
                         color: Theme.text
                         Accessible.role: Accessible.Heading
@@ -216,6 +217,7 @@ T.Dialog {
                         Layout.topMargin: control.metrics.titleGap
                         visible: control.text !== ""
                         text: control.text
+                        textFormat: Text.PlainText
                         style: "message"
                         color: Theme.text2
                         wrapMode: Text.Wrap

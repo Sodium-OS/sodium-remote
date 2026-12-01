@@ -59,6 +59,7 @@ StreamCard {
                 objectName: "connecting-title"
                 Layout.fillWidth: true
                 text: qsTr("Connecting to %1").arg(card.hostName)
+                textItem.textFormat: Text.PlainText
                 font: Theme.font("heading")
                 color: Theme.text
             }
@@ -68,6 +69,7 @@ StreamCard {
                 visible: card.network !== ""
                 //: Under "Connecting to …": the network this computer is on, for example "From Office Wi-Fi · usually under 2 s"
                 text: qsTr("From %1 · usually under 2 s").arg(card.network)
+                textFormat: Text.PlainText
                 font: Theme.font("caption", { weight: 400 })
                 lineHeight: 16
                 lineHeightMode: Text.FixedHeight
@@ -131,6 +133,7 @@ StreamCard {
                 Text {
                     Layout.fillWidth: true
                     text: step.modelData
+                    textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     font: Theme.font("body", { weight: step.active ? 600 : 400 })
                     color: step.done || step.active ? Theme.text : Theme.text3

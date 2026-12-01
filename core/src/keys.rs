@@ -162,6 +162,10 @@ impl fmt::Debug for DeviceKey {
 /// Named blobs: the device key and the paired devices.
 pub trait Store: Send + Sync {
     fn load(&self, name: &str) -> Option<Vec<u8>>;
+    /// As `load`, telling a blob that isn't there (`Ok(None)`) from one that couldn't be read (`Err`).
+    fn try_load(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        Ok(self.load(name))
+    }
     fn save(&self, name: &str, data: &[u8]) -> io::Result<()>;
     fn remove(&self, name: &str) -> io::Result<()>;
 }
@@ -242,20 +246,30 @@ impl FileStore {
 
 impl Store for FileStore {
     fn load(&self, name: &str) -> Option<Vec<u8>> {
+        self.try_load(name).ok().flatten()
+    }
+
+    fn try_load(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         use crate::keyprotect::{Kind, classify, wrap};
-        let bytes = std::fs::read(self.dir.join(name)).ok()?;
-        let Some(p) = self.protector.as_ref().filter(|_| name == DEVICE_KEY) else { return Some(bytes) };
+        // Only a file that isn't there is `None`: one that can't be read (permissions, a lock) is an
+        // error, so nothing makes a new key or an empty list in its place.
+        let bytes = match std::fs::read(self.dir.join(name)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let Some(p) = self.protector.as_ref().filter(|_| name == DEVICE_KEY) else { return Ok(Some(bytes)) };
         match classify(&bytes) {
             // A blob that does not open (another user, another computer) comes back as it is, so
             // the caller fails on it: never `None`, which would make a new key and lose the identity.
-            Kind::Protected(blob) => Some(p.unprotect(blob).unwrap_or(bytes)),
+            Kind::Protected(blob) => Ok(Some(p.unprotect(blob).unwrap_or(bytes))),
             Kind::Plain => {
                 // A key from before DPAPI: seal it now. The key, so the identity, is the same; if the
                 // rewrite fails the plain file stays and the next start tries again.
                 if let Err(e) = wrap(p.as_ref(), &bytes).and_then(|w| self.write(name, &w)) {
                     eprintln!("sodium-remote: could not protect {name}: {e}");
                 }
-                Some(bytes)
+                Ok(Some(bytes))
             }
         }
     }
@@ -295,7 +309,7 @@ impl Store for MemoryStore {
 
 /// The device key from the store, created (and saved) on first use.
 pub fn load_or_create_device_key(store: &dyn Store) -> io::Result<DeviceKey> {
-    if let Some(b) = store.load(DEVICE_KEY) {
+    if let Some(b) = store.try_load(DEVICE_KEY)? {
         if matches!(crate::keyprotect::classify(&b), crate::keyprotect::Kind::Protected(_)) {
             return Err(io::Error::other("device.key is protected for another Windows user or computer"));
         }
@@ -336,6 +350,15 @@ pub struct Pairings {
 impl Pairings {
     pub fn load(store: &dyn Store) -> Pairings {
         store.load(PAIRED).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    /// As `load`, but a list that can't be read or parsed is an error, never an empty list: one saved
+    /// (or uploaded) over it would lose every pairing.
+    pub fn try_load(store: &dyn Store) -> io::Result<Pairings> {
+        match store.try_load(PAIRED)? {
+            Some(b) => serde_json::from_slice(&b).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{PAIRED}: {e}"))),
+            None => Ok(Pairings::default()),
+        }
     }
 
     pub fn save(&self, store: &dyn Store) -> io::Result<()> {
@@ -425,9 +448,37 @@ pub fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Longest device name kept, in bytes.
+pub const NAME_MAX: usize = 64;
+
+/// A device name as the peer sent it, made fit to save and show: no control or text-direction
+/// characters (which could make "Taken over by" read as something else), trimmed, and at most
+/// `NAME_MAX` bytes, cut on a character boundary.
+pub fn clean_name(name: &str) -> String {
+    let bidi = |c: char| matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    let mut s: String = name.chars().filter(|&c| !c.is_control() && !bidi(c)).collect::<String>().trim().to_string();
+    let mut end = s.len().min(NAME_MAX);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
+    s.trim_end().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_peer_name_loses_control_and_direction_characters_and_is_cut_to_64_bytes() {
+        assert_eq!(clean_name("  MacBook Air\n"), "MacBook Air");
+        assert_eq!(clean_name("PC\u{202E}txt.exe\u{0007}"), "PCtxt.exe");
+        assert_eq!(clean_name("\u{2066}\t\u{2069}"), "");
+        // 63 ASCII bytes and a 3-byte character: cut before the character, not inside it.
+        let long = format!("{}語語", "a".repeat(63));
+        assert_eq!(clean_name(&long), "a".repeat(63));
+        assert_eq!(clean_name(&"é".repeat(100)).len(), NAME_MAX);
+    }
 
     #[test]
     fn the_code_is_40_bits_of_sha256_in_crockford_base32() {
@@ -509,6 +560,27 @@ mod tests {
         // Without a protector (or for another user) a sealed file is an error, never a new key.
         assert!(load_or_create_device_key(&FileStore::with_protector(&dir, None)).is_err());
         assert_eq!(std::fs::read(dir.join(DEVICE_KEY)).unwrap(), on_disk);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_or_list_that_cannot_be_read_is_an_error_never_a_fresh_one() {
+        let dir = std::env::temp_dir().join(format!("remote-unreadable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = FileStore::with_protector(&dir, None);
+        // Nothing there: a new key and an empty list.
+        assert!(Pairings::try_load(&store).unwrap().devices.is_empty());
+        let key = load_or_create_device_key(&store).unwrap();
+        // A key that can't be read (here a directory in its place) is an error and stays as it is.
+        let other = FileStore::with_protector(dir.join("b"), None);
+        std::fs::create_dir_all(dir.join("b").join(DEVICE_KEY)).unwrap();
+        assert!(load_or_create_device_key(&other).is_err());
+        assert!(dir.join("b").join(DEVICE_KEY).is_dir());
+        // A list that doesn't parse is an error, and the file is left alone.
+        std::fs::write(dir.join(PAIRED), b"{ not json").unwrap();
+        assert_eq!(Pairings::try_load(&store).unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read(dir.join(PAIRED)).unwrap(), b"{ not json");
+        assert_eq!(load_or_create_device_key(&store).unwrap().id(), key.id());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

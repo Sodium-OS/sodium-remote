@@ -318,7 +318,8 @@ async fn main() -> anyhow::Result<()> {
     };
     let listener = TcpListener::bind(args.listen).await.with_context(|| format!("binding {}", args.listen))?;
     info!(listen = %args.listen, tls = tls.is_some(), enrol = ?enrol, "listening");
-    server::serve(listener, tls, server::router(hub), shutdown).await;
+    server::serve(listener, tls, server::router(hub.clone()), shutdown).await;
+    hub.flush();
     Ok(())
 }
 
