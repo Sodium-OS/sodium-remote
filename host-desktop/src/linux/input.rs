@@ -34,14 +34,16 @@ const KEY_RIGHTALT: u32 = 100;
 const KEY_ENTER: u32 = 28;
 const KEY_TAB: u32 = 15;
 
-fn button_code(b: Button) -> u32 {
+/// A button's evdev code: a mouse button's only (BTN_LEFT to BTN_TASK), never a key's or
+/// another device's, whatever code the client sent.
+fn button_code(b: Button) -> Option<u32> {
     match b {
-        Button::Left => 0x110,
-        Button::Right => 0x111,
-        Button::Middle => 0x112,
-        Button::Back => 0x113,
-        Button::Forward => 0x114,
-        Button::Other(c) => c,
+        Button::Left => Some(0x110),
+        Button::Right => Some(0x111),
+        Button::Middle => Some(0x112),
+        Button::Back => Some(0x113),
+        Button::Forward => Some(0x114),
+        Button::Other(c) => (0x110..=0x117).contains(&c).then_some(c),
     }
 }
 
@@ -487,7 +489,11 @@ impl Input for PortalInput {
             InputOut::Text(t) => self.text(&a, &t),
             InputOut::PointerAbs { x, y, .. } => self.pointer_abs(&a, x, y),
             InputOut::PointerRel { dx, dy } => self.pointer_rel(&a, dx, dy),
-            InputOut::Button { button, down } => self.button(&a, button_code(button), down),
+            InputOut::Button { button, down } => {
+                if let Some(code) = button_code(button) {
+                    self.button(&a, code, down);
+                }
+            }
             InputOut::Axis { source, axis, value, value120, stop, more } => self.axis(&a, source, axis, value, value120, stop, more),
             InputOut::Zoom { .. } => {
                 if self.warned.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
@@ -503,6 +509,16 @@ impl Input for PortalInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_mouse_buttons_are_pressed() {
+        assert_eq!(button_code(Button::Back), Some(0x113));
+        assert_eq!(button_code(Button::Other(0x117)), Some(0x117));
+        // BTN_TASK's neighbours: a joystick's trigger, a numbered button; and KEY_A.
+        assert_eq!(button_code(Button::Other(0x118)), None);
+        assert_eq!(button_code(Button::Other(0x10f)), None);
+        assert_eq!(button_code(Button::Other(30)), None);
+    }
 
     fn area(x: f64, y: f64, w: f64, h: f64, id: &str) -> Area {
         Area { x, y, w, h, mapping_id: Some(id.into()) }
