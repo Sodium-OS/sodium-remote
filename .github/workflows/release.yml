@@ -115,9 +115,11 @@ jobs:
         run: packaging/windows/build-icu.sh
       - name: Fetch Qt for Windows
         run: packaging/windows/fetch-qt.sh
-      - name: Build Qt on UCRT
+      # Qt is compiled once by a maintainer (build-qt-ucrt.sh from its pinned sources) and served from our server; the
+      # archive's SHA-256 is pinned in qt-ucrt-prebuilt.sh, so only that exact build is unpacked.
+      - name: Qt for Windows on UCRT (prebuilt, pinned)
         run: |
-          packaging/windows/build-qt-ucrt.sh
+          packaging/windows/qt-ucrt-prebuilt.sh fetch
           cp build/qt-win/6.12.1/mingw_64/opengl32sw.dll build/qt-win-ucrt/6.12.1/
           echo "QT_WIN_ROOT=$GITHUB_WORKSPACE/build/qt-win-ucrt/6.12.1" >> "$GITHUB_ENV"
       # stage-app.sh also writes THIRD-PARTY-NOTICES.md (cargo-about's Rust list, then the full text of every license in

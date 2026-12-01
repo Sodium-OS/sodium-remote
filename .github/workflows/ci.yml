@@ -177,43 +177,13 @@ jobs:
           path: build/qt-win
           key: ${{ steps.qtofficial.outputs.cache-primary-key }}
 
-      # Qt built from source on UCRT: needs the source checksums in build-qt-ucrt.sh (maintainer step:
-      # build-qt-ucrt.sh --print-pins). Until they are there the job falls back to Qt's official build, and the
-      # "no msvcrt" gate below only warns.
-      - name: Are the Qt source checksums pinned?
-        id: pins
+      # Qt for Windows on UCRT: compiled once by a maintainer (build-qt-ucrt.sh) and served from our server, pinned by
+      # SHA-256 in qt-ucrt-prebuilt.sh.
+      - name: Qt for Windows on UCRT (prebuilt, pinned)
         run: |
-          if grep -qE '\]=UNPINNED' packaging/windows/build-qt-ucrt.sh; then
-            echo "ucrt=false" >> "$GITHUB_OUTPUT"
-            echo "::warning file=packaging/windows/build-qt-ucrt.sh::The Qt source checksums are not pinned: building with Qt's official (msvcrt) build, so the no-msvcrt gate only warns. Run packaging/windows/build-qt-ucrt.sh --print-pins and paste the result."
-          else
-            echo "ucrt=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Restore Qt built on UCRT
-        id: qtucrt
-        if: steps.pins.outputs.ucrt == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: qt-win-ucrt-${{ hashFiles('packaging/windows/build-qt-ucrt.sh', 'packaging/windows/toolchain-mingw.cmake') }}
-      - name: Build Qt on UCRT
-        if: steps.pins.outputs.ucrt == 'true'
-        run: |
-          packaging/windows/build-qt-ucrt.sh
+          packaging/windows/qt-ucrt-prebuilt.sh fetch
           cp build/qt-win/6.12.1/mingw_64/opengl32sw.dll build/qt-win-ucrt/6.12.1/
           echo "QT_WIN_ROOT=$GITHUB_WORKSPACE/build/qt-win-ucrt/6.12.1" >> "$GITHUB_ENV"
-      - name: Save Qt built on UCRT
-        if: always() && steps.pins.outputs.ucrt == 'true' && steps.qtucrt.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/qt-win-ucrt
-            !build/qt-win-ucrt/work
-            !build/qt-win-ucrt/src
-          key: ${{ steps.qtucrt.outputs.cache-primary-key }}
 
       - name: Build the Windows command-line programs
         run: |
@@ -224,12 +194,7 @@ jobs:
       - name: The gate itself works
         run: packaging/windows/check-no-msvcrt.sh --selftest
       - name: No msvcrt in the package
-        run: |
-          if [ "${{ steps.pins.outputs.ucrt }}" = true ]; then
-            packaging/windows/check-no-msvcrt.sh build/win-app/SodiumRemote
-          else
-            packaging/windows/check-no-msvcrt.sh build/win-app/SodiumRemote || echo "::warning::The package still imports msvcrt (official Qt build, expected until the Qt source checksums are pinned)."
-          fi
+        run: packaging/windows/check-no-msvcrt.sh build/win-app/SodiumRemote
       - name: Keep the app for testing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

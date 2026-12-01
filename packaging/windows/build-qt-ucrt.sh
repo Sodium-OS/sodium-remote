@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Ning Bao
-# CI recipe: builds the Qt modules the app needs from source for Windows on UCRT, into remote/build/qt-win-ucrt/<version>/.
+# Maintainer recipe (CI downloads the result: qt-ucrt-prebuilt.sh): builds the Qt modules the app needs from source for Windows on UCRT, into remote/build/qt-win-ucrt/<version>/.
 #
 #   remote/packaging/windows/build-qt-ucrt.sh [--print-pins | --sources DIR]
 #     --sources DIR   only downloads the four source tarballs (checked against the pins) into DIR and stops: the release

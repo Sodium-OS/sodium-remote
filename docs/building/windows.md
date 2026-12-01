@@ -25,7 +25,8 @@ packaging/windows/build-icu.sh
 
 # Qt for Windows. Release builds use Qt built from source on UCRT, so that no file in the package needs msvcrt:
 packaging/windows/fetch-qt.sh                  # Qt's own build: opengl32sw.dll (and the SBOM files for the Qt attributions) come from it
-packaging/windows/build-qt-ucrt.sh             # qtbase, qtshadertools, qtdeclarative, qtsvg 6.12.1 -> build/qt-win-ucrt/6.12.1
+packaging/windows/qt-ucrt-prebuilt.sh fetch    # our build of qtbase, qtshadertools, qtdeclarative, qtsvg 6.12.1 -> build/qt-win-ucrt/6.12.1
+#   (or compile it yourself: packaging/windows/build-qt-ucrt.sh, from the pinned sources; hours)
 cp build/qt-win/6.12.1/mingw_64/opengl32sw.dll build/qt-win-ucrt/6.12.1/
 export QT_WIN_ROOT=$PWD/build/qt-win-ucrt/6.12.1
 
@@ -49,7 +50,7 @@ The package carries no OpenH264. With no hardware H.264 encoder and "software vi
 
 ### What CI does
 
-`.github/workflows/ci.yml` runs the same scripts in an Arch Linux container on every push and pull request, with `build/win-deps`, `build/qt-win` and `build/qt-win-ucrt` cached by the hash of the scripts that make them. While Qt's source checksums are not pinned it builds with Qt's official build and the msvcrt check only warns. `.github/workflows/release.yml` builds the zip from a tag with the checks blocking.
+`.github/workflows/ci.yml` runs the same scripts in an Arch Linux container on every push and pull request, with `build/win-deps` and `build/qt-win` cached by the hash of the scripts that make them. Qt on UCRT is not compiled in CI: `qt-ucrt-prebuilt.sh fetch` downloads the archive a maintainer built with `build-qt-ucrt.sh` from https://remote.sodiumos.com/prebuilt/ and checks it against the SHA-256 pinned in the script. `.github/workflows/release.yml` builds the zip from a tag with the checks blocking.
 
 ## What the build uses
 
