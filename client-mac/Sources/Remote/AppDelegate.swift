@@ -15,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSEvent.isMouseCoalescingEnabled = false
         NSApp.mainMenu = buildMenu()
-        if let icon = AppIcon.image(size: 512) { NSApp.applicationIconImage = icon }
         app.start()
         NSApp.activate(ignoringOtherApps: true)
     }

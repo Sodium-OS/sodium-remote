@@ -200,7 +200,6 @@ The Mac app has had little compile time on real toolchains. These are the likeli
   - `AVAudioCompressedBuffer` for Opus (`byteLength`, `packetDescriptions`).
   - `CGEvent.tapCreate` with a global C callback.
   - `NSToolbarItem.view` holding an `NSHostingView`.
-  - `ImageRenderer.nsImage` for the Dock icon.
   - SwiftUI `Menu` with `.menuStyle(.borderlessButton)` (deprecated, still available).
   - `.onKeyPress` and `.focusEffectDisabled` (macOS 14).
   - `NSView.convertToBacking(bounds)` for the drawable and the requested size (`StreamSession.backingSize`): it should be points × the window's backing scale, whole at 2×. Check the HUD's Size against the window.

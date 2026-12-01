@@ -100,10 +100,6 @@ public enum Theme {
     public static let stageNet = dyn(hex(0xFFB27A), hex(0xC96A24))
     public static let stageMac = dyn(hex(0x7FD8C0), hex(0x216C58))
 
-    // The Remote app tile (kitr REMOTE_TILE).
-    public static let tileTop = Color(nsColor: hex(0x8E9BFF))
-    public static let tileBottom = Color(nsColor: hex(0x4E5CD8))
-
     /// The 48 pt bar of our windows; macOS's unified toolbar may
     /// make it a little taller, and the bar follows it.
     public static let barHeight: CGFloat = 48

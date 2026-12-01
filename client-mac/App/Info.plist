@@ -8,6 +8,8 @@
 	<string>__NAME__</string>
 	<key>CFBundleDisplayName</key>
 	<string>__NAME__</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>Remote</string>
 	<key>CFBundlePackageType</key>

@@ -359,7 +359,7 @@ struct RemoteGlyph: Shape {
     }
 }
 
-/// The Remote app tile: our squircle, indigo, the remote glyph in white.
+/// The Remote app tile: the app's own icon (App/AppIcon.icns, the same drawing as sodiumos.com's).
 public struct AppTile: View {
     let size: CGFloat
 
@@ -368,15 +368,10 @@ public struct AppTile: View {
     }
 
     public var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(LinearGradient(colors: [Theme.tileTop, Theme.tileBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-            RemoteGlyph()
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.333 * size * 0.55 / 16, lineCap: .round, lineJoin: .round))
-                .frame(width: size * 0.55, height: size * 0.55)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: Color.black.opacity(0.25), radius: size * 0.08, x: 0, y: size * 0.04)
+        Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
     }
 }
 

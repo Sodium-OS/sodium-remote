@@ -4,17 +4,6 @@ import AppKit
 import RemoteKit
 import SwiftUI
 
-/// The Remote tile as the Dock icon (no asset catalog: the Command Line Tools
-/// have no actool).
-public enum AppIcon {
-    @MainActor public static func image(size: CGFloat) -> NSImage? {
-        let tile = AppTile(size: size * 0.8).frame(width: size, height: size)
-        let r = ImageRenderer(content: tile)
-        r.scale = 2
-        return r.nsImage
-    }
-}
-
 /// The stream window's SwiftUI pieces.
 /// Each is its own NSView so the app can place it over the Metal view and
 /// hide it, so nothing transparent ever takes the stream's clicks.

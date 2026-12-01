@@ -112,6 +112,7 @@ APP="$OUT/$APP_NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Remote" "$APP/Contents/MacOS/Remote"
+cp "$HERE/App/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 build_no=$(git -C "$HERE" rev-list --count HEAD 2>/dev/null || echo 1)
 sed -e "s/__BUILD__/$build_no/" -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__NAME__/$APP_NAME/" "$HERE/App/Info.plist" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
