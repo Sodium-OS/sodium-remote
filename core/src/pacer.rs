@@ -5,6 +5,9 @@
 //! switch buffers. Small, urgent traffic (input, cursor,
 //! feedback, control, audio) never waits here.
 //!
+//! On a LAN route (`set_unpaced`) a frame leaves at once: the pacing is for
+//! buffers a LAN switch doesn't have, and costs a few ms of latency.
+//!
 //! A congestion-control probe's padding is paced the same way (`push_padding`),
 //! and a real frame cuts it: the padding still queued is dropped, so a probe
 //! never holds a frame beyond the bucket.
@@ -17,6 +20,8 @@ pub const PACING_FACTOR: f64 = 1.5;
 /// 2 ms at the pacing rate (timers in the driver tick at 1 ms).
 const BURST_PACKETS_BYTES: f64 = 2.0 * 1200.0;
 const BURST_TIME_S: f64 = 0.002;
+/// The rate of an unpaced route: a frame is one burst.
+const UNPACED_BPS: f64 = 1e11;
 
 pub struct Pacer {
     /// Packets, and whether each is a probe's padding.
@@ -26,11 +31,13 @@ pub struct Pacer {
     /// Leaky-bucket budget in bytes (may go negative: debt).
     budget: f64,
     last: Option<Instant>,
+    /// The route is a LAN path: no pacing.
+    unpaced: bool,
 }
 
 impl Pacer {
     pub fn new() -> Self {
-        Pacer { queue: VecDeque::new(), queued_bytes: 0, rate_bps: 1e6, budget: BURST_PACKETS_BYTES, last: None }
+        Pacer { queue: VecDeque::new(), queued_bytes: 0, rate_bps: 1e6, budget: BURST_PACKETS_BYTES, last: None, unpaced: false }
     }
 
     /// Queue a frame's packets and set the rate so it drains in `spread`
@@ -51,7 +58,17 @@ impl Pacer {
             self.queue.push_back((p, padding));
         }
         let drain = self.queued_bytes as f64 * 8.0 / spread.as_secs_f64().max(1e-4);
-        self.rate_bps = (target_bps as f64 * PACING_FACTOR).max(drain);
+        self.rate_bps = if self.unpaced { UNPACED_BPS } else { (target_bps as f64 * PACING_FACTOR).max(drain) };
+    }
+
+    /// Pace by the route: not on a LAN path. Applies from the next frame.
+    pub fn set_unpaced(&mut self, on: bool) {
+        self.unpaced = on;
+    }
+
+    /// An empty pacer on the same route.
+    pub fn cleared(&self) -> Pacer {
+        Pacer { unpaced: self.unpaced, ..Pacer::new() }
     }
 
     /// Drop the padding still queued (a frame is coming); returns how many
@@ -123,6 +140,16 @@ impl Default for Pacer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lan_route_sends_a_frame_at_once() {
+        let mut p = Pacer::new();
+        p.set_unpaced(true);
+        let t0 = Instant::now();
+        p.push_frame(t0, (0..100).map(|_| vec![0u8; 1000]).collect(), 10_000_000, Duration::from_micros(8333));
+        let now = t0 + Duration::from_micros(100);
+        assert_eq!(std::iter::from_fn(|| p.poll(now)).count(), 100);
+    }
 
     #[test]
     fn a_frame_drains_in_about_half_a_frame_interval() {

@@ -412,6 +412,11 @@ impl Session {
         self.cc.set_max_bps(bps);
     }
 
+    /// The driver's word on the active route: video is not paced on a LAN path.
+    pub fn set_route_lan(&mut self, lan: bool) {
+        self.pacer.set_unpaced(lan);
+    }
+
     /// Host: the session's route demand, the rate the controller
     /// probes a quiet link up to (with the user's cap if lower). 0: no probes.
     pub fn set_route_demand(&mut self, bps: u64) {
@@ -442,7 +447,7 @@ impl Session {
 
     fn reset_streams(&mut self, now: Instant) {
         let cfg = self.cfg.clone();
-        self.pacer = Pacer::new();
+        self.pacer = self.pacer.cleared();
         self.history = SendHistory::default();
         self.sent_log = SentLog::default();
         self.cc = CongestionController::new(cfg.cc, self.frame_interval);
@@ -521,7 +526,7 @@ impl Session {
         self.pending = None;
         self.rekeying = false;
         self.out.clear();
-        self.pacer = Pacer::new();
+        self.pacer = self.pacer.cleared();
         self.closed = self.cfg.role == Role::Client;
         self.events.push_back(Event::Disconnected { reason });
     }

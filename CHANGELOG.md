@@ -14,6 +14,10 @@ The Mac app is on the release for the first time, as a disk image that is **not 
 - **AGENTS.md**, with the layout, builds, checks and conventions for anyone working on the code with a coding agent, and a prompt in the README for installing Sodium Remote with one.
 - **llms.txt**, a summary and an index of the docs, and **a comparison with other remote desktops** (`docs/comparison.md`).
 
+### Changed
+
+- **Lower latency on a LAN and in the Windows client.** The Windows client presents without waiting for a vsync slot (DWM still composes, so nothing tears), and a connection through the LAN sends each video frame at once instead of spreading it over half a frame interval. On two Windows VMs this took about 14 ms off the glass-to-glass time. Other routes are paced as before.
+
 ### Security
 
 - **A self-hosted server holds little memory per connection.** A request's head is capped at 16 KB and a connection serves one request, so a few addresses can no longer run the server out of memory.
