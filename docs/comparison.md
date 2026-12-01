@@ -13,7 +13,7 @@ What Sodium Remote is and isn't, and when another program may suit you better. F
 
 ## What it isn't, yet
 
-Version 0.2.3 is a preview ([status and known limits](../README.md#status-and-known-limits)).
+Version 0.2.4 is a preview ([status and known limits](../README.md#status-and-known-limits)).
 
 - **No hosted service.** A hosted relay service at remote.sodiumos.com is planned. Until then, away from your network you need a server of your own.
 - **No phone or tablet apps.** The clients are for Windows, macOS and Linux.

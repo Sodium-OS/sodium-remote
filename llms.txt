@@ -2,7 +2,7 @@
 
 > Sodium Remote is an open-source (AGPL-3.0-only) remote desktop for Windows 11, macOS 14 or later and Linux. Each computer can control the others and be controlled, over its own end-to-end encrypted protocol, with no port forwarding and no hosted service: on a local network or by address it needs no server, and across the internet it uses a rendezvous and relay server you run yourself.
 
-Version 0.2.3 is a preview. Windows has been tested on one real PC and in virtual machines; hosting from Linux desktops other than SodiumOS (GNOME and KDE Plasma 6 on Wayland) in virtual machines only. The Windows build is not code-signed, there is no Mac binary (the Mac app is built from source), and there is no hosted relay service yet.
+Version 0.2.4 is a preview. Windows has been tested on one real PC and in virtual machines; hosting from Linux desktops other than SodiumOS (GNOME and KDE Plasma 6 on Wayland) in virtual machines only. The Windows build is not code-signed, the Mac disk image is neither signed nor notarized, and there is no hosted relay service yet.
 
 Two computers pair once with a six-digit code (SPAKE2; the code never leaves the two devices). Sessions use Noise IK with ChaCha20-Poly1305, and a host accepts only keys it pinned at pairing. The cursor is drawn on the controlling computer, and bitrate and error correction follow the network frame by frame. There is no telemetry and no update check. The interface is in ten languages, including Simplified and Traditional Chinese.
 
