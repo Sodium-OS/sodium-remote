@@ -55,6 +55,19 @@ const HUD_INTERVAL: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_secs(2);
 /// Time for a last control message (Disconnect, TakenOver) to get out.
 const LINGER: Duration = Duration::from_millis(300);
+/// How far ahead of our clock an offer's `sent_us` is remembered: a client whose clock ran ahead
+/// and was then set right is refused for at most this long, not until the host restarts.
+const OFFER_AHEAD_MAX: Duration = Duration::from_secs(300);
+
+/// Whether an offer sent at `sent_us` (the client's clock) is newer than the last one taken from
+/// it, remembering it if so. `now_us` is our own clock, which caps what is remembered.
+fn offer_is_fresh(seen: &mut HashMap<DeviceId, u64>, client: DeviceId, sent_us: u64, now_us: u64) -> bool {
+    if sent_us <= seen.get(&client).copied().unwrap_or(0) {
+        return false;
+    }
+    seen.insert(client, sent_us.min(now_us.saturating_add(OFFER_AHEAD_MAX.as_micros() as u64)));
+    true
+}
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -237,6 +250,8 @@ struct SigChan {
     key: DeviceKey,
     peer: DeviceId,
     context: Vec<u8>,
+    /// Over the LAN listener (not the rendezvous): its connection needs no relay.
+    lan: bool,
     out: mpsc::UnboundedSender<Vec<u8>>,
     inbox: mpsc::UnboundedReceiver<Vec<u8>>,
 }
@@ -280,7 +295,7 @@ fn rdv_chan(rdv: Rendezvous, routes: &Routes, session: String, key: DeviceKey, p
         routes.lock().unwrap().remove(&s);
         let _ = rdv.close_session(&s).await;
     });
-    SigChan { key, peer, context: session.into_bytes(), out, inbox }
+    SigChan { key, peer, context: session.into_bytes(), lan: false, out, inbox }
 }
 
 /// A signalling channel over a LAN listener connection. The connection closes
@@ -340,7 +355,7 @@ fn lan_chan_holding<H: Send + 'static>(
             }
         }
     });
-    SigChan { key, peer, context, out, inbox }
+    SigChan { key, peer, context, lan: true, out, inbox }
 }
 
 // ---------------------------------------------------------------------------
@@ -854,7 +869,7 @@ pub struct Host {
 impl Host {
     pub async fn start(cfg: HostConfig) -> std::io::Result<(Host, mpsc::UnboundedReceiver<HostEvent>)> {
         let key = keys::load_or_create_device_key(cfg.store.as_ref())?;
-        let pairings = Arc::new(Mutex::new(Pairings::load(cfg.store.as_ref())));
+        let pairings = Arc::new(Mutex::new(Pairings::try_load(cfg.store.as_ref())?));
         let (brain_tx, brain_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         let routes: Routes = Default::default();
@@ -1618,7 +1633,9 @@ impl HostBrain {
                 {
                     let mut p = self.pairings.lock().unwrap();
                     p.upsert(dev.clone());
-                    let _ = p.save(self.store.as_ref());
+                    if let Err(e) = p.save(self.store.as_ref()) {
+                        tracing::warn!("couldn't save the pairing with {}: {e}", dev.id.short());
+                    }
                 }
                 self.upload_list(None);
                 self.emit(HostEvent::Paired(dev));
@@ -1786,11 +1803,11 @@ impl HostBrain {
         };
         // Freshness: only an offer newer than the last one taken from this client. A recorded one played
         // again (on the LAN, or by a server reusing a session) is dropped unanswered.
-        if offer.sent_us <= self.offer_seen.get(&client).copied().unwrap_or(0) {
+        let now_us = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64);
+        if !offer_is_fresh(&mut self.offer_seen, client, offer.sent_us, now_us) {
             tracing::warn!("dropped an offer from {} that isn't newer than the last one: a replay", client.short());
             return;
         }
-        self.offer_seen.insert(client, offer.sent_us);
         // Someone else is connected, or connecting, and the user didn't agree to take over.
         let busy_by = [self.current.as_ref(), self.incoming.as_ref()]
             .into_iter()
@@ -1805,13 +1822,15 @@ impl HostBrain {
         // has proved itself in it (promote_incoming): an offer alone ends nothing.
         // One being set up for another client is told it was taken over; the same client's earlier one is
         // simply dropped (it dialled again).
-        let why = self.incoming.as_ref().filter(|c| c.client != client).map(|_| DisconnectReason::TakenOver { by: offer.name.clone() });
+        // The name goes to the UI and to another client ("Taken over by"): only a cleaned one.
+        let name = keys::clean_name(&offer.name);
+        let why = self.incoming.as_ref().filter(|c| c.client != client).map(|_| DisconnectReason::TakenOver { by: name.clone() });
         self.drop_incoming(why);
         let id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
         self.incoming = Some(Current {
             conn: None,
             client,
-            name: if offer.name.is_empty() { paired.name } else { offer.name.clone() },
+            name: if name.is_empty() { paired.name } else { name },
             phase: Phase::Starting,
             took_over_from: None,
             silent_takeover: false,
@@ -1821,7 +1840,7 @@ impl HostBrain {
         // ICE: TURN credentials, then the endpoint, then the answer.
         let (rdv, key, ca, bind, fps, me) =
             (self.rdv(), self.key.clone(), self.ca_pem.clone(), bind_addrs(&self.bind), self.fps, self.me.clone());
-        let lan = chan.context == b"lan";
+        let lan = chan.lan;
         tokio::spawn(async move {
             let path = ice_servers(if lan { None } else { rdv.as_ref() }, ca.as_deref(), false).await;
             let result = match start_endpoint(Role::Host, &key, client, path, bind, fps).await {
@@ -2023,8 +2042,9 @@ impl HostBrain {
                                 d.last_connected = Some(unix_now());
                                 // The device's own name, unless the desk named it (a bad name never refuses).
                                 let n = hello_name.trim();
-                                if !d.named_at_desk && (1..=64).contains(&n.len()) && d.name != n {
-                                    d.name = n.to_string();
+                                let n = if (1..=keys::NAME_MAX).contains(&n.len()) { keys::clean_name(n) } else { String::new() };
+                                if !d.named_at_desk && !n.is_empty() && d.name != n {
+                                    d.name = n;
                                 }
                             }
                             let _ = p.save(self.store.as_ref());
@@ -2279,7 +2299,7 @@ impl RdvLookup {
 impl Client {
     pub async fn start(cfg: ClientConfig) -> std::io::Result<(Client, mpsc::UnboundedReceiver<ClientEvent>)> {
         let key = keys::load_or_create_device_key(cfg.store.as_ref())?;
-        let pairings = Arc::new(Mutex::new(Pairings::load(cfg.store.as_ref())));
+        let pairings = Arc::new(Mutex::new(Pairings::try_load(cfg.store.as_ref())?));
         let (brain_tx, brain_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         let rdv = Arc::new(RdvShared {
@@ -2555,7 +2575,9 @@ impl Client {
         if let Some(a) = lan {
             p.set_lan_addr(&id, &a.to_string());
         }
-        let _ = p.save(self.store.as_ref());
+        if let Err(e) = p.save(self.store.as_ref()) {
+            tracing::warn!("couldn't save the pairing with {}: {e}", id.short());
+        }
         if let Some(a) = lan {
             let _ = self.brain.send(ClientIn::Cmd(ClientCmd::Hint(id, a)));
         }
@@ -3126,8 +3148,9 @@ impl ClientBrain {
         if let Some(d) = p.devices.iter_mut().find(|d| d.id == host) {
             d.last_connected = Some(unix_now());
             let n = host_name.trim();
-            if !d.named_at_desk && (1..=64).contains(&n.len()) && d.name != n {
-                d.name = n.to_string();
+            let n = if (1..=keys::NAME_MAX).contains(&n.len()) { keys::clean_name(n) } else { String::new() };
+            if !d.named_at_desk && !n.is_empty() && d.name != n {
+                d.name = n;
             }
         }
         if let Some(a) = lan {
@@ -3319,6 +3342,43 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_offer_from_a_clock_far_ahead_locks_its_client_out_for_minutes_only() {
+        let mut seen = HashMap::new();
+        let id = DeviceKey::generate().id();
+        let now = 1_000_000_000_000u64;
+        let ahead = OFFER_AHEAD_MAX.as_micros() as u64;
+        // An ordinary offer, then the same one again: the replay is refused.
+        assert!(offer_is_fresh(&mut seen, id, now, now));
+        assert!(!offer_is_fresh(&mut seen, id, now, now));
+        // A clock a day ahead is taken, but only `now + OFFER_AHEAD_MAX` is remembered.
+        assert!(offer_is_fresh(&mut seen, id, now + 86_400_000_000, now));
+        assert_eq!(seen[&id], now + ahead);
+        // Its clock set right, the client is refused until our clock passes that mark, then taken.
+        let later = now + ahead;
+        assert!(!offer_is_fresh(&mut seen, id, later, later));
+        assert!(offer_is_fresh(&mut seen, id, later + 1, later + 1));
+    }
+
+    /// Both ends of a LAN listener connection know it is one: the host asks the rendezvous for no relay on it.
+    #[tokio::test]
+    async fn lan_signalling_is_marked_lan_on_both_ends() {
+        let (host, client) = (DeviceKey::generate(), DeviceKey::generate());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (h, c) = (host.clone(), client.clone());
+        let accept = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            assert!(matches!(mdns::read_frame(&mut s).await, Some(LanFrame::SignalHelloV2 { .. })));
+            let nonce = [7u8; 16];
+            lan_chan_holding(s, Some(LanFrame::SignalNonce { nonce }), mdns::signal_context(&nonce), h, c.id(), ())
+        });
+        let s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let ours = lan_signal(s, client, host.id()).await.expect("the host answers with a nonce");
+        let theirs = accept.await.unwrap();
+        assert!(ours.lan && theirs.lan);
+    }
 
     #[test]
     fn named_networks_parse_and_match_by_prefix() {

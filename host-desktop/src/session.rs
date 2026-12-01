@@ -262,7 +262,7 @@ pub fn stored_paired(data: &std::path::Path, store: &dyn Store) -> Vec<PairedCli
 
 /// Revokes a paired device in a data directory, for when no session runs.
 pub fn stored_revoke(store: &dyn Store, id: &DeviceId) -> std::io::Result<bool> {
-    let mut p = remote_core::keys::Pairings::load(store);
+    let mut p = remote_core::keys::Pairings::try_load(store)?;
     let removed = p.remove(id);
     if removed {
         p.save(store)?;
