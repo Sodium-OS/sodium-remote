@@ -48,6 +48,8 @@ From `build/swift-host/` (made with `host-desktop/build-swift.sh bindings`; spel
 
 **Spellings the code relies on:** `ThisComputer.lanPort() -> UInt16?` (non-throwing); `DisconnectReason.controlOff` and `.permissionMissing(let screenRecording, let accessibility)` as exhaustive switch cases (the `switch` in `disconnectedCard` has no `default`); `UNNotificationSettings.timeSensitiveSetting == .enabled` and `UNNotificationInterruptionLevel.active`; `NSStatusBar.system.removeStatusItem(_:)`; `Bundle.main.bundleIdentifier`; SwiftUI `Menu { SwiftUI.Button(...) } label: { Image }` with `.menuStyle(.button)`, `.buttonStyle(.plain)`, `.menuIndicator(.hidden)` (the host list's `MoreMenu` pattern); `String(localized: "…\(string)…")` with a `String` interpolation (catalog key `%@`), also with the `static let app = "Sodium Remote"` in `PermissionCardCopy`.
 
+**Game controllers** (`GamePads.swift`): `InputEvent.pad(PadState(id:buttons:leftTrigger:rightTrigger:leftX:leftY:rightX:rightY:))` and `.padRemoved(id:)`; `Msg.padRumble(id:low:high:)` is a case of the exhaustive `switch` in `StreamSession.onControl`. GameController's extended gamepads (up to four) are read on every change while the stream window is key, in the Xbox layout; the host's rumble plays as a looping CoreHaptics continuous event on the controller's haptics.
+
 Name clashes avoided: core's `PermissionState` (host) and RemoteUI's older `PermissionState`: the app target writes `RemoteCore.PermissionState`. The app's own `DisplayInfo` (pixels, Hz) shadows core's by module-local lookup, as before.
 
 ## Checking a build

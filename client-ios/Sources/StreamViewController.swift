@@ -13,7 +13,8 @@ import VideoToolbox
 /// notch and the Dynamic Island) and above the on-screen keyboard, and touch and keys to the computer. The Mac's cards
 /// (StreamOverlay.swift) say what is happening when there is no picture. Closing it disconnects. The joystick for games
 /// (off unless chosen for this computer) is a view of its own above the picture, so one thumb walks with it while the
-/// other uses the stream.
+/// other uses the stream. As a controller, the stick has the pad's A, B, X and Y in the other corner, and the phone
+/// buzzes when the game rumbles.
 @MainActor
 final class StreamViewController: UIViewController {
     private let target: StreamTarget
@@ -22,6 +23,8 @@ final class StreamViewController: UIViewController {
 
     private var streamView: StreamView!
     private var joystick: JoystickView!
+    private var padButtons: PadButtonsView!
+    private let rumble = PhoneRumble()
     private let menuButton = UIButton(type: .system)
     private let keyField = KeyField()
     private let overlay: StreamOverlayModel
@@ -79,6 +82,11 @@ final class StreamViewController: UIViewController {
         js.isHidden = true
         joystick = js
         view.addSubview(js)
+        // Controller mode's A, B, X and Y, in the bottom-right corner.
+        let pb = PadButtonsView(joystick: js)
+        pb.isHidden = true
+        padButtons = pb
+        view.addSubview(pb)
 
         overlay.close = { [weak self] in self?.leave() }
         overlay.retry = { [weak self] in self?.retry(takeover: false) }
@@ -187,8 +195,10 @@ final class StreamViewController: UIViewController {
     /// Stops the pipeline and disconnects; a card's Try now or Reconnect can start again.
     private func stopSession() {
         guard !ended || pipeline != nil else { return }
-        // Nothing the stick holds stays down on the computer.
+        // Nothing the stick or the buttons hold stays down on the computer, and the phone is still.
         joystick?.release()
+        padButtons?.release()
+        rumble.stop()
         ended = true
         connected = false
         timer?.invalidate()
@@ -353,6 +363,9 @@ final class StreamViewController: UIViewController {
             if liveResize, let d = sentDisplay, d != display() { sendResize() }
         case .format(let f):
             setFormat(f)
+        case .padRumble(let id, let low, let high):
+            // A game rumbling the joystick's pad (not a controller of the computer's own).
+            if id == JoystickView.padId, padButtons?.isHidden == false { rumble.set(low: low, high: high) }
         default:
             break
         }
@@ -439,10 +452,13 @@ final class StreamViewController: UIViewController {
     }
 
     /// The joystick's zone: the bottom left of the stream view's area (the safe area above the keyboard), not of the
-    /// picture inside it, so the stick sits over the bars when there are some.
+    /// picture inside it, so the stick sits over the bars when there are some; the pad's buttons in the bottom right.
     private func placeJoystick() {
-        guard let js = joystick, let sv = streamView, sv.frame.width > 0, sv.frame.height > 0 else { return }
-        js.frame = js.zone(in: sv.frame, shortSide: min(view.bounds.width, view.bounds.height))
+        guard let js = joystick, let pb = padButtons, let sv = streamView, sv.frame.width > 0, sv.frame.height > 0
+        else { return }
+        let short = min(view.bounds.width, view.bounds.height)
+        js.frame = js.zone(in: sv.frame, shortSide: short)
+        pb.frame = pb.zone(in: sv.frame, shortSide: short)
         updateJoystick()
     }
 
@@ -450,9 +466,17 @@ final class StreamViewController: UIViewController {
     private func updateJoystick() {
         guard let js = joystick else { return }
         let keys = model.prefs.joystick(host: target.id)
-        if let k = keys { js.keys = k }
+        if let k = keys {
+            js.keys = k
+        } else if js.keys == .controller {
+            // Off after Controller: the stick unplugs its pad from the computer.
+            js.keys = .wasd
+        }
         let keyboardUp = view.keyboardLayoutGuide.layoutFrame.minY < view.safeAreaLayoutGuide.layoutFrame.maxY - 1
         js.isHidden = keys == nil || !connected || overlay.card != nil || keyboardUp
+        // Controller: the pad's A, B, X and Y on the right, and the phone buzzes with the game.
+        padButtons?.isHidden = js.isHidden || keys != .controller
+        if padButtons?.isHidden != false { rumble.stop() }
     }
 
     private func sendResize() {
@@ -511,8 +535,11 @@ final class StreamViewController: UIViewController {
         let stickArrows = UIAction(title: String(localized: "Arrow keys"), state: stick == .arrows ? .on : .off) { [weak self] _ in
             self?.setJoystick(.arrows)
         }
+        let stickPad = UIAction(title: String(localized: "Controller"), state: stick == .controller ? .on : .off) { [weak self] _ in
+            self?.setJoystick(.controller)
+        }
         let joystickMenu = UIMenu(title: String(localized: "Joystick"), image: UIImage(systemName: "gamecontroller"),
-                                  options: .singleSelection, children: [stickOff, stickWasd, stickArrows])
+                                  options: .singleSelection, children: [stickOff, stickWasd, stickArrows, stickPad])
         let macKeys = model.prefs.macKeys
         let mac = UIAction(title: String(localized: "Mac keys (⌘ acts as Ctrl)"), state: macKeys ? .on : .off) { [weak self] _ in
             self?.setMacKeys(true)
@@ -547,6 +574,8 @@ final class StreamViewController: UIViewController {
         // Nothing stays held on the computer while this app is away.
         streamView.touch.reset()
         joystick.release()
+        padButtons.release()
+        rumble.stop()
         send(.releaseAll)
     }
 

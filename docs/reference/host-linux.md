@@ -76,6 +76,17 @@
 - **Fallback.** No ConnectToEIS (RemoteDesktop v1), or a dead EIS connection, uses the portal's Notify methods with the same mapping. Text then goes through `NotifyKeyboardKeysym`.
 - **Foreground app:** none (no portal says which app has focus), so the key table's Terminal and Class rules are off.
 
+## Game controllers
+
+- The client's `InputEvent::Pad` states become uinput Xbox 360 pads (`remote_linux_media::pad`, shared with remoted): one device per pad id, made when its first state comes and destroyed on `PadRemoved` or at the end of the session. A lost connection or `ReleaseAll` puts them at rest (nothing held, sticks centred) without unplugging them, so a game doesn't see them go.
+- They report what the kernel's xpad driver reports for a wired Xbox 360 pad: USB 045e:028e, BTN_A…BTN_THUMBR, sticks on ABS_X/Y/RX/RY (−32768…32767, Y down as evdev has it), triggers on ABS_Z/RZ (0…255) and the d-pad as ABS_HAT0X/Y. SDL, Steam and games map them as one without a mapping of their own.
+- Rumble: the device takes `FF_RUMBLE` effects. A thread answers the kernel's uploads and erases and sends the effect being played (strong → `low`, weak → `high`) as `Msg::PadRumble`; an effect with a length stops after it.
+- **Access.** `/dev/uinput` is root's on most distributions. The host checks it can open it at the first pad state and otherwise logs `no game controllers (can't open /dev/uinput …)` once a session. A rule such as Steam's gives the signed-in user access:
+
+  ```
+  KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+  ```
+
 ## Clipboard
 
 - The portal Clipboard (RequestClipboard before Start; it works only while a session runs). Text (`text/plain;charset=utf-8`, `text/plain`, `UTF8_STRING`, `STRING`, `TEXT`), `text/html` and `image/png`.

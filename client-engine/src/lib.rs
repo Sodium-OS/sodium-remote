@@ -18,7 +18,8 @@
 //! - events to the surface: [`WinMsg`] (stream format, cursor, pointer lock, secure screen);
 //! - settings: [`client::Options`] (`fps`, `max_mbps`, `takeover`, `codec`, window options);
 //! - displays: [`App::host`] (`Welcome.displays`, `display_mode`) and [`App::select_display`];
-//! - input: [`App::send_input`], [`App::send_input_at`], [`App::send_msg`];
+//! - input: [`App::send_input`], [`App::send_input_at`], [`App::send_msg`]; game controllers
+//!   through [`pad::start`] with a platform [`pad::PadReader`];
 //! - the present surface: [`App::latest`], [`App::display`], [`App::stats`], [`layout`].
 
 pub mod clipboard;
@@ -28,6 +29,7 @@ pub mod decode;
 pub mod dump;
 pub mod latency;
 pub mod layout;
+pub mod pad;
 pub mod proto;
 pub mod script;
 pub mod stats;
@@ -179,6 +181,8 @@ pub struct App {
     pub clipboard: Option<Arc<clipboard::ClipSync>>,
     /// The host's secure screen is up.
     pub secure_screen: AtomicBool,
+    /// Game controllers: focus from the window, rumble from the host (`pad`).
+    pub pads: pad::PadLink,
     /// The first picture was decoded (the script starts from it).
     pub first_picture: AtomicBool,
     /// What `Hello.decode` said this client decodes (probed at start, then narrowed by the codec choice).
@@ -218,6 +222,7 @@ impl App {
             host: Mutex::new(None),
             clipboard: sync,
             secure_screen: AtomicBool::new(false),
+            pads: pad::PadLink::default(),
             first_picture: AtomicBool::new(false),
             decode_support: Mutex::new(msg::DecodeSupport { hevc: true, h264: true, hevc_444: true, av1: false, max_width: 0, max_height: 0 }),
             live_resize: AtomicBool::new(true),
