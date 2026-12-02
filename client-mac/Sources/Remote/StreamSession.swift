@@ -44,6 +44,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     private(set) var pipeline: MediaPipeline?
     private var audio: AudioPlayer?
     private let clipboard: ClipboardSync
+    private let pads = GamePads()
 
     private var timeline = ReconnectTimeline()
     private var timer: Timer?
@@ -124,6 +125,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             onMain { self?.firstPresented() }
         }
         audio = AudioPlayer(core: core)
+        pads.send = { [weak self] e in self?.send(e, eventTime: nil) }
+        pads.start()
         Log.info("stats in \(stats.path("*").path)")
     }
 
@@ -427,6 +430,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         pipeline?.reconnected()
         stats.onConnected(nowUs: clock.recorderUs(host: hostNow()))
         timeline.connected()
+        pads.resend()
+        pads.active = keyFocus
         if let route = r { onRoute(route) }
         model.progress.step = max(model.progress.step, 3)
         model.progress.keyDetail = "done"
@@ -502,6 +507,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             SecureInput.set(passwordFocus && keyFocus)
         case .imeReset:
             window.streamView.discardComposition()
+        case .padRumble(let id, let low, let high):
+            pads.rumble(id: id, low: low, high: high)
         case .pointerLock(let l):
             pointer = l
             window.streamView.setPointerLock(l == .locked)
@@ -579,6 +586,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         connected = false
         connecting = false
         ended = true
+        pads.active = false
         timeline.ended = true
         model.chip = nil
         model.pill = nil
@@ -837,6 +845,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     func windowFocusChanged(key: Bool) {
         keyFocus = key
         if !key { window.streamView.releaseAll() }
+        pads.active = key && connected
         SecureInput.set(passwordFocus && key)
         updateShortcutTap()
     }
@@ -1003,6 +1012,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         connectCardTimer?.invalidate()
         retryTimer?.invalidate()
         window.streamView.releaseAll()
+        pads.stop()
         SecureInput.set(false)
         app.setShortcutTap(active: false, fullScreen: false, keepInputSwitch: macInputMethod, session: self)
         if connected || connecting { core.disconnect() }

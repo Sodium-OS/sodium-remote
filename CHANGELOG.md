@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Game controllers.** A controller plugged into the client (Xbox, PlayStation, Switch and other pads) shows up on the other computer as an Xbox 360 controller while the stream window has focus, and a game's rumble comes back to it. Up to four at once. A Windows computer needs the ViGEmBus driver; a Linux or SodiumOS computer needs write access to `/dev/uinput` (a udev rule); a Mac can't take controllers yet. The Windows client reads XInput controllers, the Linux client evdev gamepads and the Mac client GameController pads.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.

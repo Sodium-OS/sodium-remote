@@ -102,6 +102,7 @@ impl Platform for Windows {
 
     fn start_services(&self, app: &Arc<App>) {
         audio::start(app, &self.audio);
+        remote_engine::pad::start(app, Box::new(crate::pads::XInputPads::default()));
     }
 }
 

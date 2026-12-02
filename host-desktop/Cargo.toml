@@ -53,6 +53,9 @@ rustix = { version = "1", optional = true, features = ["event", "time", "fs", "p
 remote-linux-media = { path = "../linux-media", optional = true }
 
 [target.'cfg(windows)'.dependencies]
+# Game controllers as Xbox 360 pads on ViGEmBus (src/win/pads.rs); the notification
+# feature carries the rumble games set back to the client.
+vigem-client = { version = "0.1.4", features = ["unstable_xtarget_notification"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
