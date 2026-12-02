@@ -31,6 +31,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sodiumos.remote.kit
         SKIP_INSTALL: YES
+        # A static framework still needs an Info.plist to be signed for a simulator or device.
+        GENERATE_INFOPLIST_FILE: YES
 
   # The core's generated Swift (Generated/RemoteCore/RemoteCore.swift) over the xcframework's C module.
   RemoteCore:
@@ -45,6 +47,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sodiumos.remote.core
         SKIP_INSTALL: YES
+        # A static framework still needs an Info.plist to be signed for a simulator or device.
+        GENERATE_INFOPLIST_FILE: YES
         SWIFT_SUPPRESS_WARNINGS: YES
 
   SodiumRemote:
