@@ -17,11 +17,11 @@ Everything here runs in a terminal except where macOS insists on a click (permis
    swift --version          # 5.9 or later
    ```
    Full Xcode is not needed. Metal shaders are compiled at run time, because the Command Line Tools have no Metal compiler.
-3. **Rust** (the core is built for `aarch64-apple-darwin`, the Mac's own target):
+3. **Rust** (the core is built for `aarch64-apple-darwin` and `x86_64-apple-darwin`, and `lipo` makes one library for Apple silicon and Intel Macs; `REMOTE_MAC_ARCHS=arm64` builds the first alone, quicker for a test):
    ```sh
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
    source ~/.cargo/env
-   rustup target add aarch64-apple-darwin
+   rustup target add aarch64-apple-darwin x86_64-apple-darwin
    ```
 4. **The repository:**
    ```sh

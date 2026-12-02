@@ -114,7 +114,7 @@ sodium-remote-host [--data DIR] [--name NAME] [--port N] [--pair] [--no-mdns] [-
 ## Testing
 
 - **Unit tests** (`cargo test -p host-desktop`): HID scan code and Mac key code spot checks, codec choice, the 150 ms refresh, the re-open rule, the keyframe gate, pointer mapping (Windows and Mac), fit; the matched display with `FakeDisplays` (the mode rule, the journal and its recovery, Virtual or Physical by the setting with a new size replacing the monitor, the fallback when the display doesn't appear).
-- **The Mac off the Mac:** `host-desktop/build-swift.sh check-mac` type-checks the macOS backend, with and without `ffi`, for `aarch64-apple-darwin` on Linux.
+- **The Mac off the Mac:** `host-desktop/build-swift.sh check-mac` type-checks the macOS backend, with and without `ffi`, for `aarch64-apple-darwin` and `x86_64-apple-darwin` on Linux.
 - **Linux end to end:** `host-desktop/tests/e2e-linux.sh [hevc_nvenc|openh264] [SECS]`. A fake host on a random port with mDNS off, the probe pairs over the LAN hint, client-linux runs headless for SECS seconds, then the probe types, commits IME text, clicks, scrolls, exchanges clipboard text and switches displays. Output in `remote/build/e2e/<encoder>/`.
 - **Linux, GNOME and KDE Plasma:** `host-desktop/tests/linux/e2e.sh gnome|kde [--fresh]` in the Arch VM; see [host-linux.md](host-linux.md).
 - **Windows (pair B):** the Windows 11 VM (`remote/tools/vm/`; take its lock first). The host must run in the interactive session, so it starts from a scheduled task with an interactive token, never from SSH (session 0 has no displays). The helpers are in `host-desktop/tests/vm/`:

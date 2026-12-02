@@ -258,7 +258,7 @@ jobs:
       - name: Rust target
         run: |
           rustup default stable
-          rustup target add aarch64-apple-darwin
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Every string in all ten languages
         run: python3 client-mac/Tools/check-xcstrings-languages.py client-mac/App/Localizable.xcstrings
       # build-app.sh: host-desktop/build-swift.sh mac (libremote_ffi.a and the UniFFI Swift bindings), swift build, the app

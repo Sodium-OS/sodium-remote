@@ -126,7 +126,7 @@ Each computer can control the others and be controlled.
 | Platform | Control another computer | Be controlled | Status |
 |---|---|---|---|
 | Windows 11 | Available | Available | Preview. Tested on one real PC (an RTX 5070 Ti) and in virtual machines |
-| macOS 13 or later | Available | Available | Preview. An unsigned disk image, or build from source |
+| macOS 13 or later, Apple silicon or Intel | Available | Available | Preview. An unsigned disk image, or build from source |
 | SodiumOS | Available | Available | Preview. Hosting needs an NVIDIA graphics card and SodiumOS's window manager (`sodiumwm`) |
 | Other Linux desktops | Available (Wayland session) | Available on GNOME and KDE Plasma 6 (Wayland), through the desktop's screen-sharing portal | Preview. Tested in virtual machines only so far |
 

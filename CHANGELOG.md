@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **The Mac app runs on Intel Macs.** It is one universal app for Apple silicon and Intel, so Macs that can't update past macOS 13 (2017 models) can use it. Where an Intel Mac's hardware has no HEVC 4:4:4 decoder, the app picks HEVC 4:2:0 or H.264 as it already does.
+
 ### Changed
 
 - **The Mac app runs on macOS 13 Ventura.** It needed macOS 14 before. On 13 frames are timed with a `CVDisplayLink` (14 and later keep the screen's display link, so nothing changes there), and the `link` present mode falls back to `paced`.
