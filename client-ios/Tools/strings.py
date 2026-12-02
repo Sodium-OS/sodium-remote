@@ -9,7 +9,8 @@ wording and the ten translations are the Mac's) plus App/iOS.xcstrings (the few 
   python3 -I Tools/strings.py --merged <file>    writes the merged catalog (for lint-swift-strings.py)
 
 The Mac's converter does the conversion (client-mac/Tools/xcstrings-to-lproj.py): the same rules, the same errors.
-A key in iOS.xcstrings that the Mac's catalog already has is an error, so the two never disagree.
+A key in iOS.xcstrings that the Mac's catalog also has must have the same words in every language (the Mac's entry is
+kept), so the two never disagree; a key both catalogs word differently is an error.
 """
 import importlib.util
 import json
@@ -32,13 +33,20 @@ def load(path):
         return json.load(f)
 
 
+def words(entry):
+    """A catalog entry's translations, language by language, without their states or comments."""
+    return {lang: loc.get("stringUnit", {}).get("value") for lang, loc in entry.get("localizations", {}).items()}
+
+
 def merged():
     mac = load(os.path.join(MAC, "App", "Localizable.xcstrings"))
     ios = load(os.path.join(HERE, "App", "iOS.xcstrings"))
     both = sorted(set(mac["strings"]) & set(ios["strings"]))
-    if both:
-        sys.exit(f"strings.py: iOS.xcstrings repeats keys of the Mac's catalog: {both}")
-    mac["strings"].update(ios["strings"])
+    differ = [k for k in both if words(mac["strings"][k]) != words(ios["strings"][k])]
+    if differ:
+        sys.exit(f"strings.py: iOS.xcstrings words keys of the Mac's catalog differently: {differ}")
+    for key, entry in ios["strings"].items():
+        mac["strings"].setdefault(key, entry)
     return mac
 
 
