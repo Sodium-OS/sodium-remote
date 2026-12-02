@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- Gear: settings. Drawn for Sodium Remote on a 24 grid; tinted by the view. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M19.03,10.43 L21.22,10.79 L21.22,13.21 L19.03,13.57 L18.08,15.86 L19.37,17.67 L17.67,19.37 L15.86,18.08 L13.57,19.03 L13.21,21.22 L10.79,21.22 L10.43,19.03 L8.14,18.08 L6.33,19.37 L4.63,17.67 L5.92,15.86 L4.97,13.57 L2.78,13.21 L2.78,10.79 L4.97,10.43 L5.92,8.14 L4.63,6.33 L6.33,4.63 L8.14,5.92 L10.43,4.97 L10.79,2.78 L13.21,2.78 L13.57,4.97 L15.86,5.92 L17.67,4.63 L19.37,6.33 L18.08,8.14 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M12,12m-2.6,0a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- Graphite Glass on the framework's Material theme (no AndroidX): the ground, the text and the periwinkle
+     accent of the Mac and desktop apps, dark or light with the system. values-night swaps the base. -->
+<resources>
+    <style name="Base.Sodium" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Sodium" parent="Base.Sodium">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorBackground">@color/ground</item>
+        <item name="android:colorPrimary">@color/ground</item>
+        <item name="android:colorPrimaryDark">@color/ground</item>
+        <item name="android:colorAccent">@color/accent_ink</item>
+        <item name="android:colorControlActivated">@color/accent_ink</item>
+        <item name="android:colorControlHighlight">@color/pressed</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text2</item>
+        <item name="android:textColorHint">@color/text3</item>
+        <item name="android:textColorHighlight">@color/accent_soft</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <item name="android:popupMenuStyle">@style/Sodium.PopupMenu</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <!-- The ⋯ menus: the Mac's menu, a raised panel with rounded corners. -->
+    <style name="Sodium.PopupMenu" parent="android:Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/menu_bg</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+
+    <!-- The kit's sheets (pairing, server, a confirmation): our own panel, so no frame from the system. -->
+    <style name="Theme.Sodium.Sheet" parent="Theme.Sodium">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+
+    <!-- The stream: the letterbox colour round the picture, no bars. -->
+    <style name="Theme.Sodium.Stream" parent="Theme.Sodium">
+        <item name="android:windowBackground">@color/letterbox</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

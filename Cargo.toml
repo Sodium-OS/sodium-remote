@@ -4,9 +4,10 @@
 # builder at a time; this root file only lists them.
 [workspace]
 resolver = "3"
-members = ["core", "host", "relay", "client-engine", "client-linux", "client-windows", "client-qt", "host-desktop", "wlclip", "linux-media"]
+members = ["core", "host", "relay", "client-engine", "client-linux", "client-windows", "client-qt", "host-desktop", "wlclip", "linux-media", "client-android"]
 # a plain `cargo build` / `cargo test` leaves out the SodiumOS-only host (remoted), the Wayland clipboard helper
-# for it (wlclip) and the input-method add-on's Rust side. Build them on purpose: `cargo build -p remoted`.
+# for it (wlclip), the input-method add-on's Rust side and the Android app's library (client-android, built by
+# client-android/build-android.sh). Build them on purpose: `cargo build -p remoted`.
 default-members = ["core", "relay", "client-engine", "client-linux", "client-windows", "client-qt", "host-desktop", "linux-media"]
 
 [workspace.package]

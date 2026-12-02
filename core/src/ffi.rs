@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
-//! The UniFFI surface for Swift: the Mac client's side of `connect`
-//! (the Rust core via UniFFI). Built with the `ffi` feature;
-//! `build-swift.sh` generates `RemoteCore.swift` and the C header.
+//! The UniFFI surface for the native apps: the Mac client's side of `connect`
+//! (Swift) and the Android client's (Kotlin). Built with the `ffi` feature;
+//! `build-swift.sh` generates `RemoteCore.swift` and the C header,
+//! `build-kotlin.sh` the Kotlin bindings.
 //!
 //! - `RemoteClient` owns a tokio runtime and a `connect::Client`. Its methods
 //!   never block the caller (async ones are Swift `async`).
 //! - Events come through `ClientListener.onEvent`, called on a Rust thread:
-//!   hop to your own queue. Video frames come the same way.
+//!   hop to your own queue. Video frames come the same way, unless a
+//!   [`VideoOutput`] in Rust takes them (`RemoteClient::set_video_output`).
 //! - Storage is `KeyStore`, implemented in Swift: `device.key` in the
 //!   Keychain, `paired.json` anywhere.
 //! - The schemas (`Msg`, `InputEvent`, `Hello`, …) are `msg`'s own types,
@@ -47,6 +49,17 @@ impl keys::Store for StoreAdapter {
         Ok(())
     }
 }
+
+/// A video decoder that lives in Rust (Android's `AMediaCodec` path): while one
+/// is set, video frames and losses go to it on the core's thread instead of
+/// crossing to the app through `ClientListener.onEvent`. Rust only; the app
+/// gets one from the platform crate that implements it.
+pub trait VideoOutput: Send + Sync {
+    fn frame(&self, frame: VideoFrame);
+    fn lost(&self, frame_id: u32);
+}
+
+type VideoSlot = Arc<std::sync::RwLock<Option<Arc<dyn VideoOutput>>>>;
 
 /// Receives every client event, on a Rust thread.
 #[uniffi::export(with_foreign)]
@@ -349,6 +362,18 @@ pub struct RemoteClient {
     /// Each route's kind, once read (`route_info` reads the interfaces), so
     /// `link()` can be polled every 100 ms.
     kinds: Mutex<Vec<(SocketAddr, SocketAddr, Route)>>,
+    /// Where video goes instead of the listener (`set_video_output`).
+    video: VideoSlot,
+}
+
+impl RemoteClient {
+    /// Send video frames to `out` (a decoder in Rust) from the next frame on,
+    /// or back to `ClientListener.onEvent` with `None`. Not part of the
+    /// UniFFI surface: the platform crate that implements [`VideoOutput`]
+    /// calls it.
+    pub fn set_video_output(&self, out: Option<Arc<dyn VideoOutput>>) {
+        *self.video.write().unwrap() = out;
+    }
 }
 
 /// The client's runtime. Swift can release the last `RemoteClient` inside
@@ -507,12 +532,25 @@ impl RemoteClient {
         cfg.relay_only = settings.relay_only;
         let (client, mut events) =
             rt.block_on(Client::start(cfg)).map_err(|e| RemoteError::Failed { message: e.to_string() })?;
+        let video: VideoSlot = Default::default();
+        let slot = video.clone();
         rt.spawn(async move {
             while let Some(e) = events.recv().await {
-                listener.on_event(e.into());
+                let out = slot.read().unwrap().clone();
+                match (RemoteEvent::from(e), out) {
+                    (RemoteEvent::VideoFrame { frame }, Some(out)) => out.frame(frame),
+                    (RemoteEvent::VideoFrameLost { frame_id }, Some(out)) => out.lost(frame_id),
+                    (e, _) => listener.on_event(e),
+                }
             }
         });
-        Ok(Arc::new(RemoteClient { rt: OwnRuntime(Some(rt)), client, pairing: Default::default(), kinds: Default::default() }))
+        Ok(Arc::new(RemoteClient {
+            rt: OwnRuntime(Some(rt)),
+            client,
+            pairing: Default::default(),
+            kinds: Default::default(),
+            video,
+        }))
     }
 
     /// This Mac's device ID.
