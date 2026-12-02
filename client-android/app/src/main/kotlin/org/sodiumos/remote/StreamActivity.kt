@@ -261,7 +261,12 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private fun updateMenu() {
         menuButton.visibility = if (overlay.card == null && connected) View.VISIBLE else View.GONE
         val keys = app.prefs.joystick(hostId)
-        if (keys != null) joystick.keys = keys
+        if (keys != null) {
+            joystick.keys = keys
+        } else if (joystick.keys == Joystick.Keys.Controller) {
+            // Off after Controller: the stick unplugs its pad from the computer.
+            joystick.keys = Joystick.Keys.Wasd
+        }
         joystick.visibility = if (keys != null && overlay.card == null && connected && insets.ime == 0) View.VISIBLE else View.GONE
     }
 
@@ -512,6 +517,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 add(4, 11, 0, R.string.off).isChecked = stick == null
                 add(4, 12, 1, R.string.joystick_wasd).isChecked = stick == Joystick.Keys.Wasd
                 add(4, 13, 2, R.string.joystick_arrows).isChecked = stick == Joystick.Keys.Arrows
+                add(4, 14, 3, R.string.joystick_controller).isChecked = stick == Joystick.Keys.Controller
                 setGroupCheckable(4, true, true)
             }
             menu.add(1, 2, 2, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
@@ -527,6 +533,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                     11 -> setJoystick(null)
                     12 -> setJoystick(Joystick.Keys.Wasd)
                     13 -> setJoystick(Joystick.Keys.Arrows)
+                    14 -> setJoystick(Joystick.Keys.Controller)
                 }
                 true
             }

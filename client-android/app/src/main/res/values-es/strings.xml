@@ -108,6 +108,7 @@
     <string name="joystick">Joystick</string>
     <string name="joystick_wasd">WASD</string>
     <string name="joystick_arrows">Teclas de flecha</string>
+    <string name="joystick_controller">Mando</string>
     <string name="pair_this_device">Empareja este dispositivo con un ordenador SodiumOS para transmitirlo aquí.</string>
     <string name="forget_body">Este dispositivo deja de confiar en su clave y no puede conectarse hasta que vuelvas a emparejarlo. %1$s sigue mostrando este dispositivo hasta que lo quites allí.</string>
     <string name="offline_body">Puede que esté apagado o sin conexión a internet.</string>

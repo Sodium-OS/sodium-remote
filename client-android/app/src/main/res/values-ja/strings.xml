@@ -108,6 +108,7 @@
     <string name="joystick">ジョイスティック</string>
     <string name="joystick_wasd">WASD</string>
     <string name="joystick_arrows">矢印キー</string>
+    <string name="joystick_controller">コントローラ</string>
     <string name="pair_this_device">このデバイスを SodiumOS コンピュータとペアリングすると、ここにストリーミングできます。</string>
     <string name="forget_body">このデバイスはそのキーを信頼しなくなり、再度ペアリングするまで接続できません。%1$s 側で削除するまで、そちらにはこのデバイスが表示されたままです。</string>
     <string name="offline_body">電源が切れているか、インターネットに接続されていない可能性があります。</string>

@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import org.sodiumos.remote.core.InputEvent
+import org.sodiumos.remote.core.PadState
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -27,18 +28,21 @@ import kotlin.math.roundToInt
  * - **Eight directions:** the angle picks one of eight 45° sectors, so diagonals hold two keys (W and D). A sector
  *   changes only once the thumb is 8° past its edge, and the dead zone is wider to leave than to enter, so a thumb
  *   resting on a boundary doesn't make the keys flicker.
- * - **Keys, not a gamepad:** the protocol has no gamepad event yet, so a stick can only hold keys; most PC games walk
- *   with WASD. The stick sends only key downs and ups for the keys it changes, as HID usages (positions, so WASD is
- *   the same keys on an AZERTY computer).
+ * - **Keys:** most PC games walk with WASD. The stick sends only key downs and ups for the keys it changes, as HID
+ *   usages (positions, so WASD is the same keys on an AZERTY computer).
+ * - **Controller:** the left stick of a virtual Xbox pad the computer plugs in (`InputEvent.Pad`), analog, for games
+ *   that take a controller: how far the thumb goes is how fast the character walks, in any direction. A small round
+ *   dead zone, then the full range; the knob's own throw, not the screen, is full tilt.
  *
  * It sits above the touch layer, sized to its zone: a second finger outside the zone goes to the trackpad or touch
  * as usual, so the right thumb can aim while the left one walks.
  */
 class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(context) {
-    /** What the stick holds: up, left, down, right, as HID usages (keyboard page). */
+    /** What the stick drives: keys (up, left, down, right, as HID usages on the keyboard page) or a pad's left stick. */
     enum class Keys(val pref: String, val up: UShort, val left: UShort, val down: UShort, val right: UShort, val labels: List<String>) {
         Wasd("wasd", 0x1Au, 0x04u, 0x16u, 0x07u, listOf("W", "A", "S", "D")),
         Arrows("arrows", 0x52u, 0x50u, 0x51u, 0x4Fu, listOf("↑", "←", "↓", "→")),
+        Controller("controller", 0x52u, 0x50u, 0x51u, 0x4Fu, emptyList()),
     }
 
     private val kit = Kit(context)
@@ -46,8 +50,14 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
     var keys = Keys.Wasd
         set(v) {
             if (field == v) return
-            release()
+            if (field == Keys.Controller) {
+                // The pad is centred and unplugged: nothing is left on the computer for this stick.
+                stick(0, 0)
+                send(InputEvent.PadRemoved(PAD_ID))
+                lastStick = null
+            }
             field = v
+            release()
             invalidate()
         }
 
@@ -64,6 +74,9 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
     /** The sector held (0 = right, counter-clockwise in 45° steps), or -1 in the dead zone. */
     private var sector = -1
     private val held = mutableSetOf<UShort>()
+    /** Controller: the stick last sent (x, y), and its direction for the drawing (canvas degrees, or null centred). */
+    private var lastStick: Pair<Short, Short>? = null
+    private var stickAngle: Float? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -129,6 +142,11 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         }
         knobX = cx + dx
         knobY = cy + dy
+        if (keys == Keys.Controller) {
+            drive(dx, dy, d)
+            invalidate()
+            return
+        }
         val m = d / radius
         val s = when {
             m < DEAD_OUT -> -1
@@ -141,6 +159,30 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
             if (s >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
         invalidate()
+    }
+
+    /**
+     * Controller: the left stick from the thumb's offset, up and right positive, the dead zone taken out so a thumb
+     * just past it walks slowly rather than jumping to a tenth of full speed.
+     */
+    private fun drive(dx: Float, dy: Float, d: Float) {
+        val m = (d / radius).coerceAtMost(1f)
+        if (m <= PAD_DEAD || d <= 0f) {
+            stickAngle = null
+            stick(0, 0)
+            return
+        }
+        val mag = (m - PAD_DEAD) / (1 - PAD_DEAD)
+        stickAngle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        stick((dx / d * mag * 32767).roundToInt(), (-dy / d * mag * 32767).roundToInt())
+    }
+
+    /** Sends the left stick when it changed (the newest state wins on the computer). */
+    private fun stick(x: Int, y: Int) {
+        val s = x.toShort() to y.toShort()
+        if (s == lastStick) return
+        lastStick = s
+        send(InputEvent.Pad(PadState(PAD_ID, 0u, 0u, 0u, s.first, s.second, 0, 0)))
     }
 
     /** The sector for an angle (degrees, counter-clockwise from right), staying in the current one near its edges. */
@@ -179,6 +221,10 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         pointer = -1
         sector = -1
         hold(emptySet())
+        if (keys == Keys.Controller) {
+            stickAngle = null
+            stick(0, 0)
+        }
         cx = homeX; cy = homeY; knobX = homeX; knobY = homeY
         invalidate()
     }
@@ -202,15 +248,17 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         stroke.alpha = (stroke.alpha * a).toInt()
         canvas.drawCircle(cx, cy, r, stroke)
 
-        // The direction held: a band on the rim, 45° wide.
-        if (sector >= 0) {
+        // The direction held: a band on the rim, 45° wide for keys, narrower and exact for the controller's stick.
+        val mid = if (keys == Keys.Controller) stickAngle else if (sector >= 0) -(sector * 45f) else null
+        val half = if (keys == Keys.Controller) 12f else 18f
+        if (mid != null) {
             stroke.color = kit.color(R.color.accent)
             stroke.strokeWidth = kit.dpf(4)
             stroke.strokeCap = Paint.Cap.ROUND
             val inset = kit.dpf(3)
             arc.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
             // Canvas angles run clockwise from the right.
-            canvas.drawArc(arc, -(sector * 45f) - 18f, 36f, false, stroke)
+            canvas.drawArc(arc, mid - half, half * 2, false, stroke)
             stroke.strokeCap = Paint.Cap.BUTT
         }
 
@@ -219,7 +267,7 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         val lr = r * 0.68f
         val pos = listOf(0f to -lr, -lr to 0f, 0f to lr, lr to 0f) // up, left, down, right
         val codes = listOf(keys.up, keys.left, keys.down, keys.right)
-        for (i in 0 until 4) {
+        for (i in keys.labels.indices) {
             label.color = kit.color(if (codes[i] in held) R.color.accent_ink else R.color.text3)
             label.alpha = (255 * a).toInt()
             val (x, y) = pos[i]
@@ -255,5 +303,12 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         const val DEAD_OUT = 0.18f
         /** Degrees past a sector's edge before the next one takes over. */
         const val HYSTERESIS = 8.0
+        /**
+         * The pad this stick is on the computer: the last of the four ids, so a controller paired to the phone later
+         * can take the first ones. The computer's games see pads in the order they were plugged in, not by id.
+         */
+        val PAD_ID: UByte = 3u
+        /** Controller: the round dead zone, as a share of the knob's throw. */
+        const val PAD_DEAD = 0.12f
     }
 }

@@ -129,6 +129,8 @@ NEW = {
                       "ja": "WASD", "ko": "WASD", "zh-Hans": "WASD", "zh-Hant": "WASD"},
     "joystick_arrows": {"en": "Arrow keys", "en-GB": "Arrow keys", "en-AU": "Arrow keys", "de": "Pfeiltasten", "fr": "Touches fléchées",
                         "es": "Teclas de flecha", "ja": "矢印キー", "ko": "화살표 키", "zh-Hans": "方向键", "zh-Hant": "方向鍵"},
+    "joystick_controller": {"en": "Controller", "en-GB": "Controller", "en-AU": "Controller", "de": "Controller", "fr": "Manette",
+                            "es": "Mando", "ja": "コントローラ", "ko": "컨트롤러", "zh-Hans": "手柄", "zh-Hant": "手把"},
     "pair_this_device": {
         "en": "Pair this device with a SodiumOS computer to stream it here.",
         "en-GB": "Pair this device with a SodiumOS computer to stream it here.",
