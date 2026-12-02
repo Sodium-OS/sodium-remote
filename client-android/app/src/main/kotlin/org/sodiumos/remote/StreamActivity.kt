@@ -122,7 +122,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             addView(touchLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(joystick, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(menuButton, FrameLayout.LayoutParams(kit.dp(44), kit.dp(44), Gravity.TOP or Gravity.END))
-            addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(this@StreamActivity.overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
                 if (r - l != or_ - ol || b - t != ob - ot) layoutChanged()
             }
