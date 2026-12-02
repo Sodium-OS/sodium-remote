@@ -105,6 +105,7 @@
     <string name="reconnecting">再接続しています…</string>
     <string name="off">オフ</string>
     <string name="game_mode">ゲームモード</string>
+    <string name="game_mode_sub">コンピュータは新しいフレームだけを送り、静止した画面を鮮明化しません。ストリーミング中に変更すると、そのコンピュータの設定になります。</string>
     <string name="touch_trackpad">トラックパッド</string>
     <string name="touch_direct">タッチ</string>
     <string name="joystick">ジョイスティック</string>

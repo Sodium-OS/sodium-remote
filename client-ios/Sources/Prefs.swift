@@ -41,9 +41,13 @@ final class Prefs {
         defaults.set(keys?.rawValue, forKey: "RemoteJoystick.\(host)")
     }
 
-    /// Game mode for one computer (`Msg.gameMode`), from the stream menu. Off unless turned on.
+    /// Game mode in Settings (ServerSheet's switch, the same key): for a computer with no choice of its own. Off unless
+    /// turned on.
+    static let gameModeKey = "RemoteGameMode"
+
+    /// Game mode for one computer (`Msg.gameMode`): its own choice from the stream menu, or Settings' game mode.
     func gameMode(host: String) -> Bool {
-        defaults.bool(forKey: "RemoteGameMode.\(host)")
+        defaults.object(forKey: "RemoteGameMode.\(host)") as? Bool ?? defaults.bool(forKey: Prefs.gameModeKey)
     }
 
     func setGameMode(_ on: Bool, host: String) {

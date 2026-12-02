@@ -105,6 +105,7 @@
     <string name="reconnecting">Reconectando…</string>
     <string name="off">Desactivado</string>
     <string name="game_mode">Modo juego</string>
+    <string name="game_mode_sub">El ordenador solo envía fotogramas nuevos, sin afinar una imagen fija. Si lo cambias mientras transmites, se aplica a ese ordenador.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Táctil</string>
     <string name="joystick">Joystick</string>

@@ -1809,6 +1809,18 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="130"/>
+        <source>Game mode</source>
+        <translation>Modo juego</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="131"/>
+        <source>The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.</source>
+        <translation>El ordenador solo envía fotogramas nuevos, sin afinar una imagen fija. Si lo cambias mientras transmites, se aplica a ese ordenador.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/SettingsSheet.qml" line="132"/>
         <source>%1 Mbit/s</source>
         <translation>%1 Mbit/s</translation>

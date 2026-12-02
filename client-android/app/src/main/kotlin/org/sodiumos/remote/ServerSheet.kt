@@ -14,6 +14,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.sodiumos.remote.core.RemoteException
@@ -23,7 +24,8 @@ import org.sodiumos.remote.core.parseServerLink
 /**
  * Settings, the Mac's sheets in one. Server: the server in use (or none), adding one from the link whoever runs it
  * sends, what someone else's server can see before it is added, and removing it; the core reads the server when it
- * starts, so a change applies from the app's next start. Language: the app's own, which applies at once.
+ * starts, so a change applies from the app's next start. Game mode: for computers with no choice of their own (the
+ * stream menu's choice for a computer wins), from the next connection. Language: the app's own, which applies at once.
  */
 class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerLinkInfo? = null, atLanguage: Boolean = false) :
     Sheet(activity) {
@@ -72,6 +74,18 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
             add(kit.group(listOf(kit.row(s(R.string.no_server), s(R.string.no_server_sub))), foot = s(R.string.no_server_foot)), top = 6)
             add(kit.buttonRow(kit.button(s(R.string.add_server_menu), Kit.Kind.Primary, R.drawable.ic_plus) { link() }), top = 16)
         }
+        // Game mode for computers that have no choice of their own; the row toggles the switch too.
+        val game = Switch(context).apply {
+            isChecked = prefs.gameModeDefault
+            contentDescription = s(R.string.game_mode)
+            setOnCheckedChangeListener { _, on -> prefs.gameModeDefault = on }
+        }
+        val gameRow = kit.row(s(R.string.game_mode), s(R.string.game_mode_sub), game).apply {
+            background = kit.pressable(null, 12)
+            isClickable = true
+            setOnClickListener { game.toggle() }
+        }
+        add(kit.group(listOf(gameRow)), top = 22)
         // Android's way: the setting, and what it is set to under it.
         val app = kit.row(s(R.string.app_language), choiceName(Language.choice(context))).apply {
             background = kit.pressable(null, 12)

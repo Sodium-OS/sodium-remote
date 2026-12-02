@@ -38,8 +38,13 @@ class Prefs(context: Context) {
     fun setJoystick(host: String, keys: Joystick.Keys?) =
         p.edit().apply { if (keys == null) remove("joystick_$host") else putString("joystick_$host", keys.pref) }.apply()
 
-    /** Game mode for one computer (`Msg.GameMode`), from the stream menu. Off unless turned on. */
-    fun gameMode(host: String): Boolean = p.getBoolean("game_mode_$host", false)
+    /** Game mode in Settings: for a computer with no choice of its own. Off unless turned on. */
+    var gameModeDefault: Boolean
+        get() = p.getBoolean("game_mode", false)
+        set(v) = p.edit().putBoolean("game_mode", v).apply()
+
+    /** Game mode for one computer (`Msg.GameMode`): its own choice from the stream menu, or Settings' game mode. */
+    fun gameMode(host: String): Boolean = p.getBoolean("game_mode_$host", gameModeDefault)
 
     fun setGameMode(host: String, on: Boolean) = p.edit().putBoolean("game_mode_$host", on).apply()
 

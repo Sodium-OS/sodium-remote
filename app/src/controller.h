@@ -62,6 +62,7 @@ class RemoteController : public QObject
     Q_PROPERTY(QString fixedSize READ fixedSize WRITE setFixedSize NOTIFY settingsChanged)      // "1920x1200": the stream's size while fixedResolution
     Q_PROPERTY(int refreshHz READ refreshHz WRITE setRefreshHz NOTIFY settingsChanged)                // 0 is the display's rate
     Q_PROPERTY(bool showPreviews READ showPreviews WRITE setShowPreviews NOTIFY settingsChanged)     // the computers' pictures; off deletes them
+    Q_PROPERTY(bool gameModeDefault READ gameModeDefault WRITE setGameModeDefault NOTIFY settingsChanged) // game mode for a computer with no choice of its own
     Q_PROPERTY(bool languageAsked READ languageAsked WRITE setLanguageAsked NOTIFY settingsChanged)  // the first-launch language picker was shown
 
     // Settings › Server: {configured, url, host, label, official, pinnedCa, token, error}; serverState none|checking|online|offline;
@@ -121,6 +122,8 @@ public:
     int refreshHz() const { return m_refresh; }
     void setRefreshHz(int hz);
     bool showPreviews() const { return m_previews; }
+    bool gameModeDefault() const { return m_gameModeDefault; }
+    void setGameModeDefault(bool on);
     void setShowPreviews(bool on);
     bool languageAsked() const { return m_languageAsked; }
     void setLanguageAsked(bool asked);
@@ -282,6 +285,7 @@ private:
     QString m_fixedSize = QStringLiteral("1920x1200");
     int m_refresh = 0;
     bool m_previews = true;
+    bool m_gameModeDefault = false;
     bool m_languageAsked = false;
     /// Per computer, learned: own name, os, last route and round trip. (app.json)
     QVariantMap m_hosts;
