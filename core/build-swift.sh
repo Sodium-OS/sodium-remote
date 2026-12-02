@@ -8,6 +8,9 @@
 #   build-swift.sh check-mac            cargo check for aarch64-apple-darwin (no linking)
 #   build-swift.sh mac <out dir>        on the Mac: the static library for Xcode (libremote_ffi.a,
 #                                       core only; host-desktop/build-swift.sh makes the app's), plus bindings
+#   build-swift.sh check-ios            cargo check for aarch64-apple-ios and aarch64-apple-ios-sim (no linking)
+#   build-swift.sh ios <out dir>        on the Mac: RemoteCoreFFI.xcframework (device and Apple-silicon simulator,
+#                                       with the C header and module map) and RemoteCore.swift, for client-ios
 #
 # The bindings come from the compiled library's metadata, so they always match
 # the Rust they were generated from.
@@ -34,17 +37,14 @@ bindings() {
   echo "wrote $(ls "$out" | tr '\n' ' ')to $out"
 }
 
-case "${1:-}" in
-  bindings) bindings "${2:-}" ;;
-  check-mac)
-    rustup target list --installed | grep -qx aarch64-apple-darwin || rustup target add aarch64-apple-darwin
-    if [ "$(uname)" != Darwin ]; then
-      # Off the Mac there's no macOS SDK, so ring's build script can't compile
-      # its C for darwin. `cargo check` never links, so a stub compiler that
-      # writes empty objects is enough to type-check every Rust crate.
-      stub=$(mktemp -d)
-      trap 'rm -rf "$stub"' EXIT
-      cat > "$stub/cc" <<'STUB'
+# Off the Mac there's no Apple SDK, so ring's build script can't compile its C
+# for an Apple target. `cargo check` never links, so a stub compiler that
+# writes empty objects is enough to type-check every Rust crate.
+stub_cc() {
+  [ "$(uname)" = Darwin ] && return 0
+  stub=$(mktemp -d)
+  trap 'rm -rf "$stub"' EXIT
+  cat > "$stub/cc" <<'STUB'
 #!/bin/sh
 # cc-rs first asks the compiler family (answer: clang, not clang-cl), then
 # compiles with -o.
@@ -57,10 +57,64 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && { out=$2; shift; }; shift; done
 [ -n "$out" ] && : > "$out"
 exit 0
 STUB
-      chmod +x "$stub/cc"
-      export CC_aarch64_apple_darwin="$stub/cc" AR_aarch64_apple_darwin=ar
-    fi
+  # cc-rs asks xcrun for the SDK of an iOS target: any directory will do, nothing is compiled. (Its own
+  # directory: the host's linker is `cc` on the PATH and must stay the real one.)
+  mkdir "$stub/bin"
+  printf '#!/bin/sh\necho %s\n' "$stub" > "$stub/bin/xcrun"
+  chmod +x "$stub/cc" "$stub/bin/xcrun"
+  export PATH="$stub/bin:$PATH"
+  local t
+  for t in "$@"; do
+    t=${t//-/_}
+    export "CC_$t=$stub/cc" "AR_$t=ar"
+  done
+}
+
+need_targets() {
+  local t
+  for t in "$@"; do
+    rustup target list --installed | grep -qx "$t" || rustup target add "$t"
+  done
+}
+
+IOS_TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim)
+
+case "${1:-}" in
+  bindings) bindings "${2:-}" ;;
+  check-mac)
+    need_targets aarch64-apple-darwin
+    stub_cc aarch64-apple-darwin
     cargo check --manifest-path "$MANIFEST" -p remote-core --features ffi --target aarch64-apple-darwin
+    ;;
+  check-ios)
+    need_targets "${IOS_TARGETS[@]}"
+    stub_cc "${IOS_TARGETS[@]}"
+    for t in "${IOS_TARGETS[@]}"; do
+      cargo check --manifest-path "$MANIFEST" -p remote-core --features ffi --target "$t"
+    done
+    ;;
+  ios)
+    out=${2:?out dir}
+    [ "$(uname)" = Darwin ] || { echo "build-swift.sh ios: needs a Mac with Xcode (xcodebuild makes the xcframework)" >&2; exit 2; }
+    need_targets "${IOS_TARGETS[@]}"
+    mkdir -p "$out"
+    out=$(cd "$out" && pwd)
+    gen=$(mktemp -d)
+    bindings "$gen" release
+    rm -rf "$out/RemoteCoreFFI.xcframework" "$out/headers"
+    mkdir -p "$out/headers" "$out/RemoteCore"
+    cp "$gen/RemoteCoreFFI.h" "$out/headers/"
+    # Xcode adds an xcframework's Headers to the module search path: `import RemoteCoreFFI` then finds this map.
+    cp "$gen/RemoteCoreFFI.modulemap" "$out/headers/module.modulemap"
+    cp "$gen/RemoteCore.swift" "$out/RemoteCore/"
+    args=()
+    for t in "${IOS_TARGETS[@]}"; do
+      cargo rustc --manifest-path "$MANIFEST" -p remote-core --lib --features ffi --release --crate-type staticlib --target "$t"
+      args+=(-library "$WS/target/$t/release/libremote_core.a" -headers "$out/headers")
+    done
+    xcodebuild -create-xcframework "${args[@]}" -output "$out/RemoteCoreFFI.xcframework"
+    rm -rf "$gen" "$out/headers"
+    echo "wrote RemoteCoreFFI.xcframework and RemoteCore/RemoteCore.swift to $out"
     ;;
   mac)
     out=${2:?out dir}
