@@ -90,6 +90,9 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     private var keyFocus = false
     private var clickTest: ClickTest?
     private var lockedToastShown = false
+    /// Game mode for this computer (kept in its `HostMeta`): the host sends fresh frames only, with no sharpening of a
+    /// still picture. Said after every `Welcome` while on.
+    private(set) var gameMode = false
 
     init?(app: AppController, hostID: String, name: String, core: RemoteClient, statsDir: URL, keep: Int) {
         self.app = app
@@ -127,6 +130,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         audio = AudioPlayer(core: core)
         pads.send = { [weak self] e in self?.send(e, eventTime: nil) }
         pads.start()
+        gameMode = app.store.hostMeta(hostID).gameMode ?? false
         Log.info("stats in \(stats.path("*").path)")
     }
 
@@ -268,6 +272,15 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         retryTimer = Timer.scheduledTimer(withTimeInterval: Double(delay), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.connect(takeover: false) }
         }
+    }
+
+    /// Game mode on or off for this computer: kept for it, and applied at once.
+    func setGameMode(_ on: Bool) {
+        guard on != gameMode else { return }
+        gameMode = on
+        app.store.update(hostID) { $0.gameMode = on }
+        Log.info("game mode \(on ? "on" : "off")")
+        if connected { core.sendControl(msg: .gameMode(on)) }
     }
 
     private func sendKeyTable() {
@@ -469,6 +482,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             model.currentDisplay = w.currentDisplay
             // Core's defaults for (Mac, host): the Mac table for Windows and SodiumOS, none for a Mac.
             sendKeyTable()
+            // The host forgets game mode at each connection: say it again (off needs no word).
+            if gameMode { core.sendControl(msg: .gameMode(true)) }
             app.refreshHosts()
             model.hostOffersUISize = !w.scales.isEmpty
             model.hostOffersHomeMonitor = w.homeMonitor != nil
@@ -528,7 +543,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
                 if case .some(.secureScreen) = model.card { model.card = nil }
                 model.toast = Toast(symbol: "checkmark.circle", tone: .success, text: String(localized: "Back on \(model.hostName)’s desktop"), duration: 3)
             }
-        case .hello, .resize, .settings, .keyTable, .keyframeRequest, .vsync, .selectDisplay:
+        case .hello, .resize, .settings, .keyTable, .keyframeRequest, .vsync, .selectDisplay, .gameMode:
             break
         }
     }

@@ -200,6 +200,10 @@ pub enum Msg {
     /// Host → client: a game controller's rumble (`InputEvent::Pad`'s `id`); `low` drives the heavy,
     /// low-frequency motor, `high` the light one, 0 = still. It lasts until the next one.
     PadRumble { id: u8, low: u16, high: u16 },
+    /// Client → host, after every `Welcome` while it is on and whenever it changes: game mode for this computer.
+    /// The host spends the link on fresh frames: no sharpening refresh of a still picture. A host that doesn't know it
+    /// drops it.
+    GameMode(bool),
 }
 
 impl Msg {
@@ -1435,5 +1439,12 @@ mod tests {
         }
         let r = Msg::PadRumble { id: 0, low: 65535, high: 1 };
         assert_eq!(Msg::decode(&r.encode()), Some(r));
+    }
+
+    #[test]
+    fn game_mode_round_trip() {
+        for m in [Msg::GameMode(true), Msg::GameMode(false)] {
+            assert_eq!(Msg::decode(&m.encode()), Some(m));
+        }
     }
 }

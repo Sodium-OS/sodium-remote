@@ -15,7 +15,7 @@ cd remote && cargo build --release -p remote-client
 remote-client --data DIR pair [--code NNNNNN] [--host ID] [--no-rendezvous] [--no-mdns] [--timeout S]
 
 # Connect (the default command): the only paired host, or --host.
-remote-client --data DIR [connect] [--host ID] [--headless] [--fullscreen] [--takeover]
+remote-client --data DIR [connect] [--host ID] [--headless] [--fullscreen] [--takeover] [--game-mode]
               [--no-rendezvous] [--no-mdns] [--relay-only] [--bind IP]... [--lan-hint ID@IP:PORT]...
               [--decoder auto|cuda|vaapi|sw] [--stats-dir DIR] [--secs N] [--fps N] [--max-mbps N]
               [--size WxH] [--fixed] [--ppp F] [--no-hud] [--title T] [--input-log FILE] [--no-zero-copy]
@@ -28,7 +28,7 @@ remote-client --data DIR [connect] [--host ID] [--headless] [--fullscreen] [--ta
 - **`pair`** looks for a host with an open pairing window on mDNS and the rendezvous (up to `--timeout`, default 15 s), takes the only one (or `--host`), and runs SPAKE2 with `--code` (else `$REMOTE_PAIR_CODE`). It prints `paired <ID> <code> "<name>"`. **Exit:** 0 paired, 2 wrong code, 3 the window closed, 4 failed or no host.
 - **`connect`** exits 0 when the user ends it (a signal, closing the window, `--secs`, the click test finishing, or `Disconnected(User)`), 3 when the session ends otherwise (`Disconnected { reason }`: hold expired, taken over, revoked, host shutdown…), 4 when it never connects (offline, busy without `--takeover`, not paired, refused). 1 is a usage or setup error.
 - **Network:** `--no-rendezvous` is LAN only (mDNS and the host's LAN listener); `--relay-only` shares only relayed candidates; `--bind` (repeatable) sets `ClientConfig.bind` (default every IPv4 interface); `--lan-hint` adds a host's LAN listener for when mDNS can't be used. `RUST_LOG=info` shows the core's own log.
-- **Stream:** `--fps` asks for a rate (default the display's); `--max-mbps` becomes `StreamSettings.bandwidth_limit_kbps` (default Auto); `--size WxH` asks for exactly that size and never resizes (tests; headless default 2560×1664, the 13-inch Air); `--fixed` keeps the first size and scales the picture; `--ppp` overrides `pixels_per_point` (default the output's scale, headless 1.741, the Air's; `tests/e2e/run.sh` passes 1.741 unless given another, so every e2e run stands in for the 13" Air:); `--takeover` answers "In use by X" by connecting again with takeover.
+- **Stream:** `--fps` asks for a rate (default the display's); `--max-mbps` becomes `StreamSettings.bandwidth_limit_kbps` (default Auto); `--size WxH` asks for exactly that size and never resizes (tests; headless default 2560×1664, the 13-inch Air); `--fixed` keeps the first size and scales the picture; `--ppp` overrides `pixels_per_point` (default the output's scale, headless 1.741, the Air's; `tests/e2e/run.sh` passes 1.741 unless given another, so every e2e run stands in for the 13" Air:); `--takeover` answers "In use by X" by connecting again with takeover; `--game-mode` sends `Msg::GameMode(true)` after every `Welcome` (the host then skips the refresh of a still picture).
 
 - **Clipboard and sound:** on by default with a window, off when `--headless` (the shell a test runs from is usually the live desktop), unless `--clipboard` / `--audio`. `--audio-log FILE` writes the played level once a second (`secs,dBFS,frames decoded,non-silent`). `--script FILE` runs the engine's timed inputs (`client-engine/src/script.rs`).
 

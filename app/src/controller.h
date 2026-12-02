@@ -48,6 +48,9 @@ class RemoteController : public QObject
     Q_PROPERTY(bool capture READ capture NOTIFY captureChanged)
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
     Q_PROPERTY(QVariantMap decodeSupport READ decodeSupport CONSTANT)
+    /// Game mode for this computer (kept per computer): the host sends fresh frames only, with no sharpening of a still
+    /// picture. Changes apply at once.
+    Q_PROPERTY(bool gameMode READ gameMode WRITE setGameMode NOTIFY gameModeChanged)
 
     // settings (kept in app.json; applied at the next connection)
     Q_PROPERTY(QString codec READ codec WRITE setCodec NOTIFY settingsChanged)             // auto hevc h264
@@ -99,6 +102,7 @@ public:
     bool capture() const { return m_capture; }
     QVariantMap stats() const { return m_stats; }
     QVariantMap decodeSupport() const { return m_decode; }
+    bool gameMode() const { return m_gameMode; }
 
     QString codec() const { return m_codec; }
     void setCodec(const QString &c);
@@ -186,6 +190,7 @@ public Q_SLOTS:
     void setMenuBlock(bool on);
     void selectDisplay(int id);
     void sendCtrlAltDel();
+    void setGameMode(bool on);
     void pollStats();
     /// Screenshots and tests only (--script): one engine event as JSON, as if the engine had sent it.
     void injectEvent(const QString &json);
@@ -211,6 +216,7 @@ Q_SIGNALS:
     void menuCloseRequested();
     /// The first picture of the stream is up.
     void streamStarted();
+    void gameModeChanged();
     /// A server was saved or removed (the host half restarts to use it).
     void serverSaved();
     /// A server link arrived from outside; the window shows Settings › Server with its confirmation.
@@ -256,6 +262,7 @@ private:
     double m_rtt = 0;
     QVariantMap m_stats;
     QVariantMap m_decode;
+    bool m_gameMode = false;
     QString m_codec = QStringLiteral("auto");
     double m_bandwidth = 0;
     QString m_keyMapping = QStringLiteral("auto");
