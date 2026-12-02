@@ -40,5 +40,12 @@ final class HostPaneTests: XCTestCase {
         XCTAssertFalse(HostOS.linux.offersCtrlAltDel)
         XCTAssertTrue(HostOS.linux.namesSodiumRemote)
         XCTAssertEqual(HostOS.linux.pillText, "Linux")
+        // An iPhone or iPad says `.mac` with a flavor; a Mac's flavor is empty.
+        XCTAssertEqual(HostOS.apple(flavor: "ios"), .iOS)
+        XCTAssertEqual(HostOS.apple(flavor: "ipados"), .iPadOS)
+        XCTAssertEqual(HostOS.apple(flavor: ""), .mac)
+        XCTAssertEqual(HostOS.apple(flavor: "something-new"), .mac)
+        XCTAssertEqual(HostOS.iOS.pillText, "iOS")
+        XCTAssertEqual(HostOS.iPadOS.pillText, "iPadOS")
     }
 }

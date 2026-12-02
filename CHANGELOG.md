@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **A host lists an iPhone as "iOS" and an iPad as "iPadOS"**, with a phone or tablet glyph, instead of "macOS". Both send `client_os` `Mac` for Apple's key table; the hosts (the Mac app and the Windows and Linux app) now read `Hello.client_os_flavor` ("ios", "ipados") for the name in the paired devices list.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.

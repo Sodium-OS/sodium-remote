@@ -11,10 +11,11 @@ Rectangle {
 
     property string os: ""
 
-    /// Our glyph for the kind of machine an OS runs on, as the boards draw it: a laptop for macOS, else a monitor
-    /// (the Add sheet's rows use it for their tile too).
+    /// Our glyph for the kind of machine an OS runs on, as the boards draw it: a laptop for macOS, a phone for iOS,
+    /// a tablet for iPadOS, else a monitor (the Add sheet's rows use it for their tile too).
     function glyph(os) {
-        return os === "mac" ? "computer-laptop-symbolic" : "video-display-symbolic"
+        return os === "mac" ? "computer-laptop-symbolic" : os === "ios" ? "phone-symbolic"
+             : os === "ipados" ? "tablet-symbolic" : "video-display-symbolic"
     }
 
     visible: os !== ""

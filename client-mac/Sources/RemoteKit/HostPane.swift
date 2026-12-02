@@ -9,8 +9,19 @@ import Foundation
 
 /// The OS a computer runs, as remembered from its `Welcome.host_os` or a device's `Hello.client_os`.
 /// Stored as a case name, never as text; the pill's words are product names and are not translated.
+/// `iOS` and `iPadOS` are only ever a device's: an iPhone or iPad connects but never hosts.
 public enum HostOS: String, Codable, Equatable, Sendable {
-    case sodiumOS, linux, windows, mac
+    case sodiumOS, linux, windows, mac, iOS, iPadOS
+
+    /// A device that says `.mac` (it wants Apple's key table) from its flavor: "ios" from an iPhone,
+    /// "ipados" from an iPad, anything else a Mac.
+    public static func apple(flavor: String) -> HostOS {
+        switch flavor {
+        case "ios": return .iOS
+        case "ipados": return .iPadOS
+        default: return .mac
+        }
+    }
 
     /// The text pill on a computer's picture (OS names are not translated).
     public var pillText: String {
@@ -19,6 +30,8 @@ public enum HostOS: String, Codable, Equatable, Sendable {
         case .linux: return "Linux"
         case .windows: return "Windows"
         case .mac: return "macOS"
+        case .iOS: return "iOS"
+        case .iPadOS: return "iPadOS"
         }
     }
 

@@ -8,12 +8,13 @@ import RemoteUI
 import ServiceManagement
 
 extension HostOS {
-    /// A device's or computer's OS from the core's `Os` and its os-release `ID` (`flavor`, lowercase, empty
-    /// when unknown): a Linux that says "sodiumos" is SodiumOS, any other Linux is "Linux".
+    /// A device's or computer's OS from the core's `Os` and its flavor (`flavor`, lowercase, empty when
+    /// unknown): a Linux that says "sodiumos" is SodiumOS, any other Linux is "Linux"; a Mac-type device that
+    /// says "ios" or "ipados" is an iPhone or iPad.
     init(_ os: Os, flavor: String) {
         switch os {
         case .linux: self = flavor == "sodiumos" ? .sodiumOS : .linux
-        case .mac: self = .mac
+        case .mac: self = .apple(flavor: flavor)
         case .windows: self = .windows
         }
     }

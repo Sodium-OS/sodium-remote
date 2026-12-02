@@ -233,7 +233,8 @@ pub struct Hello {
     pub settings: StreamSettings,
     /// The client's operating system, for the key table defaults (`keymap`).
     pub client_os: Os,
-    /// The Linux distribution's os-release `ID`, lowercase ("sodiumos", "fedora"); empty
+    /// The Linux distribution's os-release `ID`, lowercase ("sodiumos", "fedora"); "ios" or
+    /// "ipados" from an iPhone or iPad (which say `Mac`, for Apple's key table); empty
     /// elsewhere and from older builds. Last, so an older `Hello` still decodes
     /// ([`Msg::decode`]). Only the UI reads it.
     #[serde(default)]

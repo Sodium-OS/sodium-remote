@@ -620,9 +620,10 @@ impl Shared {
             }
             HostEvent::ClientConnected { client, name, hello, took_over_from, resumed } => {
                 eprintln!(
-                    "sodium-remote-host: {name:?} ({}) connected from {:?}{}{}",
+                    "sodium-remote-host: {name:?} ({}) connected from {:?}{}{}{}",
                     client.code(),
                     hello.client_os,
+                    if hello.client_os_flavor.is_empty() { String::new() } else { format!(" ({})", hello.client_os_flavor) },
                     if resumed { ", resumed" } else { "" },
                     took_over_from.as_ref().map(|f| format!(", took over from {f}")).unwrap_or_default()
                 );

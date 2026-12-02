@@ -9,7 +9,8 @@ import SodiumUI
 QtObject {
     /// An OS's name for the pill. Product names: never translated.
     function osName(os) {
-        return os === "sodiumos" ? "SodiumOS" : os === "linux" ? "Linux" : os === "mac" ? "macOS" : os === "windows" ? "Windows" : ""
+        return os === "sodiumos" ? "SodiumOS" : os === "linux" ? "Linux" : os === "mac" ? "macOS" : os === "windows" ? "Windows"
+             : os === "ios" ? "iOS" : os === "ipados" ? "iPadOS" : ""
     }
 
     function routeName(route) {

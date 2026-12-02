@@ -607,7 +607,7 @@ struct SecureScreenCard: View {
 
     private func message(for os: HostOS) -> Text {
         switch os {
-        case .mac:
+        case .mac, .iOS, .iPadOS:
             return Text("Its lock screen can’t be shown or controlled from here. The session resumes when the desktop is back.")
         case .windows, .sodiumOS, .linux:
             return Text("Its lock, sign-in or UAC screen can’t be shown or controlled from here. The session resumes when the desktop is back.")

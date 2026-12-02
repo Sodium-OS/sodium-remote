@@ -287,6 +287,8 @@ private struct DeviceRow: View {
     private var symbol: String {
         switch device.os {
         case .mac: return "laptopcomputer"
+        case .iOS: return "iphone"
+        case .iPadOS: return "ipad"
         case .windows: return "desktopcomputer"
         case .sodiumOS: return "display"
         case .linux: return "display"

@@ -67,11 +67,14 @@ pub struct Rq {
 }
 
 /// The UI's id for a system: "sodiumos" for a Linux whose os-release `ID` says so,
-/// "linux" for any other Linux (or one with no flavor), "mac", "windows".
+/// "linux" for any other Linux (or one with no flavor), "ios" and "ipados" for an iPhone
+/// and an iPad (they say `Mac`, for Apple's key table, with that flavor), "mac", "windows".
 pub fn os_name(o: msg::Os, flavor: &str) -> &'static str {
     match o {
         msg::Os::Linux if flavor == "sodiumos" => "sodiumos",
         msg::Os::Linux => "linux",
+        msg::Os::Mac if flavor == "ios" => "ios",
+        msg::Os::Mac if flavor == "ipados" => "ipados",
         msg::Os::Mac => "mac",
         msg::Os::Windows => "windows",
     }
@@ -864,6 +867,21 @@ pub unsafe extern "C" fn rq_server_import(link: *const c_char) -> *mut c_char {
         Ok(p) => json!({"ok": true, "path": p.to_string_lossy()}),
         Err(e) => json!({"ok": false, "error": e}),
     })
+}
+
+#[cfg(test)]
+mod os_name_tests {
+    use super::*;
+
+    #[test]
+    fn an_iphone_or_ipad_is_named_by_its_flavor() {
+        assert_eq!(os_name(msg::Os::Mac, "ios"), "ios");
+        assert_eq!(os_name(msg::Os::Mac, "ipados"), "ipados");
+        assert_eq!(os_name(msg::Os::Mac, ""), "mac");
+        assert_eq!(os_name(msg::Os::Linux, "sodiumos"), "sodiumos");
+        assert_eq!(os_name(msg::Os::Linux, "ios"), "linux");
+        assert_eq!(os_name(msg::Os::Windows, "ipados"), "windows");
+    }
 }
 
 #[cfg(test)]

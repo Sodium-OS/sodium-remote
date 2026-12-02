@@ -441,12 +441,14 @@ Item {
                     // are the panel's children, not the Repeater's, and stay visible).
                     visible: false
                     model: Host.paired
-                    // XT1, XT4: a 32 px tile with the OS glyph (laptop for a Mac), "macOS · Last used today, 10:42", the
+                    // XT1, XT4: a 32 px tile with the OS glyph (OsPill's: a laptop for a Mac, a phone or tablet for an
+                    // iPhone or iPad), "macOS · Last used today, 10:42", the
                     // Connected now chip and a red text Remove
                     ControlRow {
                         required property var modelData
                         Layout.fillWidth: true
-                        iconName: modelData.os === "mac" ? "computer-laptop-symbolic" : "video-display-symbolic"
+                        iconName: modelData.os === "mac" ? "computer-laptop-symbolic" : modelData.os === "ios" ? "phone-symbolic"
+                                : modelData.os === "ipados" ? "tablet-symbolic" : "video-display-symbolic"
                         text: modelData.name
                         description: (Fmt.osName(modelData.os ?? "") !== "" ? Fmt.osName(modelData.os) + " · " : "") + page.lastUsed(modelData.lastConnected ?? 0)
                         RowLayout {
