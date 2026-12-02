@@ -6,7 +6,8 @@
 //! (Documentation/input/gamepad.rst): face buttons by position, sticks and analog
 //! triggers scaled from each device's own ranges, a hat or d-pad buttons. Rumble is
 //! an `FF_RUMBLE` effect where the device takes one. The seat's ACL (logind's
-//! uaccess) gives the person at the computer access to its controllers.
+//! uaccess) gives the person at the computer access to its controllers. The host's
+//! own virtual pads are left out, so a host on this computer doesn't get them back.
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::os::fd::AsRawFd;
@@ -51,6 +52,9 @@ const BTN_DPAD_UP: u16 = 0x220;
 const BTN_DPAD_RIGHT: u16 = 0x223;
 const KEY_CNT: usize = 0x300;
 
+/// The name of a host's virtual pads, then their number (`remote_linux_media::pad::NAME`).
+const HOST_PAD: &[u8] = b"Sodium Remote X-Box 360 pad ";
+
 /// New controllers are looked for this often.
 const RESCAN: Duration = Duration::from_secs(1);
 
@@ -65,6 +69,8 @@ const fn eviocgabs(abs: u16) -> u32 {
     eioc(2, 0x40 + abs as u32, std::mem::size_of::<libc::input_absinfo>())
 }
 const EVIOCGID: u32 = eioc(2, 0x02, std::mem::size_of::<libc::input_id>());
+const NAME_LEN: usize = 256;
+const EVIOCGNAME: u32 = eioc(2, 0x06, NAME_LEN);
 const EVIOCGKEY: u32 = eioc(2, 0x18, KEY_CNT / 8);
 const EVIOCSFF: u32 = eioc(1, 0x80, std::mem::size_of::<libc::ff_effect>());
 
@@ -130,6 +136,10 @@ impl Device {
             return None;
         }
         if !bit(&keys, BTN_SOUTH) || !bit(&abs, ABS_X) || !bit(&abs, ABS_Y) {
+            return None;
+        }
+        let mut name = [0u8; NAME_LEN];
+        if ioctl(&file, EVIOCGNAME, name.as_mut_ptr()) && name.starts_with(HOST_PAD) {
             return None;
         }
         // SAFETY: plain data.
@@ -402,6 +412,7 @@ mod ioctl_tests {
         assert_eq!(eviocgbit(EV_KEY, KEY_CNT / 8), 0x80604521);
         assert_eq!(eviocgabs(ABS_Y), 0x80184541);
         assert_eq!(EVIOCGID, 0x80084502);
+        assert_eq!(EVIOCGNAME, 0x81004506);
         assert_eq!(EVIOCGKEY, 0x80604518);
         assert_eq!(EVIOCSFF, 0x40304580);
     }
