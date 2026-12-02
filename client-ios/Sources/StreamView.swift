@@ -24,6 +24,9 @@ final class StreamView: UIView {
         isMultipleTouchEnabled = true
         backgroundColor = .black
         metalLayer.isOpaque = true
+        cursorLayer.isHidden = true
+        cursorLayer.contentsGravity = .resize
+        layer.addSublayer(cursorLayer)
 
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
         addGestureRecognizer(hover)
@@ -111,6 +114,77 @@ final class StreamView: UIView {
             send(.axis(source: .finger, axis: .vertical, value: 0, value120: 0, stop: true, more: true))
             send(.axis(source: .finger, axis: .horizontal, value: 0, value120: 0, stop: true, more: false))
         }
+    }
+
+    // MARK: The computer's pointer
+
+    /// The host draws no pointer into the picture: it sends the shape and the position apart (as to the Mac app,
+    /// where macOS draws it). Here it is a layer over the picture, at the picture's own scale.
+    private let cursorLayer = CALayer()
+    private var cursorImages: [UInt64: (image: CGImage, hot: CGPoint, size: CGSize)] = [:]
+    /// Bytes of the shapes kept. The host sends each shape once, so none is dropped later: past the budget a new one is.
+    private var cursorBytes = 0
+    private static let cursorBudget = 16 << 20
+    private var cursorShape: UInt64 = 0
+    private var cursorAt = CGPoint.zero
+    private var cursorVisible = false
+    /// Stream pixels → view points (the inverse of `touch.toStream`), and view points per stream pixel.
+    private var fromStream: (CGPoint) -> CGPoint = { $0 }
+    private var pointsPerPixel: CGFloat = 1
+
+    func setPlacement(fromStream: @escaping (CGPoint) -> CGPoint, pointsPerPixel: CGFloat) {
+        self.fromStream = fromStream
+        self.pointsPerPixel = pointsPerPixel
+        placeCursor()
+    }
+
+    func cursorShape(_ hash: UInt64, _ img: CursorImage) {
+        if cursorImages[hash] == nil {
+            guard cursorBytes + img.pixels.count <= Self.cursorBudget else { return }
+            cursorBytes += img.pixels.count
+        }
+        guard let cg = Self.image(img) else { return }
+        cursorImages[hash] = (cg, CGPoint(x: Int(img.hotX), y: Int(img.hotY)), CGSize(width: Int(img.width), height: Int(img.height)))
+        if hash == cursorShape { placeCursor() }
+    }
+
+    /// `x`, `y`: the hotspot in stream pixels.
+    func cursorMoved(x: Double, y: Double, visible: Bool, shape: UInt64) {
+        cursorAt = CGPoint(x: x, y: y)
+        cursorVisible = visible
+        cursorShape = shape
+        placeCursor()
+    }
+
+    /// The session ended: no pointer until the next one sends it.
+    func clearCursor() {
+        cursorVisible = false
+        placeCursor()
+    }
+
+    private func placeCursor() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard cursorVisible, let c = cursorImages[cursorShape] else {
+            cursorLayer.isHidden = true
+            return
+        }
+        cursorLayer.contents = c.image
+        let at = fromStream(CGPoint(x: cursorAt.x - c.hot.x, y: cursorAt.y - c.hot.y))
+        cursorLayer.frame = CGRect(x: at.x, y: at.y, width: c.size.width * pointsPerPixel, height: c.size.height * pointsPerPixel)
+        cursorLayer.isHidden = false
+    }
+
+    /// `CursorImage`: premultiplied BGRA (little-endian ARGB), `width * 4` bytes a row.
+    private static func image(_ img: CursorImage) -> CGImage? {
+        let w = Int(img.width), h = Int(img.height)
+        guard w > 0, h > 0, img.pixels.count >= w * h * 4,
+              let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: img.pixels as CFData) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: cs, bitmapInfo: info,
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     // MARK: A hardware keyboard

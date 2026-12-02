@@ -321,11 +321,16 @@ final class StreamViewController: UIViewController {
             updateJoystick()
         case .control(let m):
             onControl(m)
+        case .cursorShape(let hash, let image):
+            streamView?.cursorShape(hash, image)
+        case .cursorPosition(let x, let y, let visible, let shape):
+            streamView?.cursorMoved(x: Double(x), y: Double(y), visible: visible, shape: shape)
         case .reconnecting:
             connected = false
             show(.connecting)
         case .disconnected(let reason):
             connected = false
+            streamView?.clearCursor()
             onDisconnected(reason)
         default:
             break
@@ -418,6 +423,9 @@ final class StreamViewController: UIViewController {
             sv.touch.toStream = { p in
                 CGPoint(x: min(max((Double(p.x) * s - x0) / k, 0), sw - 1), y: min(max((Double(p.y) * s - y0) / k, 0), sh - 1))
             }
+            // The pointer, the other way: stream pixels to view points.
+            sv.setPlacement(fromStream: { p in CGPoint(x: (Double(p.x) * k + x0) / s, y: (Double(p.y) * k + y0) / s) },
+                            pointsPerPixel: CGFloat(k / s))
         }
         placeJoystick()
         if connected && liveResize, let d = sentDisplay, d != display() {
