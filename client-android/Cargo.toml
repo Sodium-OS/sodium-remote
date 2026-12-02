@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Ning Bao
+# The Android client's native library: remote-core's UniFFI surface plus the Android video path
+# (AMediaCodec straight into the stream view's surface), in one .so that the Kotlin app loads.
+# Uses only what every Android phone has (the NDK's media and window APIs, the system trust
+# store): nothing from Google Play Services.
+[package]
+name = "client-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "sodium_remote_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+remote-core = { path = "../core", features = ["ffi"] }
+uniffi = "0.32"
+tracing = "0.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["media", "nativewindow", "api-level-29"] }
+ndk-sys = "0.6"
+jni = { version = "0.22", default-features = false }
+jni-sys = "0.3"
+rustls-platform-verifier = "0.7"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }

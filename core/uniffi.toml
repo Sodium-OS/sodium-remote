@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Ning Bao
-# UniFFI's Swift output for the Mac client (src/ffi.rs; docs/reference/session-api.md §7).
+# UniFFI's output for the native apps (src/ffi.rs; docs/reference/session-api.md §7): Swift for the Mac client,
+# Kotlin for the Android client.
 [bindings.swift]
 module_name = "RemoteCore"
 ffi_module_name = "RemoteCoreFFI"
 ffi_module_filename = "RemoteCoreFFI"
+
+# The Kotlin output for the Android client (client-android/build-android.sh). The library is the Android app's own
+# (client-android: remote-core and the Android video path in one .so), so the bindings load it by that name.
+[bindings.kotlin]
+package_name = "org.sodiumos.remote.core"
+cdylib_name = "sodium_remote_android"
