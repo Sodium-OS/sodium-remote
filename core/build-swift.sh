@@ -97,6 +97,8 @@ case "${1:-}" in
     out=${2:?out dir}
     [ "$(uname)" = Darwin ] || { echo "build-swift.sh ios: needs a Mac with Xcode (xcodebuild makes the xcframework)" >&2; exit 2; }
     need_targets "${IOS_TARGETS[@]}"
+    # The C in the core (ring's) is built for the app's minimum (project.yml), not the SDK's own version.
+    export IPHONEOS_DEPLOYMENT_TARGET=${IPHONEOS_DEPLOYMENT_TARGET:-17.0}
     mkdir -p "$out"
     out=$(cd "$out" && pwd)
     gen=$(mktemp -d)
