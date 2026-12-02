@@ -4,8 +4,8 @@ import Foundation
 import Security
 
 /// What the app remembers besides the core's own files: the server (its address and pinned CA in the preferences,
-/// its enrolment token in the Keychain, as on the Mac), how touch drives the pointer, each computer's joystick, and
-/// what ⌘ does on a PC.
+/// its enrolment token in the Keychain, as on the Mac), how touch drives the pointer, each computer's joystick and game
+/// mode, and what ⌘ does on a PC.
 final class Prefs {
     struct Server: Equatable {
         var url: String
@@ -39,6 +39,15 @@ final class Prefs {
 
     func setJoystick(_ keys: JoystickView.Keys?, host: String) {
         defaults.set(keys?.rawValue, forKey: "RemoteJoystick.\(host)")
+    }
+
+    /// Game mode for one computer (`Msg.gameMode`), from the stream menu. Off unless turned on.
+    func gameMode(host: String) -> Bool {
+        defaults.bool(forKey: "RemoteGameMode.\(host)")
+    }
+
+    func setGameMode(_ on: Bool, host: String) {
+        defaults.set(on, forKey: "RemoteGameMode.\(host)")
     }
 
     /// A hardware keyboard on a Windows or Linux computer: true for the Mac's key table (⌘ acts as Ctrl, as on the

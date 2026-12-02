@@ -104,6 +104,7 @@
     <string name="disconnect">切断</string>
     <string name="reconnecting">再接続しています…</string>
     <string name="off">オフ</string>
+    <string name="game_mode">ゲームモード</string>
     <string name="touch_trackpad">トラックパッド</string>
     <string name="touch_direct">タッチ</string>
     <string name="joystick">ジョイスティック</string>

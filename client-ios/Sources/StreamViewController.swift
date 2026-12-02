@@ -47,12 +47,15 @@ final class StreamViewController: UIViewController {
     private var started = false
     private var ended = false
     private var sentDisplay: ClientDisplay?
+    /// Game mode for this computer: said to it after every Welcome while on (it forgets at each connection).
+    private var gameMode = false
 
     init(target: StreamTarget, model: AppModel, close: @escaping () -> Void) {
         self.target = target
         self.model = model
         self.close = close
         overlay = StreamOverlayModel(hostName: target.name)
+        gameMode = model.prefs.gameMode(host: target.id)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -356,6 +359,7 @@ final class StreamViewController: UIViewController {
             liveResize = w.liveResize
             hostOS = w.hostOs
             sendKeyTable()
+            if gameMode { core?.sendControl(msg: .gameMode(true)) }
             updateMenu()
             setFormat(w.format)
             show(nil)
@@ -540,6 +544,11 @@ final class StreamViewController: UIViewController {
         }
         let joystickMenu = UIMenu(title: String(localized: "Joystick"), image: UIImage(systemName: "gamecontroller"),
                                   options: .singleSelection, children: [stickOff, stickWasd, stickArrows, stickPad])
+        // Games: only fresh frames from this computer, no sharpening of a still picture.
+        let game = UIAction(title: String(localized: "Game mode"), state: gameMode ? .on : .off) { [weak self] _ in
+            guard let self = self else { return }
+            self.setGameMode(!self.gameMode)
+        }
         let macKeys = model.prefs.macKeys
         let mac = UIAction(title: String(localized: "Mac keys (⌘ acts as Ctrl)"), state: macKeys ? .on : .off) { [weak self] _ in
             self?.setMacKeys(true)
@@ -550,7 +559,7 @@ final class StreamViewController: UIViewController {
         let disconnect = UIAction(title: String(localized: "Disconnect"), image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
             self?.leave()
         }
-        var items: [UIMenuElement] = [keyboard, joystickMenu, UIMenu(options: .displayInline, children: [trackpad, direct])]
+        var items: [UIMenuElement] = [keyboard, joystickMenu, game, UIMenu(options: .displayInline, children: [trackpad, direct])]
         // Only for a Windows or Linux computer: to a Mac, every key goes as pressed.
         if let os = hostOS, os != .mac { items.append(UIMenu(options: .displayInline, children: [mac, pc])) }
         items.append(UIMenu(options: .displayInline, children: [disconnect]))
@@ -560,6 +569,13 @@ final class StreamViewController: UIViewController {
     private func setJoystick(_ keys: JoystickView.Keys?) {
         model.prefs.setJoystick(keys, host: target.id)
         updateJoystick()
+        updateMenu()
+    }
+
+    private func setGameMode(_ on: Bool) {
+        gameMode = on
+        model.prefs.setGameMode(on, host: target.id)
+        if connected { core?.sendControl(msg: .gameMode(on)) }
         updateMenu()
     }
 

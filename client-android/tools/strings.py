@@ -115,6 +115,8 @@ REUSE = [
     ("disconnect", "Disconnect"),
     ("reconnecting", "Reconnecting…"),
     ("off", "Off"),
+    # Game mode, from the stream menu, for each computer
+    ("game_mode", "Game mode"),
 ]
 # New strings, not in the Mac app (the Mac's say "this Mac"); the same as the iOS app's (client-ios App/iOS.xcstrings).
 # Translations to be reviewed by native speakers.
