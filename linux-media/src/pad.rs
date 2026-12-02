@@ -16,6 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// The pads' name, before their number: clients on this computer skip devices named so
+/// (client-linux `pads.rs`), or they would send each pad back as another.
+pub const NAME: &str = "Sodium Remote X-Box 360 pad";
+
 /// The XInput `wButtons` bits the state carries (the protocol's `msg::pad`).
 mod bit {
     pub const DPAD_UP: u16 = 0x0001;
@@ -183,7 +187,7 @@ impl Pad {
         let mut setup: libc::uinput_setup = unsafe { std::mem::zeroed() };
         setup.id = libc::input_id { bustype: 0x03, vendor: 0x045e, product: 0x028e, version: 0x0110 };
         setup.ff_effects_max = 16;
-        let name = format!("Sodium Remote X-Box 360 pad {}", index + 1);
+        let name = format!("{NAME} {}", index + 1);
         for (d, s) in setup.name.iter_mut().zip(name.bytes().take(libc::UINPUT_MAX_NAME_SIZE - 1)) {
             *d = s as libc::c_char;
         }
