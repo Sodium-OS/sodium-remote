@@ -108,6 +108,7 @@
     <string name="joystick">摇杆</string>
     <string name="joystick_wasd">WASD</string>
     <string name="joystick_arrows">方向键</string>
+    <string name="joystick_controller">手柄</string>
     <string name="pair_this_device">将此设备与 SodiumOS 电脑配对，即可在这里串流它。</string>
     <string name="forget_body">此设备将不再信任它的密钥，重新配对前无法连接。在 %1$s 上移除之前，它仍会列出此设备。</string>
     <string name="offline_body">它可能已关机或未连接互联网。</string>

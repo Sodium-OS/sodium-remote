@@ -52,7 +52,8 @@ import org.sodiumos.remote.core.protocolVersion
  * on-screen keyboard, with the letterbox colour round it. The Mac's and the iOS app's cards say what's happening.
  *
  * Touch lands on a layer over the picture; the joystick (games, off unless chosen for this computer) sits above it,
- * sized to its corner, and the layout splits fingers between the two, so one thumb walks while the other aims.
+ * sized to its corner, and the layout splits fingers between the two, so one thumb walks while the other aims. As a
+ * controller, the stick has the pad's A, B, X and Y in the other corner, and the phone buzzes when the game rumbles.
  */
 class StreamActivity : Activity(), SurfaceHolder.Callback {
     private val scope = MainScope()
@@ -69,6 +70,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var touch: TouchInput
     private lateinit var touchLayer: View
     private lateinit var joystick: Joystick
+    private lateinit var padButtons: PadButtons
+    private lateinit var rumble: Rumble
 
     private var core: RemoteClient? = null
     private var video: AndroidVideo? = null
@@ -104,6 +107,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             override fun onTouchEvent(e: MotionEvent) = streamTouch(this, e)
         }
         joystick = Joystick(this, ::send).apply { visibility = View.GONE }
+        padButtons = PadButtons(this, joystick).apply { visibility = View.GONE }
+        rumble = Rumble(this)
         menuButton = ImageButton(this).apply {
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = getString(R.string.more_for, hostName)
@@ -121,6 +126,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             addView(surface, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(touchLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(joystick, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
+            addView(padButtons, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(menuButton, FrameLayout.LayoutParams(kit.dp(44), kit.dp(44), Gravity.TOP or Gravity.END))
             addView(this@StreamActivity.overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
@@ -147,6 +153,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         app.unlisten(onEvent)
         main.removeCallbacks(showConnecting)
         stopVideo()
+        rumble.stop()
         if (!ended) core?.disconnect()
         scope.cancel()
         super.onDestroy()
@@ -243,8 +250,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
 
     /** The session ends here and the card says why; the decoder stays for a retry. */
     private fun stop(card: StreamCard) {
-        // Nothing left held down on the computer.
+        // Nothing left held down on the computer, and the phone still.
         joystick.release()
+        padButtons.release()
+        rumble.stop()
         send(InputEvent.ReleaseAll)
         ended = true
         if (connected || connecting) core?.disconnect()
@@ -263,8 +272,18 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private fun updateMenu() {
         menuButton.visibility = if (overlay.card == null && connected) View.VISIBLE else View.GONE
         val keys = app.prefs.joystick(hostId)
-        if (keys != null) joystick.keys = keys
-        joystick.visibility = if (keys != null && overlay.card == null && connected && insets.ime == 0) View.VISIBLE else View.GONE
+        if (keys != null) {
+            joystick.keys = keys
+        } else if (joystick.keys == Joystick.Keys.Controller) {
+            // Off after Controller: the stick unplugs its pad from the computer.
+            joystick.keys = Joystick.Keys.Wasd
+        }
+        val shown = keys != null && overlay.card == null && connected && insets.ime == 0
+        joystick.visibility = if (shown) View.VISIBLE else View.GONE
+        // Controller: the pad's A, B, X and Y on the right, and the phone buzzes with the game.
+        val pad = shown && keys == Joystick.Keys.Controller
+        padButtons.visibility = if (pad) View.VISIBLE else View.GONE
+        if (!pad) rumble.stop()
     }
 
     /** A card's Try now, Reconnect or Take over: a new session on the same screen. */
@@ -346,7 +365,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    /** The joystick's corner: the bottom left of what's clear of the cutout and the keyboard, not of the picture. */
+    /**
+     * The joystick's corner: the bottom left of what's clear of the cutout and the keyboard, not of the picture; the
+     * pad's buttons in the bottom right.
+     */
     private fun placeJoystick() {
         val cut = insets.cutout
         val area = Rect(cut.left, cut.top, root.width - cut.right, root.height - maxOf(cut.bottom, insets.ime))
@@ -359,6 +381,13 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             lp.leftMargin = z.left
             lp.topMargin = z.top
             joystick.layoutParams = lp
+            val b = padButtons.zone(area, minOf(root.width, root.height))
+            val bp = padButtons.layoutParams as FrameLayout.LayoutParams
+            bp.width = b.width()
+            bp.height = b.height()
+            bp.leftMargin = b.left
+            bp.topMargin = b.top
+            padButtons.layoutParams = bp
         }
         updateMenu()
     }
@@ -423,6 +452,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 layoutChanged()
             }
             is Msg.Format -> setFormat(m.v1)
+            // A game rumbling the joystick's pad (not a controller of the computer's own).
+            is Msg.PadRumble -> if (m.id == Joystick.PAD_ID && padButtons.visibility == View.VISIBLE) rumble.set(m.low, m.high)
             else -> {}
         }
     }
@@ -502,6 +533,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             hideSystemBars()
         } else {
             joystick.release()
+            padButtons.release()
+            rumble.stop()
             send(InputEvent.ReleaseAll)
         }
     }
@@ -518,6 +551,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 add(4, 11, 0, R.string.off).isChecked = stick == null
                 add(4, 12, 1, R.string.joystick_wasd).isChecked = stick == Joystick.Keys.Wasd
                 add(4, 13, 2, R.string.joystick_arrows).isChecked = stick == Joystick.Keys.Arrows
+                add(4, 14, 3, R.string.joystick_controller).isChecked = stick == Joystick.Keys.Controller
                 setGroupCheckable(4, true, true)
             }
             menu.add(1, 2, 2, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
@@ -533,6 +567,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                     11 -> setJoystick(null)
                     12 -> setJoystick(Joystick.Keys.Wasd)
                     13 -> setJoystick(Joystick.Keys.Arrows)
+                    14 -> setJoystick(Joystick.Keys.Controller)
                 }
                 true
             }
