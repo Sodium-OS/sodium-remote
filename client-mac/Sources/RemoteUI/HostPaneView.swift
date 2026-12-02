@@ -418,9 +418,9 @@ private struct NameField: View {
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? Theme.accentInk : Theme.hair, lineWidth: focused ? 1.5 : 1))
         .focused($focused)
         .onAppear { text = model.name }
-        .onChange(of: model.name) { _, n in if !focused { text = n } }
+        .onChangeOf(model.name) { n in if !focused { text = n } }
         .onSubmit { commit() }
-        .onChange(of: focused) { _, f in if !f { commit() } }
+        .onChangeOf(focused) { f in if !f { commit() } }
     }
 
     private func commit() {

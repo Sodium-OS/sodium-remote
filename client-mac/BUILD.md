@@ -8,7 +8,7 @@ Everything here runs in a terminal except where macOS insists on a click (permis
 
 ## 1. From a clean Mac (once)
 
-1. **macOS 14 or later** (`CAMetalDisplayLink` needs it).
+1. **macOS 13 or later** to run, **13.5 or later** to build (Swift 5.9). On 13 the presenter times frames with a `CVDisplayLink`, and the `link` present mode (`CAMetalDisplayLink`, 14) falls back to `paced`.
 2. **Command Line Tools** (Swift 5.9+, the macOS SDK, `codesign`). Over SSH, without the GUI installer:
    ```sh
    touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
@@ -112,7 +112,7 @@ build/s6-probe Tools/samples/nv12.hevc   --loops 30 --csv build/probe-420.csv
    - The connecting card shows only if it takes over 600 ms.
    - First frame: under 1.5 s (the log says `first frame: connected … ms, first frame … ms`).
    - The chip reads "LAN · N ms".
-   - The bar is the unified toolbar's height (52 pt on macOS 14 and 15): measure it. A 24 pt chip sits 14 pt from each edge.
+   - The bar is the unified toolbar's height (52 pt on macOS 14 and 15; check it on 13): measure it. A 24 pt chip sits 14 pt from each edge.
 6. **Sharpness and size** (the stream is the window's backing pixels):
    - The Welcome in full screen says 2940 × 1848 at scale 2.0 (p = 2); Settings › Display says the same for "Match the display".
    - Text is crisp: a terminal in the stream at the refinement stop is as sharp as the Mac's own terminal beside it. The stream sits 1:1 in the window's backing, so the one scale is the one macOS gives every window.
@@ -201,7 +201,7 @@ The Mac app has had little compile time on real toolchains. These are the likeli
   - `CGEvent.tapCreate` with a global C callback.
   - `NSToolbarItem.view` holding an `NSHostingView`.
   - SwiftUI `Menu` with `.menuStyle(.borderlessButton)` (deprecated, still available).
-  - `.onKeyPress` and `.focusEffectDisabled` (macOS 14).
+  - `.onKeyPress` and `.focusEffectDisabled` (macOS 14; `returnKey` in Components.swift falls back on 13), and the two-value `onChange` (`onChangeOf`).
   - `NSView.convertToBacking(bounds)` for the drawable and the requested size (`StreamSession.backingSize`): it should be points × the window's backing scale, whole at 2×. Check the HUD's Size against the window.
   - `NSScreen.safeAreaInsets.top` for the camera housing's row (2940 × 1848 in full screen on the 13″ Air).
   - The generated names the Mac calls: `RemoteClient.setName(name:)`, `RemoteClient.setRelayOnly(on:)` and `CodecChoice.hevc420`.

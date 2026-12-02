@@ -4,7 +4,7 @@ The Mac app is native Swift. It is built on a Mac, with the Command Line Tools a
 
 ## What you need
 
-1. **macOS 14 or later.** The app uses `CAMetalDisplayLink`, which needs it.
+1. **macOS 13 or later** to run the app, and **13.5 or later** to build it (the Swift 5.9 tools need it).
 2. **The Command Line Tools** (Swift 5.9 or later, the macOS SDK, `codesign`): `xcode-select --install`. Full Xcode isn't needed. Metal shaders are compiled at run time, because the Command Line Tools have no Metal compiler. (`swift test` needs XCTest, which some Command Line Tools releases lack; install Xcode only if you want the tests.)
 3. **Rust**, with the Mac's own target:
    ```sh

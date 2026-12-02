@@ -93,7 +93,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Can two people control a computer at once?** No. One device controls a computer at a time; a second paired device that connects takes over ([user guide](user-guide.md)).
 
-**Which platforms does it support?** SodiumOS, macOS 14 or later and Windows 11. On each of them one app controls other computers and lets the computer itself be controlled. Other Linux desktops work too (GNOME and KDE Plasma 6 on Wayland). It is a preview.
+**Which platforms does it support?** SodiumOS, macOS 13 or later and Windows 11. On each of them one app controls other computers and lets the computer itself be controlled. Other Linux desktops work too (GNOME and KDE Plasma 6 on Wayland). It is a preview.
 
 **Do I need to open a port on my router?** No. Sodium Remote connects directly on a local network or by address, uses hole punching to get through home routers, and falls back to an encrypted relay when no direct path exists.
 

@@ -97,7 +97,7 @@ struct SettingsSheetView: View {
         .frame(minWidth: 360, idealWidth: SettingsMetrics.width, maxWidth: SettingsMetrics.width,
                minHeight: 300, idealHeight: SettingsMetrics.height, maxHeight: SettingsMetrics.height)
         .background(Theme.dialogBg)
-        .onChange(of: model.pendingServer) { _, new in
+        .onChangeOf(model.pendingServer) { new in
             if new != nil { tab = .server }
         }
     }

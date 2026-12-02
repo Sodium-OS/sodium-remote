@@ -23,7 +23,7 @@ if [ -f "$PREFIX/lib/libopus.a" ] && [ "${FORCE:-0}" != 1 ]; then
   exit 0
 fi
 # Same minimum as the Swift package and build-app.sh.
-export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-14.0}
+export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
 WORK=$REMOTE/build/mac-deps/src
 mkdir -p "$WORK"
 TAR=$WORK/opus-$OPUS_VER.tar.gz

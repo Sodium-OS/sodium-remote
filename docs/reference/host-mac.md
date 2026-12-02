@@ -284,7 +284,7 @@ The app's Swift sources and `client-mac/` scripts were not changed in this step.
 
 ## Opus
 
-- **Source:** `build-opus-mac.sh` downloads opus 1.6.1 (pinned SHA-256) and builds a static `libopus.a` for arm64 (`MACOSX_DEPLOYMENT_TARGET` 14.0) into `remote/build/mac-deps/opus`.
+- **Source:** `build-opus-mac.sh` downloads opus 1.6.1 (pinned SHA-256) and builds a static `libopus.a` for arm64 (`MACOSX_DEPLOYMENT_TARGET` 13.0) into `remote/build/mac-deps/opus`.
 - **Linking:** `build.rs` compiles `hd_opus.c` against it and links it statically. `SODIUM_REMOTE_OPUS` points elsewhere.
 - **Off the Mac,** the C is compiled by a stub, so it only type-checks.
 

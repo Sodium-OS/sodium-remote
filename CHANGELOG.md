@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **The Mac app runs on macOS 13 Ventura.** It needed macOS 14 before. On 13 frames are timed with a `CVDisplayLink` (14 and later keep the screen's display link, so nothing changes there), and the `link` present mode falls back to `paced`.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
