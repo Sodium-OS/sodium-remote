@@ -12,3 +12,7 @@ ffi_module_filename = "RemoteCoreFFI"
 [bindings.kotlin]
 package_name = "org.sodiumos.remote.core"
 cdylib_name = "sodium_remote_android"
+
+# A Kotlin exception already has `message`: the field of the same name becomes `detail` there.
+[bindings.kotlin.rename]
+"RemoteError.Failed.message" = "detail"
