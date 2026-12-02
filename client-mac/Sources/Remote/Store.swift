@@ -38,6 +38,7 @@ final class Store {
     private static let hostNameKey = "RemoteHostName"
     private static let cmdIsWinKey = "RemoteCmdIsWin"
     private static let showPreviewsKey = "RemoteShowPreviews"
+    private static let gameModeKey = "RemoteGameMode"
     private static let serverURLKey = "RemoteServerURL"
     private static let serverCAKey = "RemoteServerCA"
 
@@ -111,6 +112,13 @@ final class Store {
     var showPreviews: Bool {
         get { defaults.object(forKey: Store.showPreviewsKey) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Store.showPreviewsKey) }
+    }
+
+    /// "Game mode" in Settings: game mode for a computer that has no choice of its own (`HostMeta.gameMode`). Off
+    /// unless turned on.
+    var gameMode: Bool {
+        get { defaults.bool(forKey: Store.gameModeKey) }
+        set { defaults.set(newValue, forKey: Store.gameModeKey) }
     }
 
     /// The configured server's address (`wss://host[:port]/path`), or nil: none. The Mac keeps the server in

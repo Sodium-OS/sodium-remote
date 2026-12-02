@@ -92,6 +92,7 @@ void RemoteController::loadApp()
     m_fixedSize = s.value(QStringLiteral("fixedSize")).toString(QStringLiteral("1920x1200"));
     m_refresh = s.value(QStringLiteral("refreshHz")).toInt(0);
     m_previews = s.value(QStringLiteral("showPreviews")).toBool(true);
+    m_gameModeDefault = s.value(QStringLiteral("gameMode")).toBool(false);
     m_languageAsked = s.value(QStringLiteral("languageAsked")).toBool(false);
     m_hosts = o.value(QStringLiteral("hosts")).toObject().toVariantMap();
 }
@@ -105,6 +106,7 @@ void RemoteController::saveApp()
                   {QStringLiteral("fixedSize"), m_fixedSize},
                   {QStringLiteral("refreshHz"), m_refresh},
                   {QStringLiteral("showPreviews"), m_previews},
+                  {QStringLiteral("gameMode"), m_gameModeDefault},
                   {QStringLiteral("languageAsked"), m_languageAsked}};
     QJsonObject o{{QStringLiteral("settings"), s}, {QStringLiteral("hosts"), QJsonObject::fromVariantMap(m_hosts)}};
     QFile f(m_dataDir + QStringLiteral("/app.json"));
@@ -142,6 +144,7 @@ SETTING(setFixedResolution, m_fixed, bool)
 SETTING(setFixedSize, m_fixedSize, const QString &)
 SETTING(setRefreshHz, m_refresh, int)
 SETTING(setLanguageAsked, m_languageAsked, bool)
+SETTING(setGameModeDefault, m_gameModeDefault, bool)
 
 bool RemoteController::setAppLanguage(QObject *store, const QString &appId, const QString &code)
 {
@@ -591,7 +594,8 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
     Q_EMIT secureChanged();
     Q_EMIT captureChanged();
     Q_EMIT hostChanged();
-    m_gameMode = hostInfo(hostId).value(QStringLiteral("gameMode")).toBool();
+    // This computer's own choice (set from the stream bar), or Settings' game mode when it has none.
+    m_gameMode = hostInfo(hostId).value(QStringLiteral("gameMode"), m_gameModeDefault).toBool();
     Q_EMIT gameModeChanged();
     // The window's video area is set by the stream window as soon as it lays out (updateView); start with the window.
     const qreal dpr = window->devicePixelRatio();

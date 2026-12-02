@@ -105,6 +105,7 @@
     <string name="reconnecting">Reconnexion…</string>
     <string name="off">Désactivé</string>
     <string name="game_mode">Mode jeu</string>
+    <string name="game_mode_sub">L’ordinateur n’envoie que des images nouvelles, sans affiner une image fixe. Un changement pendant la diffusion vaut pour cet ordinateur.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Tactile</string>
     <string name="joystick">Joystick</string>

@@ -108,6 +108,7 @@
     <string name="reconnecting">Reconnecting…</string>
     <string name="off">Off</string>
     <string name="game_mode">Game mode</string>
+    <string name="game_mode_sub">The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Touch</string>
     <string name="joystick">Joystick</string>

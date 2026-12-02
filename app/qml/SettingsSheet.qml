@@ -293,6 +293,17 @@ Sheet {
                                 onActivated: i => Remote.bandwidthMbps = sheet.bandwidthSteps[i]
                             }
                         }
+                        // For computers with no choice of their own; the stream bar's choice for a computer wins.
+                        ControlRow {
+                            Layout.fillWidth: true
+                            text: qsTr("Game mode")
+                            description: qsTr("The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.")
+                            Switch {
+                                objectName: "set-game-mode"
+                                checked: Remote.gameModeDefault
+                                onToggled: Remote.gameModeDefault = checked
+                            }
+                        }
                     }
 
                     // ---- Input
