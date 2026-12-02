@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import RemoteKit
 import SwiftUI
 
 // MARK: - Materials
 
+#if os(macOS)
 /// macOS's blur behind a view (NSVisualEffectView), for glass surfaces.
 public struct BlurView: NSViewRepresentable {
     var material: NSVisualEffectView.Material
@@ -30,6 +35,17 @@ public struct BlurView: NSViewRepresentable {
     }
 }
 
+/// The blur under a glass surface.
+private func glassBlur() -> some View {
+    BlurView(material: .hudWindow, blending: .withinWindow)
+}
+#else
+/// UIKit's material under a glass surface, on iPhone and iPad.
+private func glassBlur() -> some View {
+    Rectangle().fill(.ultraThinMaterial)
+}
+#endif
+
 /// A glass surface: blur, the token's tint, a hairline border, a soft shadow.
 struct GlassSurface: ViewModifier {
     var tint: Color
@@ -40,7 +56,7 @@ struct GlassSurface: ViewModifier {
         content
             .background(
                 ZStack {
-                    BlurView(material: .hudWindow, blending: .withinWindow)
+                    glassBlur()
                     tint
                 }
                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -85,15 +101,82 @@ extension View {
     }
 }
 
+// MARK: - Type and touch sizes
+
+/// The kit's type: the Mac's points, and on iPhone and iPad the Dynamic Type style a step up for reading at arm's
+/// length (it follows the reader's text size too).
+public enum KitType {
+    #if os(macOS)
+    public static let button = Font.system(size: 13, weight: .semibold)
+    public static let buttonIcon = Font.system(size: 13, weight: .medium)
+    public static let icon = Font.system(size: 14, weight: .regular)
+    public static let pill = Font.system(size: 11.5, weight: .semibold)
+    public static let pillIcon = Font.system(size: 10, weight: .semibold)
+    public static let rowTitle = Font.system(size: 13)
+    public static let rowSub = Font.system(size: 12)
+    public static let foot = Font.system(size: 12)
+    public static let header = Font.system(size: 12, weight: .semibold)
+    public static let cardIcon = Font.system(size: 18, weight: .regular)
+    public static let segment = Font.system(size: 12)
+    #else
+    public static let button = Font.body.weight(.semibold)
+    public static let buttonIcon = Font.body.weight(.medium)
+    public static let icon = Font.title3
+    public static let pill = Font.footnote.weight(.semibold)
+    public static let pillIcon = Font.caption2.weight(.semibold)
+    public static let rowTitle = Font.body
+    public static let rowSub = Font.subheadline
+    public static let foot = Font.footnote
+    public static let header = Font.footnote.weight(.semibold)
+    public static let cardIcon = Font.title3
+    public static let segment = Font.subheadline
+    #endif
+}
+
+/// The kit's sizes that a finger needs bigger than a pointer: 44 pt targets on iPhone and iPad.
+public enum KitSize {
+    #if os(macOS)
+    public static let iconButton: CGFloat = 28
+    public static let pill: CGFloat = 20
+    public static let cardIcon: CGFloat = 40
+    public static let segment: CGFloat = 24
+    #else
+    public static let iconButton: CGFloat = 44
+    public static let pill: CGFloat = 24
+    public static let cardIcon: CGFloat = 44
+    public static let segment: CGFloat = 32
+    #endif
+}
+
 // MARK: - Buttons (kits.btn: primary, secondary, ghost, danger, dangerSolid)
 
 public enum ButtonKind {
     case primary, secondary, ghost, danger, dangerSolid
 }
 
+/// Kit buttons that fill their row's width (a phone's sheet), set with `kitButtonsWide()`.
+private struct KitButtonWideKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    public var kitButtonWide: Bool {
+        get { self[KitButtonWideKey.self] }
+        set { self[KitButtonWideKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// The kit buttons inside share their row's width.
+    public func kitButtonsWide(_ on: Bool = true) -> some View {
+        environment(\.kitButtonWide, on)
+    }
+}
+
 struct RemoteButtonStyle: ButtonStyle {
     var kind: ButtonKind
     var height: CGFloat
+    var wide = false
 
     func makeBody(configuration: Configuration) -> some View {
         let fg: Color
@@ -116,9 +199,10 @@ struct RemoteButtonStyle: ButtonStyle {
             bg = Theme.danger
         }
         return configuration.label
-            .font(.system(size: 13, weight: .semibold))
+            .font(KitType.button)
             .foregroundColor(fg)
             .padding(.horizontal, 14)
+            .frame(maxWidth: wide ? .infinity : nil)
             .frame(height: height)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(bg))
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(configuration.isPressed ? 0.12 : 0)))
@@ -133,6 +217,7 @@ public struct KitButton: View {
     let icon: String?
     let height: CGFloat
     let action: () -> Void
+    @Environment(\.kitButtonWide) private var wide
 
     public init(_ title: LocalizedStringKey, kind: ButtonKind = .secondary, icon: String? = nil, height: CGFloat = 30, action: @escaping () -> Void) {
         self.title = Text(title)
@@ -155,12 +240,12 @@ public struct KitButton: View {
         SwiftUI.Button(action: action) {
             HStack(spacing: 6) {
                 if let i = icon {
-                    Image(systemName: i).font(.system(size: 13, weight: .medium))
+                    Image(systemName: i).font(KitType.buttonIcon)
                 }
                 title.lineLimit(1)
             }
         }
-        .buttonStyle(RemoteButtonStyle(kind: kind, height: height))
+        .buttonStyle(RemoteButtonStyle(kind: kind, height: height, wide: wide))
     }
 }
 
@@ -182,9 +267,9 @@ public struct IconButton: View {
     public var body: some View {
         SwiftUI.Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .regular))
+                .font(KitType.icon)
                 .foregroundColor(Theme.icon)
-                .frame(width: 28, height: 28)
+                .frame(width: KitSize.iconButton, height: KitSize.iconButton)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Theme.open : (hovering ? Theme.hover2 : Color.clear)))
                 .contentShape(Rectangle())
         }
@@ -230,12 +315,12 @@ public struct StatusPill: View {
         case .danger: colors = (Theme.dangerBg, Theme.dangerFg)
         }
         return HStack(spacing: 4) {
-            if let i = icon { Image(systemName: i).font(.system(size: 10, weight: .semibold)) }
-            text.font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+            if let i = icon { Image(systemName: i).font(KitType.pillIcon) }
+            text.font(KitType.pill).lineLimit(1)
         }
         .foregroundColor(colors.1)
         .padding(.horizontal, 8)
-        .frame(height: 20)
+        .frame(height: KitSize.pill)
         .background(Capsule().fill(colors.0))
     }
 }
@@ -368,10 +453,19 @@ public struct AppTile: View {
     }
 
     public var body: some View {
+        #if os(macOS)
         Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
             .resizable()
             .interpolation(.high)
             .frame(width: size, height: size)
+        #else
+        // iOS has no API for the app's own icon: the same drawing ships as the AppTile image.
+        Image(decorative: "AppTile") // i18n:ok (an asset name)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+        #endif
     }
 }
 
@@ -440,11 +534,11 @@ public struct Segmented<T: Hashable>: View {
                     selection = options[i].0
                 } label: {
                     Text(options[i].1)
-                        .font(.system(size: 12, weight: on ? .semibold : .regular))
+                        .font(KitType.segment.weight(on ? .semibold : .regular))
                         .foregroundColor(on ? Theme.segSelText : Theme.menuText)
                         .lineLimit(1)
                         .padding(.horizontal, 10)
-                        .frame(height: 24)
+                        .frame(height: KitSize.segment)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Theme.segSel : Color.clear))
                         .contentShape(Rectangle())
                 }
@@ -506,9 +600,9 @@ public struct KitRow<Trailing: View>: View {
     public var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                title.font(.system(size: 13)).foregroundColor(Theme.text)
+                title.font(KitType.rowTitle).foregroundColor(Theme.text)
                 if let s = sub {
-                    s.font(.system(size: 12)).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
+                    s.font(KitType.rowSub).foregroundColor(Theme.text2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -558,7 +652,7 @@ public struct KitGroup<Content: View>: View {
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised2))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hair2, lineWidth: 1))
             if let f = foot {
-                f.font(.system(size: 12)).foregroundColor(Theme.text2).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
+                f.font(KitType.foot).foregroundColor(Theme.text2).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -587,7 +681,7 @@ public struct SectionHeader: View {
     public var body: some View {
         text
             .textCase(.uppercase)
-            .font(.system(size: 12, weight: .semibold))
+            .font(KitType.header)
             .tracking(0.3)
             .foregroundColor(Theme.text3)
     }
@@ -607,9 +701,9 @@ public struct CardIcon: View {
 
     public var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 18, weight: .regular))
+            .font(KitType.cardIcon)
             .foregroundColor(fg)
-            .frame(width: 40, height: 40)
+            .frame(width: KitSize.cardIcon, height: KitSize.cardIcon)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(bg))
     }
 }
