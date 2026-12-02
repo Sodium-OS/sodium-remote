@@ -54,6 +54,10 @@ enum Language {
             Log.error("can't reopen: \(error)")
             return
         }
+        // AppKit won't quit while a sheet is open, and Settings is one: close every sheet first.
+        for w in NSApp.windows {
+            if let s = w.attachedSheet { w.endSheet(s) }
+        }
         NSApp.terminate(nil)
     }
 }
