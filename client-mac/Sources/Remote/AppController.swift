@@ -416,6 +416,14 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
         }
     }
 
+    func resetAccessibility() {
+        Task { [weak self] in
+            if await !Permissions.reset(.accessibility) { Log.error("reset Accessibility: tccutil failed") }
+            self?.requestAccessibility()
+            self?.refreshSettingsInfo()
+        }
+    }
+
     func requestLocalNetwork() {
         model.localNetwork = .waiting
         lanProbe.onResult = { [weak self] allowed in

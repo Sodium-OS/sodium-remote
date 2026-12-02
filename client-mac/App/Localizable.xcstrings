@@ -35750,6 +35750,266 @@
           }
         }
       }
+    },
+    "Already on in the list? After an update, macOS can keep showing the earlier version as allowed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on in the list? After an update, macOS can keep showing the earlier version as allowed."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon in der Liste eingeschaltet? Nach einem Update kann macOS die frühere Version weiter als erlaubt anzeigen."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストで既にオンになっていますか？アップデート後、macOS が以前のバージョンを許可済みとして表示し続けることがあります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表中已经打开了？更新后，macOS 可能仍将旧版本显示为已允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表中已經開啟了？更新後，macOS 可能仍將舊版本顯示為已允許。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록에서 이미 켜져 있나요? 업데이트 후 macOS가 이전 버전을 허용된 것으로 계속 표시할 수 있습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya está activado en la lista? Tras una actualización, macOS puede seguir mostrando la versión anterior como permitida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà activé dans la liste ? Après une mise à jour, macOS peut continuer à afficher l’ancienne version comme autorisée."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on in the list? After an update, macOS can keep showing the earlier version as allowed."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on in the list? After an update, macOS can keep showing the earlier version as allowed."
+          }
+        }
+      }
+    },
+    "Reset and Ask Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset and Ask Again"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen und erneut fragen"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リセットしてもう一度確認"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置并重新询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設並重新詢問"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재설정하고 다시 묻기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer y volver a preguntar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réinitialiser et redemander"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset and Ask Again"
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset and Ask Again"
+          }
+        }
+      }
+    },
+    "Already on? Reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on? Reset"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon eingeschaltet? Zurücksetzen"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既にオン？リセット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已打开？重置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開啟？重設"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 켜져 있나요? 재설정"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya activado? Restablecer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà activé ? Réinitialiser"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on? Reset"
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already on? Reset"
+          }
+        }
+      }
+    },
+    "After an update, macOS can keep showing the earlier version as allowed. This clears its answer so macOS asks again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After an update, macOS can keep showing the earlier version as allowed. This clears its answer so macOS asks again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem Update kann macOS die frühere Version weiter als erlaubt anzeigen. Dies löscht die Antwort, damit macOS erneut fragt."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アップデート後、macOS が以前のバージョンを許可済みとして表示し続けることがあります。その回答を消去して、macOS がもう一度確認するようにします。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新后，macOS 可能仍将旧版本显示为已允许。这会清除该记录，让 macOS 重新询问。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新後，macOS 可能仍將舊版本顯示為已允許。這會清除該記錄，讓 macOS 重新詢問。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 후 macOS가 이전 버전을 허용된 것으로 계속 표시할 수 있습니다. 이 응답을 지워 macOS가 다시 묻도록 합니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras una actualización, macOS puede seguir mostrando la versión anterior como permitida. Esto borra su respuesta para que macOS vuelva a preguntar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après une mise à jour, macOS peut continuer à afficher l’ancienne version comme autorisée. Cela efface sa réponse pour que macOS redemande."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After an update, macOS can keep showing the earlier version as allowed. This clears its answer so macOS asks again."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After an update, macOS can keep showing the earlier version as allowed. This clears its answer so macOS asks again."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

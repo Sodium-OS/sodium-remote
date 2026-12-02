@@ -615,6 +615,10 @@ private struct SettingsShortcutsRow: View {
                         SettingsLink("Allow…") {
                             model.settingsActions?.openSystemSettings(.accessibility)
                         }
+                        SettingsLink("Already on? Reset") {
+                            model.settingsActions?.resetAccessibility()
+                        }
+                        .help("After an update, macOS can keep showing the earlier version as allowed. This clears its answer so macOS asks again.")
                     }
                 }
             }

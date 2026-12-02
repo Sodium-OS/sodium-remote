@@ -356,6 +356,20 @@ final class HostController: NSObject, HostPaneActions {
         refreshPermissions()
     }
 
+    func resetScreenRecording() {
+        Task { [weak self] in
+            if await !Permissions.reset(.screenRecording) { Log.error("reset Screen Recording: tccutil failed") }
+            self?.allowScreenRecording()
+        }
+    }
+
+    func resetAccessibility() {
+        Task { [weak self] in
+            if await !Permissions.reset(.accessibility) { Log.error("reset Accessibility: tccutil failed") }
+            self?.allowAccessibility()
+        }
+    }
+
     /// "Quit and Reopen": macOS applies Screen Recording only to a process that starts after the grant.
     func quitAndReopen() {
         let cfg = NSWorkspace.OpenConfiguration()
