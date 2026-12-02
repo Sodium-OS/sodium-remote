@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
  *   usages (positions, so WASD is the same keys on an AZERTY computer).
  * - **Controller:** the left stick of a virtual Xbox pad the computer plugs in (`InputEvent.Pad`), analog, for games
  *   that take a controller: how far the thumb goes is how fast the character walks, in any direction. A small round
- *   dead zone, then the full range; the knob's own throw, not the screen, is full tilt.
+ *   dead zone, then the full range; the knob's own throw, not the screen, is full tilt. The A, B, X and Y buttons
+ *   ([PadButtons]) are on the same pad, so this view keeps the whole pad state and sends it when any of it changes.
  *
  * It sits above the touch layer, sized to its zone: a second finger outside the zone goes to the trackpad or touch
  * as usual, so the right thumb can aim while the left one walks.
@@ -51,10 +52,11 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         set(v) {
             if (field == v) return
             if (field == Keys.Controller) {
-                // The pad is centred and unplugged: nothing is left on the computer for this stick.
+                // The pad is let go and unplugged: nothing is left on the computer for this stick or its buttons.
+                padButtons = 0u
                 stick(0, 0)
                 send(InputEvent.PadRemoved(PAD_ID))
-                lastStick = null
+                lastPad = null
             }
             field = v
             release()
@@ -74,8 +76,12 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
     /** The sector held (0 = right, counter-clockwise in 45° steps), or -1 in the dead zone. */
     private var sector = -1
     private val held = mutableSetOf<UShort>()
-    /** Controller: the stick last sent (x, y), and its direction for the drawing (canvas degrees, or null centred). */
-    private var lastStick: Pair<Short, Short>? = null
+    /** Controller: the left stick (up and right positive) and the face buttons held, and the state last sent. */
+    private var padX: Short = 0
+    private var padY: Short = 0
+    private var padButtons: UShort = 0u
+    private var lastPad: PadState? = null
+    /** Controller: the stick's direction for the drawing (canvas degrees, or null centred). */
     private var stickAngle: Float? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -177,12 +183,25 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         stick((dx / d * mag * 32767).roundToInt(), (-dy / d * mag * 32767).roundToInt())
     }
 
-    /** Sends the left stick when it changed (the newest state wins on the computer). */
     private fun stick(x: Int, y: Int) {
-        val s = x.toShort() to y.toShort()
-        if (s == lastStick) return
-        lastStick = s
-        send(InputEvent.Pad(PadState(PAD_ID, 0u, 0u, 0u, s.first, s.second, 0, 0)))
+        padX = x.toShort()
+        padY = y.toShort()
+        sendPad()
+    }
+
+    /** Controller: the face buttons held ([PadButtons]), as `PadState` button bits. Ignored in the other modes. */
+    fun setButtons(bits: UShort) {
+        if (keys != Keys.Controller) return
+        padButtons = bits
+        sendPad()
+    }
+
+    /** Sends the pad when it changed (the newest state wins on the computer). */
+    private fun sendPad() {
+        val s = PadState(PAD_ID, padButtons, 0u, 0u, padX, padY, 0, 0)
+        if (s == lastPad) return
+        lastPad = s
+        send(InputEvent.Pad(s))
     }
 
     /** The sector for an angle (degrees, counter-clockwise from right), staying in the current one near its edges. */
@@ -297,18 +316,18 @@ class Joystick(context: Context, private val send: (InputEvent) -> Unit) : View(
         return Rect(area.left, area.bottom - h, area.left + w, area.bottom)
     }
 
-    private companion object {
+    companion object {
         /** The dead zone, as a share of the radius: entered below DEAD_OUT, left above DEAD_IN. */
-        const val DEAD_IN = 0.25f
-        const val DEAD_OUT = 0.18f
+        private const val DEAD_IN = 0.25f
+        private const val DEAD_OUT = 0.18f
         /** Degrees past a sector's edge before the next one takes over. */
-        const val HYSTERESIS = 8.0
+        private const val HYSTERESIS = 8.0
         /**
          * The pad this stick is on the computer: the last of the four ids, so a controller paired to the phone later
          * can take the first ones. The computer's games see pads in the order they were plugged in, not by id.
          */
         val PAD_ID: UByte = 3u
         /** Controller: the round dead zone, as a share of the knob's throw. */
-        const val PAD_DEAD = 0.12f
+        private const val PAD_DEAD = 0.12f
     }
 }
