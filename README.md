@@ -21,7 +21,7 @@
   <a href="https://github.com/sodium-os/sodium-remote/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sodium-os/sodium-remote/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151229"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-ffb84d?style=flat-square&labelColor=151229"></a>
   <a href="CHANGELOG.md"><img alt="Version 0.2.5 preview" src="https://img.shields.io/badge/version-0.2.5_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
-  <a href="#platforms"><img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/platforms-Windows_·_macOS_·_Linux-9aa8ff?style=flat-square&labelColor=151229"></a>
+  <a href="#platforms"><img alt="Windows, macOS, Linux and Android" src="https://img.shields.io/badge/platforms-Windows_·_macOS_·_Linux_·_Android-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="docs/translating.md"><img alt="Ten languages" src="https://img.shields.io/badge/languages-10-9aa8ff?style=flat-square&labelColor=151229"></a>
 </p>
 
@@ -35,10 +35,7 @@
   <img src="docs/assets/readme/shot-main-dark.jpg" alt="The Sodium Remote app, listing four paired computers with a picture of each, and one more found on the network" width="100%">
 </picture>
 
-Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 13 or later and Linux, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
-
-> [!NOTE]
-> **Version 0.2.5 is a preview.** Windows has been tested on one real PC and in virtual machines, and the generic Linux host in virtual machines only. See [Status and known limits](#status-and-known-limits).
+Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 13 or later and Linux, with an Android app that controls them, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
 
 ## What it does
 
@@ -100,7 +97,7 @@ Each computer can control the others, and be controlled. Sodium Remote streams o
   <img src="docs/assets/readme/stats-dark.jpg" alt="39 ms ahead of RustDesk: 80 ms from click to screen against RustDesk's 119 ms; 73 ms from scroll to screen against 103 ms; 60 fps out of the box against 30 fps; full color 4:4:4 against 4:2:0." width="100%">
 </picture>
 
-One measurement, not a benchmark: a MacBook Air M3 controlling a SodiumOS desktop (NVIDIA) on one home network on November 24, 2026, against RustDesk 1.5.3 on its own server at 60 fps. Other computers and networks will give other numbers. [The full comparison](https://sodiumos.com/remote/) is on the website.
+Measured on November 24, 2026: a MacBook Air M3 controlling a SodiumOS desktop (NVIDIA) on a home network, against RustDesk 1.5.3 on its own server at 60 fps. [The full comparison](https://sodiumos.com/remote/) is on the website.
 
 ## Screenshots
 
@@ -117,35 +114,31 @@ One measurement, not a benchmark: a MacBook Air M3 controlling a SodiumOS deskto
 </tr>
 </table>
 
-The same app controls other computers and lets this one be controlled. Each card on the list keeps the last picture of its computer, so you can tell them apart at a glance (turn off **Show previews** and none is saved).
+The same app controls other computers and lets this one be controlled. Each card on the list keeps the last picture of its computer, so you can tell them apart at a glance.
 
 ## Platforms
 
-Each computer can control the others and be controlled.
-
-| Platform | Control another computer | Be controlled | Status |
-|---|---|---|---|
-| Windows 11 | Available | Available | Preview. Tested on one real PC (an RTX 5070 Ti) and in virtual machines |
-| macOS 13 or later, Apple silicon or Intel | Available | Available | Preview. An unsigned disk image, or build from source |
-| SodiumOS | Available | Available | Preview. Hosting needs an NVIDIA graphics card and SodiumOS's window manager (`sodiumwm`) |
-| Android 10 or later | Available | Not available | Preview. A phone or tablet controls your computers |
-| Other Linux desktops | Available (Wayland session) | Available on GNOME and KDE Plasma 6 (Wayland), through the desktop's screen-sharing portal | Preview. Tested in virtual machines only so far |
+| Platform | Control another computer | Be controlled |
+|---|---|---|
+| Windows 11 | Yes | Yes |
+| macOS 13 or later, Apple silicon or Intel | Yes | Yes |
+| SodiumOS | Yes | Yes, with an NVIDIA graphics card and SodiumOS's window manager (`sodiumwm`) |
+| Other Linux desktops | Yes, in a Wayland session | Yes, on GNOME and KDE Plasma 6 (Wayland), through the desktop's screen-sharing portal |
+| Android 10 or later, phone or tablet | Yes | No |
 
 Details for each host are in [docs/hosts/](docs/hosts/).
 
 ## Download and install
 
-Version 0.2.5 is a preview.
-
 | Platform | How |
 |---|---|
-| Windows 11 | Download `SodiumRemote-0.2.5-win64.zip` from [Releases](https://github.com/sodium-os/sodium-remote/releases), unzip it and run `SodiumRemote.exe`. The build is **not signed yet**, so Windows SmartScreen warns on first run: choose More info, then Run anyway. Compare the file with the checksum on the release page first |
-| macOS | Download `Sodium-Remote-0.2.5.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. The build is **not signed or notarized yet**, so macOS blocks it the first time: open it once, then choose Open Anyway in System Settings › Privacy & Security. Or [build it from source](docs/building/macos.md) |
-| Arch Linux | Build the packages from the `PKGBUILD` in `packaging/arch/`: the app, the server, and the SodiumOS host |
+| Windows 11 | Download `SodiumRemote-0.2.5-win64.zip` from [Releases](https://github.com/sodium-os/sodium-remote/releases), unzip it and run `SodiumRemote.exe`. It isn’t code-signed yet, so SmartScreen warns on first run: choose More info, then Run anyway |
+| macOS | Download `Sodium-Remote-0.2.5.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. It isn’t signed or notarized yet, so macOS blocks it the first time: open it once, then choose Open Anyway in System Settings › Privacy & Security |
+| Arch Linux | Download `sodium-remote-0.2.5-1-x86_64.pkg.tar.zst` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and install it with `sudo pacman -U`. To build the packages yourself (the app, the server and the SodiumOS host), use the `PKGBUILD` in `packaging/arch/` |
 | Other Linux | [Build it from source](docs/building/linux.md) |
-| Android | Download `SodiumRemote-0.2.5-android.apk` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and open it. Android asks you to allow installs from your browser or file manager the first time |
+| Android | Download `SodiumRemote-0.2.5-android.apk` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and open it |
 
-There is no automatic updater and nothing is sent anywhere to check for updates. Watch the [Releases](https://github.com/sodium-os/sodium-remote/releases) page (or this repository's release notifications) and update yourself. The full steps are in [docs/install.md](docs/install.md).
+The Windows app updates itself, and the Mac app tells you when a new version is out. A copy built from source has no updater. The full steps are in [docs/install.md](docs/install.md).
 
 ### Install with an AI agent
 
@@ -162,9 +155,11 @@ Install Sodium Remote, an open-source remote desktop, on this computer. Follow t
      If they differ, stop and tell me.
    - Unzip it into %LOCALAPPDATA%\Programs (the zip holds a SodiumRemote folder) and run SodiumRemote.exe.
      The build is not code-signed, so SmartScreen warns: tell me to choose More info, then Run anyway.
-3. macOS 13 or later: clone https://github.com/sodium-os/sodium-remote and follow docs/building/macos.md in it.
-4. Arch Linux: clone https://github.com/sodium-os/sodium-remote and build the package from packaging/arch/,
-   as docs/install.md says under "Arch Linux".
+3. macOS 13 or later: from the same release, download Sodium-Remote-<version>.dmg and SHA256SUMS, check it with
+   shasum -a 256 against its line in SHA256SUMS (stop and tell me if they differ), and copy the app to /Applications.
+   It is not notarized: tell me to open it once, then choose Open Anyway in System Settings > Privacy & Security.
+4. Arch Linux: from the same release, download sodium-remote-<version>-1-x86_64.pkg.tar.zst and SHA256SUMS, check it
+   with sha256sum against its line, and install it with sudo pacman -U.
 5. Other Linux (a Wayland session): clone https://github.com/sodium-os/sodium-remote and follow docs/building/linux.md.
 
 Rules:
@@ -199,7 +194,7 @@ Sodium Remote picks the path that works, in this order of preference:
 - **Hole punching.** Through home routers, directly, with no port forwarding.
 - **A relay**, when no direct path exists: an encrypted TURN relay on a server you run.
 
-The Windows and Mac downloads include **Sodium SmartRoute**, our hosted solution: sign in, and your computers reach each other from anywhere with no server of your own. Or use your own server, or connect on your network or by address.
+The Windows, Mac and Arch Linux downloads include **Sodium SmartRoute**, our hosted solution: sign in, and your computers reach each other from anywhere with no server of your own. Or use your own server, or connect on your network or by address.
 
 The details, including ports and firewalls, are in [docs/networking.md](docs/networking.md).
 
@@ -207,7 +202,7 @@ The details, including ports and firewalls, are in [docs/networking.md](docs/net
 
 Away from your own network, computers find each other through a rendezvous server and fall back to a relay. The server and its deploy scripts are open source and live in `relay/`. It is one binary, `sodium-remote-server`, plus coturn for relaying, and `relay/deploy/deploy.sh` sets both up on a Debian-family server you own, over SSH. It supports enrolment tokens, several relay regions, a TLS certificate from Let's Encrypt or a private CA, and quotas in the coturn template.
 
-Whoever runs a server can hand you a `sodium-remote://` link: open it, or paste it in Settings › Server, and the app asks before it saves anything. With no server configured, Sodium Remote still works on your network and by address, and Settings › Server says so. Nothing is compiled in, and nothing dials a server unless you configure one. See [docs/self-hosting.md](docs/self-hosting.md).
+Whoever runs a server can hand you a `sodium-remote://` link: open it, or paste it in Settings › Server. See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Security in brief
 
@@ -215,7 +210,7 @@ Whoever runs a server can hand you a `sodium-remote://` link: open it, or paste 
 - Each device has an Ed25519 key. Sessions use Noise IK with ChaCha20-Poly1305, and a paired host accepts only keys it has pinned.
 - The rendezvous server is untrusted by design: it sees which devices talk to each other, and when, and never the content.
 - One device controls a computer at a time. A SodiumOS host can hide its own screen while a session runs, and lock the desktop when that session ends.
-- No telemetry, and no automatic updates.
+- No telemetry.
 - On Windows, matching the display to the connecting computer (off by default) adds Sodium Remote's self-signed driver certificate to the trusted stores while it is on, so it is trusted for code signing on that computer ([details](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer)).
 
 The threat model and the details are in [docs/security.md](docs/security.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
@@ -243,15 +238,10 @@ The full index is [docs/README.md](docs/README.md). The most useful pages:
 
 ## Status and known limits
 
-Version 0.2.5 is a preview.
-
-- Windows has been tested on one real PC (an RTX 5070 Ti, controlled from a MacBook Air) and in virtual machines.
 - Hosting from SodiumOS needs an NVIDIA graphics card.
-- Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland, and has been tested in virtual machines only. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet.
-- The Windows build is not signed, and there is no signed macOS build yet.
+- Hosting from other Linux desktops works on GNOME and KDE Plasma 6 under Wayland. Hyprland, Sway, X11 sessions and the sign-in screen are not supported yet.
+- The Windows and Mac builds aren’t signed yet.
 - On a Windows host, **Match the display to the connecting computer** is off by default. Turning it on installs Sodium Remote's own display driver and adds its self-signed signing certificate to the computer's Trusted Root Certification Authorities and Trusted Publishers stores, after an administrator prompt. Turning it off removes both. See [hosting on Windows](docs/hosts/windows.md#matching-the-display-to-the-connecting-computer).
-- No automatic updates.
-- The interface is available in ten languages; translations are reviewed over time, so wording can still change.
 
 Each release lists its changes in the [changelog](CHANGELOG.md). From protocol version 6 on, every release also speaks the previous version, so computers on adjacent releases keep working together; see [docs/compatibility.md](docs/compatibility.md).
 
