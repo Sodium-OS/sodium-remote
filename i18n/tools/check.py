@@ -37,7 +37,7 @@ CJK = r"぀-ヿ㐀-䶿一-鿿豈-﫿"
 NNBSP = " "
 
 # The tabs of the app's Settings (SettingsSheet.qml).
-SETTINGS_TABS = ["Display", "Quality", "Input", "Server", "Advanced", "About"]
+SETTINGS_TABS = ["Display", "Quality", "Input", "Server", "Advanced", "Language", "About"]
 PAGE_GLOSSARY = {"terminal": "terminal_shell", "keyboard": "keyboard_shortcuts", "printers": "printers_scanners",
                  "users": "users_accounts", "privacy": "privacy_security"}
 GROUP_GLOSSARY = {"personalise": "personalize"}

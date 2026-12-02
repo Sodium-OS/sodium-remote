@@ -46,8 +46,13 @@ class RemoteController : public QObject
     Q_PROPERTY(double rttMs READ rttMs NOTIFY routeChanged)
     Q_PROPERTY(bool secureScreen READ secureScreen NOTIFY secureChanged)
     Q_PROPERTY(bool capture READ capture NOTIFY captureChanged)
+    /// Game mouse: the pointer stays locked to the picture and sends relative motion (for the session; Ctrl+Alt+Shift+M too).
+    Q_PROPERTY(bool gameMouse READ gameMouse WRITE setGameMouse NOTIFY gameMouseChanged)
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
     Q_PROPERTY(QVariantMap decodeSupport READ decodeSupport CONSTANT)
+    /// Game mode for this computer (kept per computer): the host sends fresh frames only, with no sharpening of a still
+    /// picture. Changes apply at once.
+    Q_PROPERTY(bool gameMode READ gameMode WRITE setGameMode NOTIFY gameModeChanged)
 
     // settings (kept in app.json; applied at the next connection)
     Q_PROPERTY(QString codec READ codec WRITE setCodec NOTIFY settingsChanged)             // auto hevc h264
@@ -57,6 +62,7 @@ class RemoteController : public QObject
     Q_PROPERTY(QString fixedSize READ fixedSize WRITE setFixedSize NOTIFY settingsChanged)      // "1920x1200": the stream's size while fixedResolution
     Q_PROPERTY(int refreshHz READ refreshHz WRITE setRefreshHz NOTIFY settingsChanged)                // 0 is the display's rate
     Q_PROPERTY(bool showPreviews READ showPreviews WRITE setShowPreviews NOTIFY settingsChanged)     // the computers' pictures; off deletes them
+    Q_PROPERTY(bool languageAsked READ languageAsked WRITE setLanguageAsked NOTIFY settingsChanged)  // the first-launch language picker was shown
 
     // Settings › Server: {configured, url, host, label, official, pinnedCa, token, error}; serverState none|checking|online|offline;
     // serverProblem is "" or the apps' own reading of the server's refusal: tokenInvalid tokenExpired tokenNeeded rateLimited quotaExceeded paymentRequired
@@ -97,8 +103,10 @@ public:
     double rttMs() const { return m_rtt; }
     bool secureScreen() const { return m_secure; }
     bool capture() const { return m_capture; }
+    bool gameMouse() const { return m_gameMouse; }
     QVariantMap stats() const { return m_stats; }
     QVariantMap decodeSupport() const { return m_decode; }
+    bool gameMode() const { return m_gameMode; }
 
     QString codec() const { return m_codec; }
     void setCodec(const QString &c);
@@ -114,6 +122,8 @@ public:
     void setRefreshHz(int hz);
     bool showPreviews() const { return m_previews; }
     void setShowPreviews(bool on);
+    bool languageAsked() const { return m_languageAsked; }
+    void setLanguageAsked(bool asked);
     QVariantMap server() const { return m_server; }
     bool serverConfigured() const { return m_server.value(QStringLiteral("configured")).toBool(); }
     QString serverState() const { return m_serverState; }
@@ -172,6 +182,10 @@ public Q_SLOTS:
     Q_INVOKABLE QVariantMap fittedWindowRect(QWindow *anchor, int width, int height) const;
     /// Places the stream window (logical pixels); on Windows its frame follows.
     Q_INVOKABLE void placeStreamWindow(QWindow *window, int x, int y, int width, int height);
+    /// Settings › Language: sets this app's entry in Sodium UI's `appLanguages` map ("system" removes it) through
+    /// `store` (Theme.store), which writes settings.json. QML can't hand ThemeStore::setSetting a map: a JS object
+    /// arrives as a QJSValue and is saved as null, so the map is built here.
+    Q_INVOKABLE bool setAppLanguage(QObject *store, const QString &appId, const QString &code);
 
     /// Starts a session whose picture goes under `window` (the stream window).
     /// `videoY`: where the picture starts in the window (below the title bar; 0 in full screen).
@@ -182,10 +196,12 @@ public Q_SLOTS:
     void updateView(int x, int y, int w, int h, qreal scale, bool fullscreen);
     void setHudRects(const QVariantList &rects);
     void setCapture(bool on);
+    void setGameMouse(bool on);
     /// A menu of the app is open over the picture: no input reaches the computer until it closes (Windows).
     void setMenuBlock(bool on);
     void selectDisplay(int id);
     void sendCtrlAltDel();
+    void setGameMode(bool on);
     void pollStats();
     /// Screenshots and tests only (--script): one engine event as JSON, as if the engine had sent it.
     void injectEvent(const QString &json);
@@ -203,6 +219,7 @@ Q_SIGNALS:
     void routeChanged();
     void secureChanged();
     void captureChanged();
+    void gameMouseChanged();
     void statsChanged();
     void settingsChanged();
     /// The local leave chord (Ctrl+Alt+Shift+Esc) was pressed.
@@ -211,6 +228,7 @@ Q_SIGNALS:
     void menuCloseRequested();
     /// The first picture of the stream is up.
     void streamStarted();
+    void gameModeChanged();
     /// A server was saved or removed (the host half restarts to use it).
     void serverSaved();
     /// A server link arrived from outside; the window shows Settings › Server with its confirmation.
@@ -252,10 +270,11 @@ private:
     QString m_sessionHost;
     QVariantMap m_failure;
     QString m_hostName, m_hostOs, m_route;
-    bool m_viewOnly = false, m_physical = false, m_liveResize = true, m_secure = false, m_capture = true;
+    bool m_viewOnly = false, m_physical = false, m_liveResize = true, m_secure = false, m_capture = true, m_gameMouse = false;
     double m_rtt = 0;
     QVariantMap m_stats;
     QVariantMap m_decode;
+    bool m_gameMode = false;
     QString m_codec = QStringLiteral("auto");
     double m_bandwidth = 0;
     QString m_keyMapping = QStringLiteral("auto");
@@ -263,6 +282,7 @@ private:
     QString m_fixedSize = QStringLiteral("1920x1200");
     int m_refresh = 0;
     bool m_previews = true;
+    bool m_languageAsked = false;
     /// Per computer, learned: own name, os, last route and round trip. (app.json)
     QVariantMap m_hosts;
     QJsonObject m_lastHosts;

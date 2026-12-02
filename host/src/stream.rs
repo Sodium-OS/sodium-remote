@@ -51,7 +51,7 @@ use crate::{
     clipboard::ClipEntry,
     display::{Applied, HomeMode, Request, UiSize},
     ime::ImeEvent,
-    input::{FocusWatch, KeyMapper, PluginInput, PluginLink, to_plugin},
+    input::{FocusWatch, KeyMapper, PluginInput, PluginLink, pads::Pads, to_plugin},
     media::{Codec, EncodedFrame, Media, MediaConfig, MediaEvent, RateInput},
     session::{ClientLink, Cmd, ConnectRequest, EndReason, HostEvent, LinkStats, RelayView, Rendezvous},
 };
@@ -116,6 +116,8 @@ pub struct Stream {
     chroma: ChromaPref,
     media: Mutex<Option<Running>>,
     keys: Mutex<KeyMapper>,
+    /// The client's game controllers.
+    pads: Mutex<Pads>,
     focus: FocusWatch,
     phase: Mutex<PhaseLock>,
     /// media pts → core frame id, newest last (this connection's ids).
@@ -175,6 +177,7 @@ impl Stream {
             chroma,
             media: Mutex::new(None),
             keys: Mutex::new(KeyMapper::default()),
+            pads: Mutex::new(Pads::default()),
             focus,
             phase: Mutex::new(PhaseLock::new(60_000)),
             frames: Mutex::new(VecDeque::new()),
@@ -255,6 +258,7 @@ impl Stream {
                 self.frames.lock().unwrap().clear();
                 self.hint_seq.store(0, Ordering::Relaxed);
                 self.keys.lock().unwrap().set_table(vec![]);
+                self.pads.lock().unwrap().at_rest();
                 if let Some(m) = self.media() {
                     m.request_keyframe();
                 }
@@ -267,12 +271,19 @@ impl Stream {
                     route,
                 }));
             }
-            CoreEvent::ClientLost { client } => self.send_actor(Cmd::Lost { device: client.to_string() }),
-            CoreEvent::HoldExpired { client } => self.send_actor(Cmd::Bye { device: client.to_string() }),
+            CoreEvent::ClientLost { client } => {
+                self.pads.lock().unwrap().at_rest();
+                self.send_actor(Cmd::Lost { device: client.to_string() })
+            }
+            CoreEvent::HoldExpired { client } => {
+                self.pads.lock().unwrap().clear();
+                self.send_actor(Cmd::Bye { device: client.to_string() })
+            }
             // The actor's own takeover handles the old client; a Bye would end the session.
             CoreEvent::ClientDisconnected { reason: msg::DisconnectReason::TakenOver { .. }, .. } => {}
             CoreEvent::ClientDisconnected { client, reason } => {
                 eprintln!("remoted: {} left: {reason:?}", client.short());
+                self.pads.lock().unwrap().clear();
                 self.send_actor(Cmd::Bye { device: client.to_string() });
             }
             CoreEvent::Input { event, at } => self.on_input(event, at),
@@ -300,7 +311,12 @@ impl Stream {
         match event {
             msg::InputEvent::ImePreedit { text, cursor } => self.send_actor(Cmd::Preedit { device, text, cursor }),
             msg::InputEvent::ImeCommit { text } => self.send_actor(Cmd::Commit { device, text }),
+            msg::InputEvent::Pad(s) => self.pads.lock().unwrap().set(&s, &self.host),
+            msg::InputEvent::PadRemoved { id } => self.pads.lock().unwrap().remove(id),
             ev => {
+                if matches!(ev, msg::InputEvent::ReleaseAll) {
+                    self.pads.lock().unwrap().at_rest();
+                }
                 let t_recv = monotonic_ns();
                 let t_ns = at.map_or(0, instant_to_mono);
                 let class = self.focus.class();

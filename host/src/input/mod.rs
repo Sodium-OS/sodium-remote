@@ -19,7 +19,10 @@
 //!   (the plugin also runs it when the socket closes), so a dropped client can't
 //!   leave Ctrl held down.
 //!
-//! The client's IME events (preedit, commit) go to the IME bridge, not here.
+//! The client's IME events (preedit, commit) go to the IME bridge, not here, and its
+//! game controllers to [`pads::Pads`].
+
+pub mod pads;
 
 use std::{
     io::{BufRead, BufReader},
@@ -151,7 +154,8 @@ pub fn to_plugin(ev: &InputEvent, t_ns: u64, keys: &mut KeyMapper, class: &str) 
             keys.clear();
             out.push(PluginInput::Reset)
         }
-        InputEvent::ImePreedit { .. } | InputEvent::ImeCommit { .. } => {}
+        // IME events go to the IME bridge, game controllers to `pads`.
+        InputEvent::ImePreedit { .. } | InputEvent::ImeCommit { .. } | InputEvent::Pad(_) | InputEvent::PadRemoved { .. } => {}
     }
     out
 }

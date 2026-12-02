@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- Two sheets: copy. Drawn for Sodium Remote on a 24 grid; tinted by the view. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M9,8.5H18A1.5,1.5 0,0 1,19.5 10V19A1.5,1.5 0,0 1,18 20.5H9A1.5,1.5 0,0 1,7.5 19V10A1.5,1.5 0,0 1,9 8.5ZM15.5,8.5V5A1.5,1.5 0,0 0,14 3.5H5A1.5,1.5 0,0 0,3.5 5V14A1.5,1.5 0,0 0,5 15.5H7.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

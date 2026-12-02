@@ -22,6 +22,7 @@ pub mod feedback;
 #[cfg(feature = "ffi")]
 pub mod ffi;
 pub mod health;
+pub mod hid;
 pub mod input;
 pub mod keymap;
 pub mod keyprotect;

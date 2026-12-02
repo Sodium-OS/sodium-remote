@@ -236,6 +236,10 @@ public protocol AppActions: AnyObject {
     func openSystemSettings(_ pane: SystemPane)
     /// Not now / Continue on the welcome.
     func finishWelcome()
+    /// Settings › Language: `AppLanguage.system` or one of `AppLanguage.codes`. It takes effect when the app reopens.
+    func chooseLanguage(_ code: String)
+    /// Continue on the first launch's language step, with the language chosen there.
+    func finishLanguageStep(_ code: String)
     /// The bar's gear: Settings over the main window.
     func openSettingsSheet()
 }
@@ -254,6 +258,8 @@ public protocol SettingsActions: AnyObject {
     func openSourceCode()
     /// About › Third-party notices › Open the notices file.
     func openNoticesFile()
+    /// Settings › Language › Reopen: quit and open again, in the language chosen.
+    func reopenApp()
 }
 
 /// A server as the Server tab and its sheets show it (what the core made of a link, a `server.toml` or typed values).
@@ -331,6 +337,14 @@ public final class AppModel: ObservableObject {
     public var openSettingsOn: SettingsTabRequest?
     /// The welcome is the main window's first content.
     @Published public var showWelcome = false
+    /// The first launch's language step, before the welcome; asked once.
+    @Published public var showLanguageStep = false
+    /// Settings › Language: `AppLanguage.system` (follow the Mac) or one of `AppLanguage.codes`.
+    @Published public var language = AppLanguage.system
+    /// The language the Mac's own settings give the app (what "System language" means), and the one this run shows:
+    /// a new choice shows when the app reopens.
+    @Published public var systemLanguage = "en"
+    @Published public var runningLanguage = "en"
     @Published public var accessibility: PermissionState = .unknown
     @Published public var localNetwork: PermissionState = .unknown
     /// The card being renamed in place.
