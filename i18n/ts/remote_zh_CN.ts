@@ -1860,6 +1860,13 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamBar.qml" line="481"/>
+        <location filename="../../app/qml/StreamBar.qml" line="495"/>
+        <source>Game mode</source>
+        <translation>游戏模式</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamBar.qml" line="240"/>
         <location filename="../../app/qml/StreamBar.qml" line="248"/>
         <source>Give the keyboard back with %1</source>

@@ -489,7 +489,8 @@ pub unsafe extern "C" fn rq_free_string(s: *mut c_char) {
 }
 
 /// Starts a session. `opts` is JSON: `host`, `takeover`, `codec` ("auto", "hevc", "h264"), `max_mbps`, `fps`,
-/// `ppp`, `width`/`height` (logical), `scale` (buffer scale), `fullscreen`, `key_passthrough`, `decoder`.
+/// `ppp`, `width`/`height` (logical), `scale` (buffer scale), `fullscreen`, `key_passthrough`, `decoder`,
+/// `game_mode`.
 /// `wl_display` and `wl_surface` are Qt's. Returns 0, or -1 when a session is running or the options are bad.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rq_start(p: *mut Arc<Rq>, opts: *const c_char, wl_display: *mut c_void, wl_surface: *mut c_void) -> c_int {
@@ -609,6 +610,14 @@ pub unsafe extern "C" fn rq_select_display(p: *mut Arc<Rq>, id: u32) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rq_key_passthrough(p: *mut Arc<Rq>, on: c_int) {
     unsafe { rq(p) }.key_passthrough.store(on != 0, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Game mode on or off for the running session (`Msg::GameMode`); `rq_start`'s `game_mode` sets it from the start.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rq_game_mode(p: *mut Arc<Rq>, on: c_int) {
+    if let Some(s) = unsafe { rq(p) }.session.lock().unwrap().as_ref() {
+        s.app.set_game(on != 0);
+    }
 }
 
 /// Sends Ctrl+Alt+Del to the host.

@@ -26,7 +26,7 @@ use remote_core::msg::{self, ClipFormat, ClipIncoming, ClipItem, GestureKind, In
 use remote_core::server_config::ServerConfig;
 use remote_core::session::SessionStats;
 
-use crate::backend::{Backend, ClipEntry, Clipboard, Consent, Display, Input, InputOut, NotReady};
+use crate::backend::{Backend, ClipEntry, Clipboard, Consent, Display, Input, InputOut, NotReady, Pads};
 use crate::media::{Media, MediaEvent, StreamSetup, p50, stream_format};
 use crate::opus::OpusEncoder;
 use crate::policy;
@@ -159,6 +159,21 @@ struct Live {
     /// The codec the stream fell back to when no encoder of the chosen one would open
     /// (`MediaEvent::CodecFallback`): kept for the session, so a resize doesn't try the other again.
     codec_fallback: Option<msg::Codec>,
+    /// The client's game mode (`Msg::GameMode`): off at each connection until the client says so again.
+    game: bool,
+}
+
+/// The client's game controllers on this computer.
+#[derive(Default)]
+struct PadSlot {
+    /// Opened at the first pad state of a session.
+    dev: Option<Box<dyn Pads>>,
+    /// Opening failed this session: logged once, not tried again until the next.
+    failed: bool,
+    /// Bit `id` set: pad `id` is plugged in.
+    plugged: u8,
+    /// A pad's state didn't take: logged once a session.
+    warned: bool,
 }
 
 struct Shared {
@@ -166,6 +181,7 @@ struct Shared {
     backend: Arc<dyn Backend>,
     input: Mutex<Box<dyn Input>>,
     keys: Mutex<KeyMapper>,
+    pads: Mutex<PadSlot>,
     live: Mutex<Live>,
     media: Mutex<Option<Media>>,
     /// The game mouse: whether the client is asked to lock its pointer (`Backend::auto_pointer_lock`).
@@ -372,6 +388,7 @@ impl Session {
             backend: backend.clone(),
             input: Mutex::new(input),
             keys: Mutex::new(KeyMapper::default()),
+            pads: Mutex::new(PadSlot::default()),
             live: Mutex::new(Live::default()),
             media: Mutex::new(None),
             auto_lock: Mutex::new(policy::AutoLock::default()),
@@ -753,6 +770,7 @@ impl Shared {
             l.held = false;
             l.serving = false;
             l.codec_fallback = None;
+            l.game = false;
         }
         // A new connection is a new session: its table comes after Hello.
         self.keys.lock().unwrap().set_table(vec![]);
@@ -846,7 +864,12 @@ impl Shared {
             }
         });
         match Media::start(self.backend.clone(), self.host.clone(), setup, events) {
-            Ok(m) => *self.media.lock().unwrap() = Some(m),
+            Ok(m) => {
+                if self.live.lock().unwrap().game {
+                    m.set_game(true);
+                }
+                *self.media.lock().unwrap() = Some(m)
+            }
             Err(e) => {
                 eprintln!("sodium-remote-host: media didn't start: {e:#}");
                 self.host.disconnect(msg::DisconnectReason::Error(format!("the host's video couldn't start: {e}")));
@@ -909,10 +932,14 @@ impl Shared {
         self.stop_audio();
         self.keys.lock().unwrap().clear();
         self.input.lock().unwrap().inject(InputOut::ReleaseAll);
+        // The pads stay plugged in over a lost connection, at rest: a game doesn't see
+        // them go if the client comes back.
+        self.pads_at_rest();
     }
 
     fn end_session(&self) {
         self.pause();
+        *self.pads.lock().unwrap() = PadSlot::default();
         self.end_matched();
         let was = {
             let mut l = self.live.lock().unwrap();
@@ -987,7 +1014,63 @@ impl Shared {
             InputEvent::ReleaseAll => {
                 self.keys.lock().unwrap().clear();
                 input.inject(InputOut::ReleaseAll);
+                self.pads_at_rest();
                 self.auto_lock(|a| a.release_all());
+            }
+            InputEvent::Pad(state) => self.pad(&state),
+            InputEvent::PadRemoved { id } => {
+                let mut p = self.pads.lock().unwrap();
+                if p.plugged & 1u8.checked_shl(id as u32).unwrap_or(0) != 0 {
+                    p.plugged &= !(1 << id);
+                    if let Some(d) = p.dev.as_mut() {
+                        d.remove(id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The client's pad `state.id` now reads `state`: on a virtual pad, opened on first use.
+    fn pad(&self, state: &msg::PadState) {
+        if state.id >= msg::PAD_MAX {
+            return;
+        }
+        let mut p = self.pads.lock().unwrap();
+        if p.dev.is_none() {
+            if p.failed {
+                return;
+            }
+            let host = self.host.clone();
+            let rumble: crate::backend::RumbleSink = Arc::new(move |id, low, high| {
+                host.send(&Msg::PadRumble { id, low, high });
+            });
+            match self.backend.pads(rumble) {
+                Ok(d) => p.dev = Some(d),
+                Err(e) => {
+                    eprintln!("sodium-remote-host: no game controllers ({e:#})");
+                    p.failed = true;
+                    return;
+                }
+            }
+        }
+        let PadSlot { dev, plugged, warned, .. } = &mut *p;
+        match dev.as_mut().unwrap().set(state) {
+            Ok(()) => *plugged |= 1 << state.id,
+            Err(e) if !*warned => {
+                eprintln!("sodium-remote-host: game controller {} ({e:#})", state.id + 1);
+                *warned = true;
+            }
+            Err(_) => {}
+        }
+    }
+
+    /// Every plugged-in pad at rest: nothing held, sticks centred.
+    fn pads_at_rest(&self) {
+        let mut p = self.pads.lock().unwrap();
+        let plugged = p.plugged;
+        if let Some(d) = p.dev.as_mut() {
+            for id in (0..msg::PAD_MAX).filter(|id| plugged & (1 << id) != 0) {
+                let _ = d.set(&msg::PadState { id, ..Default::default() });
             }
         }
     }
@@ -1054,6 +1137,15 @@ impl Shared {
             }
             // A physical display: no UI size or home monitor mode (Welcome says so).
             Msg::Vsync(r) => self.align_phase(&r),
+            Msg::GameMode(on) => {
+                let was = std::mem::replace(&mut self.live.lock().unwrap().game, on);
+                if was != on {
+                    eprintln!("sodium-remote-host: game mode {}", if on { "on: no refresh of a still picture" } else { "off" });
+                }
+                if let Some(m) = self.media.lock().unwrap().as_ref() {
+                    m.set_game(on);
+                }
+            }
             Msg::HomeMonitor(_) | Msg::Stats(_) | Msg::Hello(_) => {}
             other => eprintln!("sodium-remote-host: ignoring {}", format!("{other:?}").split(['(', ' ', '{']).next().unwrap_or("")),
         }

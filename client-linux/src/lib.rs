@@ -6,12 +6,13 @@
 //! FFmpeg and runs the session; this crate presents in a Wayland window (latest
 //! frame wins, with wp_presentation stamps and vsync reports for the phase
 //! lock) or headless, draws the cursor locally from the cursor channel, sends
-//! input, and the click-to-photon test runs in the engine.
+//! input and game controllers (`pads`), and the click-to-photon test runs in the engine.
 
 pub mod audio;
 pub mod clip;
 pub mod connect;
 pub mod hid;
+pub mod pads;
 pub mod window;
 
 pub use remote_engine::{App, Live, Platform, WinMsg, Waker, client, decode, latency, msg, proto, stats, status};
@@ -107,6 +108,7 @@ impl Platform for Linux {
     }
     fn start_services(&self, app: &Arc<App>) {
         audio::start(app, &self.audio);
+        remote_engine::pad::start(app, Box::new(pads::EvdevPads::default()));
     }
     fn run_window(&self, app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions) -> anyhow::Result<()> {
         window::run(app, rx, opts, self.wake.clone())

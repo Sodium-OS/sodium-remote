@@ -168,6 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Fixed Resolution", #selector(fixedResolution(_:))),
             sep(),
             submenu("Remote-Optimized Look", look),
+            sep(),
+            item("Game Mode", #selector(toggleGameMode(_:))),
         ])
         main.addItem(view.0)
 
@@ -306,6 +308,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         app.model.settings.optimisedLook = sender.tag == 1
     }
 
+    @objc func toggleGameMode(_ sender: Any?) {
+        guard let s = session else { return }
+        s.setGameMode(!s.gameMode)
+    }
+
     @objc func keyboard(_ sender: NSMenuItem) {
         app.model.settings.keyboard = sender.tag == 0 ? .mac : .pc
     }
@@ -401,6 +408,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(optimisedLook(_:)):
             item.state = (item.tag == 1) == s.optimisedLook ? .on : .off
             return true
+        case #selector(toggleGameMode(_:)):
+            item.state = (session?.gameMode ?? false) ? .on : .off
+            return session != nil
         case #selector(keyboard(_:)):
             item.state = (item.tag == 0) == (s.keyboard == .mac) ? .on : .off
             return true

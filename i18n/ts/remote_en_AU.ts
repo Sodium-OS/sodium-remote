@@ -1860,6 +1860,13 @@
         <extra-sodium-review>reviewed</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamBar.qml" line="481"/>
+        <location filename="../../app/qml/StreamBar.qml" line="495"/>
+        <source>Game mode</source>
+        <translation>Game mode</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamBar.qml" line="240"/>
         <location filename="../../app/qml/StreamBar.qml" line="248"/>
         <source>Give the keyboard back with %1</source>

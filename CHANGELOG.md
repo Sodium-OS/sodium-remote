@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Game controllers.** A controller plugged into the client (Xbox, PlayStation, Switch and other pads) shows up on the other computer as an Xbox 360 controller while the stream window has focus, and a game's rumble comes back to it. Up to four at once. A Windows computer needs the ViGEmBus driver; a Linux or SodiumOS computer needs write access to `/dev/uinput` (a udev rule); a Mac can't take controllers yet. The Windows client reads XInput controllers, the Linux client evdev gamepads and the Mac client GameController pads.
+- **Game mode, kept for each computer.** Turn it on from the keyboard menu in the stream bar (View › Game Mode on a Mac) and the other computer sends only fresh frames: no sharpening pass when the picture stops moving, so the link is never busy with a still frame when the game moves again. The Linux and Windows clients take `--game-mode`. Windows, macOS and Linux computers running Sodium Remote follow it; SodiumOS's own host ignores it for now.
 - **The mouse locks for games.** When a Windows or Mac computer's cursor stays hidden while the mouse moves (a game, a 3D view), the stream locks the mouse and sends relative movement, and lets go when the cursor comes back. **Game mouse** in the Keyboard menu, or Ctrl+Alt+Shift+M (⌃⌥⌘G on a Mac), locks it by hand; the other computer's cursor is then drawn into the picture (Windows and Linux apps), and your pointer goes back to where it was when the lock ends.
 
 ## [0.2.4] - 2026-12-01

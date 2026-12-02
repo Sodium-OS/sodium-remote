@@ -477,6 +477,9 @@ Rectangle {
     // its own menu without the item (a hidden item would leave a gap).
     Menu {
         id: kbMenu
+        // Game mode, kept for this computer: the host sends fresh frames only, with no sharpening of a still picture.
+        MenuItem { objectName: "game-mode"; text: qsTr("Game mode"); checkable: true; checked: Remote.gameMode; onTriggered: { Remote.gameMode = checked; checked = Qt.binding(() => Remote.gameMode) } }
+        MenuSeparator { }
         MenuSection { text: qsTr("Key mapping") }
         MenuItem { text: qsTr("Automatic"); radio: true; checked: Remote.keyMapping === "auto"; onTriggered: Remote.keyMapping = "auto" }
         MenuItem { text: qsTr("Pass through"); radio: true; checked: Remote.keyMapping === "pass"; onTriggered: Remote.keyMapping = "pass" }
@@ -493,6 +496,9 @@ Rectangle {
     }
     Menu {
         id: kbMenuMac
+        // Game mode, kept for this computer: the host sends fresh frames only, with no sharpening of a still picture.
+        MenuItem { objectName: "game-mode"; text: qsTr("Game mode"); checkable: true; checked: Remote.gameMode; onTriggered: { Remote.gameMode = checked; checked = Qt.binding(() => Remote.gameMode) } }
+        MenuSeparator { }
         MenuSection { text: qsTr("Key mapping") }
         MenuItem { text: qsTr("Automatic"); radio: true; checked: Remote.keyMapping === "auto"; onTriggered: Remote.keyMapping = "auto" }
         MenuItem { text: qsTr("Pass through"); radio: true; checked: Remote.keyMapping === "pass"; onTriggered: Remote.keyMapping = "pass" }

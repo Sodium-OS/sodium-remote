@@ -1284,7 +1284,10 @@ impl Dispatch<ZwpRelativePointerV1, ()> for Win {
 impl Dispatch<WlKeyboard, ()> for Win {
     fn event(w: &mut Self, _: &WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            wl_keyboard::Event::Enter { surface, .. } => w.kb_focus = w.is_focus(&surface),
+            wl_keyboard::Event::Enter { surface, .. } => {
+                w.kb_focus = w.is_focus(&surface);
+                w.app.pads.set_active(w.kb_focus);
+            }
             wl_keyboard::Event::Key { time, key, state, .. } => {
                 // Keys typed into the app's own windows (its computer list, its fields) never go to the host.
                 if !w.kb_focus {
@@ -1323,6 +1326,7 @@ impl Dispatch<WlKeyboard, ()> for Win {
             }
             wl_keyboard::Event::Leave { .. } => {
                 w.kb_focus = false;
+                w.app.pads.set_active(false);
                 w.release_keys();
             }
             _ => {}
