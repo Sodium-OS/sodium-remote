@@ -503,9 +503,11 @@ private struct PermissionRowView: View {
             .padding(.vertical, 11)
             .frame(minHeight: 58)
             if state == .notAllowed || state == .waiting {
-                Steps(permissionName: permissionName, waiting: state == .waiting) {
+                Steps(permissionName: permissionName, waiting: state == .waiting, open: {
                     if kind == .screen { model.actions?.allowScreenRecording() } else { model.actions?.allowAccessibility() }
-                }
+                }, reset: {
+                    if kind == .screen { model.actions?.resetScreenRecording() } else { model.actions?.resetAccessibility() }
+                })
             }
             if kind == .screen && state == .reopenToFinish {
                 LBanner(kind: .warn, symbol: "exclamationmark.triangle", message: Text("Sodium Remote needs to quit and reopen to use Screen Recording.")) {
@@ -545,6 +547,7 @@ private struct Steps: View {
     let permissionName: String
     let waiting: Bool
     let open: () -> Void
+    let reset: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -562,6 +565,17 @@ private struct Steps: View {
                 }
             }
             .padding(.top, 6)
+            // An update can leave the earlier version's switch on: the list shows Sodium Remote allowed, the row
+            // here doesn't, and the switch does nothing until macOS forgets that answer.
+            HStack(alignment: .center, spacing: 12) {
+                Text("Already on in the list? After an update, macOS can keep showing the earlier version as allowed.")
+                    .font(.system(size: 12))
+                    .foregroundColor(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                LButton(title: "Reset and Ask Again", kind: .secondary, height: 28, action: reset)
+            }
+            .padding(.top, 4)
         }
         .padding(EdgeInsets(top: 0, leading: 58, bottom: 16, trailing: 16))
     }

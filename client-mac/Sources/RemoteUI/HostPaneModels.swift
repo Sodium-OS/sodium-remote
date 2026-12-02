@@ -76,6 +76,10 @@ public protocol HostPaneActions: AnyObject {
     /// Screen Recording's "Open System Settings" step: macOS's prompt the first time, then System Settings.
     func allowScreenRecording()
     func allowAccessibility()
+    /// "Reset and Ask Again": forget macOS's answer (an update can leave the earlier version's switch on),
+    /// then the same steps as Allow.
+    func resetScreenRecording()
+    func resetAccessibility()
     func quitAndReopen()
     /// Copies `IP:PORT`.
     func copyAddress()

@@ -32,6 +32,30 @@ enum Permissions {
     static func openLocalNetwork() { open("Privacy_LocalNetwork") }
     static func openMicrophone() { open("Privacy_Microphone") }
     static func openScreenRecording() { open("Privacy_ScreenCapture") }
+
+    /// The permissions `reset` forgets, by their `tccutil` service names.
+    enum Service: String, Sendable {
+        case accessibility = "Accessibility" // i18n:ok tccutil's service name
+        case screenRecording = "ScreenCapture" // i18n:ok
+    }
+
+    /// Forgets macOS's answer for this app, so it asks again and lists the app afresh. An update can leave the
+    /// earlier version's switch on in System Settings while this version isn't allowed, and turning that switch
+    /// off and on doesn't help: macOS matches the answer to the app's signature, which an ad-hoc signed build
+    /// changes every time. `tccutil reset` for the app's own bundle ID needs no administrator.
+    static func reset(_ service: Service) async -> Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        return await Task.detached {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            p.arguments = ["reset", service.rawValue, id]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return false }
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        }.value
+    }
 }
 
 /// Browsing `Brand.mdnsService` (`_sodium-remote._tcp`) makes macOS ask for the Local network permission

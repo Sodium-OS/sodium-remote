@@ -254,6 +254,9 @@ public protocol SettingsActions: AnyObject {
     /// "How to turn them off" for AirDrop and Handoff (AWDL).
     func showAWDLHelp()
     func openSystemSettings(_ pane: SystemPane)
+    /// "Already on? Reset": forget macOS's Accessibility answer (an update can leave the earlier version's
+    /// switch on), then ask again.
+    func resetAccessibility()
     /// About › Source code (AGPL-3.0 section 13): the repository in the browser.
     func openSourceCode()
     /// About › Third-party notices › Open the notices file.
