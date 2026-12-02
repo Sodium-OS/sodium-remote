@@ -759,8 +759,11 @@ mod tests {
     use crate::backend::*;
     use remote_core::msg::Os;
 
-    /// A backend whose capture reports that sharing was stopped at the computer.
-    struct Stopped;
+    /// A backend whose capture either reports that sharing was stopped at the computer (`stopped`) or shows one
+    /// picture that never changes, encoded by an encoder that turns any picture into a few bytes.
+    struct Fake {
+        stopped: bool,
+    }
 
     struct StoppedCapture;
 
@@ -770,7 +773,40 @@ mod tests {
         }
     }
 
-    impl Backend for Stopped {
+    /// The whole picture once, then nothing new.
+    struct StillCapture {
+        shown: bool,
+    }
+
+    impl Capture for StillCapture {
+        fn next(&mut self, timeout: Duration) -> Result<CaptureUpdate> {
+            if std::mem::replace(&mut self.shown, true) {
+                std::thread::sleep(timeout);
+                return Ok(CaptureUpdate::default());
+            }
+            let pic: Arc<dyn Picture> = Arc::new(CpuPicture::new(64, 64));
+            Ok(CaptureUpdate { frame: Some((pic, vec![])), at: Some(Instant::now()), ..Default::default() })
+        }
+    }
+
+    struct FakeEncoder;
+
+    impl Encoder for FakeEncoder {
+        fn name(&self) -> &str {
+            "fake"
+        }
+        fn codec(&self) -> Codec {
+            Codec::H264
+        }
+        fn dynamic_rate(&self) -> bool {
+            true
+        }
+        fn encode(&mut self, _picture: &dyn Picture, keyframe: bool, _bitrate_bps: u64) -> Result<EncodedFrame> {
+            Ok(EncodedFrame { data: vec![0; 16], keyframe, convert_us: 0, encode_us: 0 })
+        }
+    }
+
+    impl Backend for Fake {
         fn os(&self) -> Os {
             Os::Linux
         }
@@ -781,13 +817,16 @@ mod tests {
             vec![]
         }
         fn open_capture(&self, _display: u32, _fps: u32) -> Result<Box<dyn Capture>> {
-            Ok(Box::new(StoppedCapture))
+            Ok(if self.stopped { Box::new(StoppedCapture) } else { Box::new(StillCapture { shown: false }) })
         }
         fn encoder_caps(&self) -> EncoderCaps {
             EncoderCaps::default()
         }
         fn open_encoder(&self, _cfg: &EncoderConfig) -> Result<Box<dyn Encoder>> {
-            anyhow::bail!("none")
+            if self.stopped {
+                anyhow::bail!("none")
+            }
+            Ok(Box::new(FakeEncoder))
         }
         fn input(&self) -> Result<Box<dyn Input>> {
             anyhow::bail!("none")
@@ -807,10 +846,36 @@ mod tests {
     fn stopping_the_share_ends_the_capture_instead_of_reopening_it() {
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let t = std::thread::spawn(move || capture_loop(Arc::new(Stopped), 1, 30, tx, stop));
+        let t = std::thread::spawn(move || capture_loop(Arc::new(Fake { stopped: true }), 1, 30, tx, stop));
         // One Ended, then the loop is gone (no re-open, no CaptureFailed retries).
         assert!(matches!(rx.recv_timeout(Duration::from_secs(2)), Ok(In::Ended)));
         t.join().unwrap();
         assert!(rx.try_recv().is_err());
+    }
+
+    /// The refresh of a still picture is the one thing game mode changes: one 150 ms after the picture stopped
+    /// changing without it, none with it. (No client is connected, so the frames go nowhere; the counts are the
+    /// media loop's.)
+    #[test]
+    fn game_mode_skips_the_refresh_of_a_still_picture() {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let mut cfg = remote_core::connect::HostConfig::new(Arc::new(remote_core::keys::MemoryStore::default()), "test-host");
+        cfg.lan = false;
+        cfg.mdns = false;
+        let (host, _events) = rt.block_on(Host::start(cfg)).unwrap();
+        let info = msg::DisplayInfo { id: 1, name: String::new(), width: 64, height: 64, scale: 1.0, primary: true };
+        let setup = StreamSetup { display: Display { info, refresh_mhz: 60_000 }, width: 64, height: 64, fps: 60, codec: Codec::H264 };
+        for game in [false, true] {
+            let media = Media::start(Arc::new(Fake { stopped: false }), host.clone(), setup.clone(), Arc::new(|_: MediaEvent| {})).unwrap();
+            media.set_game(game);
+            std::thread::sleep(crate::policy::REFRESH_AFTER + Duration::from_millis(450));
+            let (frames, refreshes) = {
+                let a = media.acc.lock().unwrap();
+                (a.frames, a.refreshes)
+            };
+            media.stop();
+            assert_eq!(refreshes, if game { 0 } else { 1 }, "game mode {game}");
+            assert_eq!(frames, 1 + refreshes, "game mode {game}: the picture once, then its refresh only without game mode");
+        }
     }
 }
