@@ -10,6 +10,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Game mode, kept for each computer.** Turn it on from the keyboard menu in the stream bar (View › Game Mode on a Mac) and the other computer sends only fresh frames: no sharpening pass when the picture stops moving, so the link is never busy with a still frame when the game moves again. The Linux and Windows clients take `--game-mode`. Windows, macOS and Linux computers running Sodium Remote follow it; SodiumOS's own host ignores it for now.
 - **The mouse locks for games.** When a Windows or Mac computer's cursor stays hidden while the mouse moves (a game, a 3D view), the stream locks the mouse and sends relative movement, and lets go when the cursor comes back. **Game mouse** in the Keyboard menu, or Ctrl+Alt+Shift+M (⌃⌥⌘G on a Mac), locks it by hand; the other computer's cursor is then drawn into the picture (Windows and Linux apps), and your pointer goes back to where it was when the lock ends.
 
+### Security
+
+- **The Noise handshake uses snow 0.10.3**, which fixes RUSTSEC-2026-0626: a failed handshake message no longer leaves the cipher state changed, so tampered packets can't break a handshake in progress.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
