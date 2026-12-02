@@ -7,7 +7,7 @@ How to pair computers, connect, and get the most out of a session. The app looks
 Each computer has two roles. It can **control** other computers, and it can **be controlled**. One app does both. The app's main window lists the computers you have paired, with their state (online, asleep or offline), and the computers it finds nearby.
 
 - A computer you want to control must have **Allow remote control** turned on. On Windows and Mac this is on the **This computer** page; on SodiumOS it is Settings › Remote.
-- **Language.** The first time you open the app, it asks which language to use, with your system's language chosen. Change it any time in Settings › Language: pick one of the ten languages, or **System language** to follow the computer.
+- **Language.** The first time you open the app, it asks which language to use, with your system's language chosen. Change it any time in Settings › Language: pick one of the ten languages, or **System language** to follow the computer. The Windows and Linux app switches at once; the Mac app asks to reopen (it is the same setting as System Settings › General › Language & Region › Applications).
 - One device controls a computer at a time. If a second paired device connects, it takes over, and the first sees "Taken over by …". The first can take it back from its own window.
 
 ## Pairing two computers
