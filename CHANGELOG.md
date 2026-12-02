@@ -4,7 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **Android: the stream's ⋯ button moves.** Drag it anywhere over the picture and it stays there, the next time too. Drop it against an edge and it tucks away, leaving a small tab; tap or drag the tab to bring it back.
 
 ## [0.2.5] - 2026-12-03
 
