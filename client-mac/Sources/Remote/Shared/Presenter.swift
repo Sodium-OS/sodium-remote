@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
+#if os(macOS)
 import AppKit
 import CoreVideo
+#else
+import UIKit
+#endif
 import Foundation
 import Metal
 import QuartzCore
@@ -55,7 +59,8 @@ final class Presenter: NSObject {
     /// - `link`: `CAMetalDisplayLink`, drawn in its update for its vsync. On the M3 Air (macOS 15.3)
     ///   it targets 3 refreshes after the update even at `preferredFrameLatency` 1, about 50 ms.
     /// - `immediate`: drawn as soon as a frame is decoded and presented at the next vsync.
-    /// - `nosync`: the same with `displaySyncEnabled` off: shown at the next composite, no vsync wait.
+    /// - `nosync`: the same with `displaySyncEnabled` off: shown at the next composite, no vsync wait (macOS only: on
+    ///   iOS it is `immediate`, and `tearing` is `paced`).
     /// - `paced` (the default): the newest frame is drawn once a refresh, `RemotePaceMs` (default 5) before the screen's
     ///   next vsync, the drawing deadline the host's phase lock aims at, and shown with vsync on: no tearing. A frame
     ///   drawn for a vsync is shown one refresh after it, however early it is drawn (M3 Air, macOS 15.8, full screen:
@@ -164,14 +169,18 @@ final class Presenter: NSObject {
         layer.device = dev
         layer.pixelFormat = .bgra8Unorm
         layer.framebufferOnly = true
+        #if os(macOS)
         // The host's pixels are sRGB-encoded (BT.709 on the sRGB values):
-        // macOS colour-manages them to the panel.
+        // macOS colour-manages them to the panel. (iOS shows an untagged layer as sRGB.)
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        #endif
         // The immediate modes keep one frame queued for the screen at most: two drawables, and the newest frame is
         // taken only once one is free. The host can send two frames in a refresh (refinement passes go half an
         // interval after a frame), and three drawables then stood as a queue of three refreshes (48 ms).
         layer.maximumDrawableCount = mode == .link ? 3 : 2
+        #if os(macOS)
         layer.displaySyncEnabled = mode != .nosync && mode != .tearing
+        #endif
         do {
             // Compiled at run time: the Command Line Tools have no Metal compiler.
             let lib = try dev.makeLibrary(source: Presenter.shaderSource, options: nil)
@@ -212,11 +221,15 @@ final class Presenter: NSObject {
 
     private func runLoop() {
         let stopLink: () -> Void
+        #if os(macOS)
         if #available(macOS 14.0, *) {
             stopLink = startDisplayLink()
         } else {
             stopLink = startCVDisplayLink()
         }
+        #else
+        stopLink = startDisplayLink()
+        #endif
         while true {
             lock.lock()
             let done = stopped
@@ -242,11 +255,22 @@ final class Presenter: NSObject {
             return { link.invalidate() }
         }
         // Timing only: the frames are drawn on decode (drawNow).
+        #if os(macOS)
         let screenLink = NSScreen.main?.displayLink(target: self, selector: #selector(vsyncTick(_:)))
+        #else
+        // iOS has one screen per app; a ProMotion one ticks at 60 Hz unless asked for more (and Info.plist's
+        // CADisableMinimumFrameDurationOnPhone lets an iPhone go past 60).
+        let screenLink: CADisplayLink? = CADisplayLink(target: self, selector: #selector(vsyncTick(_:)))
+        lock.lock()
+        let hz = preferredHz
+        lock.unlock()
+        screenLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, hz), maximum: max(hz, 60), preferred: hz)
+        #endif
         screenLink?.add(to: RunLoop.current, forMode: .default)
         return { screenLink?.invalidate() }
     }
 
+    #if os(macOS)
     /// macOS 13: the same vsync timing from a CVDisplayLink on the main screen (its own thread). Returns its stop.
     private func startCVDisplayLink() -> () -> Void {
         var made: CVDisplayLink?
@@ -269,6 +293,7 @@ final class Presenter: NSObject {
         CVDisplayLinkStart(link)
         return { CVDisplayLinkStop(link) }
     }
+    #endif
 
     @available(macOS 14.0, *)
     @objc private func vsyncTick(_ link: CADisplayLink) {
@@ -365,10 +390,17 @@ final class Presenter: NSObject {
         guard let cb = encode(f, into: drawable.texture, fit: fit, background: bg) else { return }
         let due = fresh == nil ? 0 : paced?.due ?? deadline(after: f.readyHost)
         if fresh != nil {
+            #if targetEnvironment(simulator)
+            // The Simulator's Metal has no presented handler: the command buffer's end stands in for it.
+            cb.addCompletedHandler { [weak self] _ in
+                self?.delegate?.presented(f, deadlineHost: due, presentedHost: CACurrentMediaTime())
+            }
+            #else
             drawable.addPresentedHandler { [weak self] d in
                 let t = d.presentedTime
                 self?.delegate?.presented(f, deadlineHost: due, presentedHost: t > 0 ? t : nil)
             }
+            #endif
         }
         cb.present(drawable)
         cb.addCompletedHandler { _ in
@@ -441,10 +473,17 @@ extension Presenter: CAMetalDisplayLinkDelegate {
         let vsync = update.targetPresentationTimestamp
         let isFresh = fresh != nil
         if isFresh {
+            #if targetEnvironment(simulator)
+            // The Simulator's Metal has no presented handler: the command buffer's end stands in for it.
+            cb.addCompletedHandler { [weak self] _ in
+                self?.delegate?.presented(f, deadlineHost: deadline, presentedHost: CACurrentMediaTime())
+            }
+            #else
             drawable.addPresentedHandler { [weak self] d in
                 let t = d.presentedTime
                 self?.delegate?.presented(f, deadlineHost: deadline, presentedHost: t > 0 ? t : nil)
             }
+            #endif
         }
         cb.present(drawable)
         // Keep the CVMetalTextures alive until the GPU has read them.

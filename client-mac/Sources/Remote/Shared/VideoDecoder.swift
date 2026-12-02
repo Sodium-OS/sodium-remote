@@ -354,7 +354,12 @@ final class VideoDecoder: VideoSink {
             kCVPixelBufferMetalCompatibilityKey as String: true,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
         ]
+        #if os(macOS)
         let spec: [String: Any] = [kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder as String: true]
+        #else
+        // iOS decodes in hardware whenever the device can; there is no switch to ask for it.
+        let spec: [String: Any] = [:]
+        #endif
         var s: VTDecompressionSession?
         let st = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: fd, decoderSpecification: spec as CFDictionary,
                                               imageBufferAttributes: attrs as CFDictionary, outputCallback: nil, decompressionSessionOut: &s)
@@ -363,9 +368,14 @@ final class VideoDecoder: VideoSink {
             return
         }
         VTSessionSetProperty(vt, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        #if os(macOS)
         var hw: CFTypeRef?
         VTSessionCopyProperty(vt, key: kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder, allocator: kCFAllocatorDefault, valueOut: &hw)
         hardware = (hw as? Bool) ?? false
+        #else
+        // The app only offers codecs the device decodes in hardware (its Hello), so a session is a hardware one.
+        hardware = true
+        #endif
         session = vt
         okFrames = 0
     }
@@ -460,6 +470,7 @@ enum HardwareProbe {
     }
 
     static func hevc444() -> Bool {
+        #if os(macOS)
         var fd: CMFormatDescription?
         let st: OSStatus = vps.withUnsafeBufferPointer { v in
             sps.withUnsafeBufferPointer { s in
@@ -483,6 +494,10 @@ enum HardwareProbe {
                                               imageBufferAttributes: attrs as CFDictionary, outputCallback: nil, decompressionSessionOut: &s) == noErr
         if let vt = s { VTDecompressionSessionInvalidate(vt) }
         return ok && s != nil
+        #else
+        // iOS can't require a hardware decoder, so it can't tell; iPhones and iPads get 4:2:0.
+        return false
+        #endif
     }
 
     static func av1() -> Bool {

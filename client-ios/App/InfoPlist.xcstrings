@@ -1,0 +1,72 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "comment": "iOS's Local Network prompt (Info.plist).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sodium Remote finds your computers on this network, with no server in between: the fastest path."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote finds your computers on this network, with no server in between: the fastest path."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote finds your computers on this network, with no server in between: the fastest path."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote findet deine Computer in diesem Netzwerk, ohne Server dazwischen: der schnellste Weg."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote trouve vos ordinateurs sur ce réseau, sans serveur entre les deux : le chemin le plus rapide."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote encuentra tus ordenadores en esta red, sin ningún servidor de por medio: el camino más rápido."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote は、このネットワーク上のコンピュータをサーバを介さずに見つけます。これが最も速い経路です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote는 이 네트워크에서 서버를 거치지 않고 컴퓨터를 찾습니다. 가장 빠른 경로입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote 会在此网络上直接查找你的电脑，中间不经过服务器：这是最快的路径。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sodium Remote 會在此網路上直接尋找你的電腦，中間不經過伺服器：這是最快的路徑。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
