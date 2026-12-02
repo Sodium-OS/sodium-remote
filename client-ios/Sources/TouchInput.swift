@@ -36,6 +36,8 @@ final class TouchInput {
     private var dragging = false
     private var lastTapUp: TimeInterval = 0
     private var scrollPoint = CGPoint.zero
+    /// Where the fingers' centre was when the second one landed: a scroll starts once it moves past the slop.
+    private var scrollStart = CGPoint.zero
 
     private static let tapTime = 0.2
     private static let doubleTapTime = 0.25
@@ -80,6 +82,7 @@ final class TouchInput {
                 dragging = false
             }
             scrollPoint = centroid(in: view)
+            scrollStart = scrollPoint
         }
     }
 
@@ -157,7 +160,9 @@ final class TouchInput {
         let dx = Double(c.x - scrollPoint.x) * scale
         let dy = Double(c.y - scrollPoint.y) * scale
         scrollPoint = c
-        if !scrolling && hypot(c.x - downPoint.x, c.y - downPoint.y) < TouchInput.slop { return }
+        // From the centre where both fingers landed, not the first finger's point: that is half the fingers'
+        // spread away, so every two-finger touch would scroll at once and a two-finger tap never right-click.
+        if !scrolling && hypot(c.x - scrollStart.x, c.y - scrollStart.y) < TouchInput.slop { return }
         scrolling = true
         moved = true
         // Content follows the fingers, as on a phone and a laptop's trackpad.

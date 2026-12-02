@@ -10,10 +10,19 @@ struct RemoteApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HostListView()
-                .environmentObject(model)
-                // sodium-remote://server?… links from whoever runs a server.
-                .onOpenURL { model.openServerLink($0.absoluteString) }
+            Group {
+                // The first launch asks the language before anything else.
+                if model.languageAsked {
+                    HostListView()
+                } else {
+                    LanguageStepView()
+                }
+            }
+            .environmentObject(model)
+            // The language chosen in this run, for every text under it.
+            .environment(\.locale, model.locale)
+            // sodium-remote://server?… links from whoever runs a server.
+            .onOpenURL { model.openServerLink($0.absoluteString) }
         }
     }
 }

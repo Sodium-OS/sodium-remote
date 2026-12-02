@@ -65,7 +65,9 @@ private struct CodeEntry: View {
                     .tint(Color.clear)
                     .opacity(0.011)
                     .focused($focused)
-                    .disabled(flow.phase.blocksInput)
+                    // Never disabled, even while the code is checked: disabling the focused field at the sixth digit
+                    // took the keyboard down mid-animation, and on an iPad UIKit then crashed rebuilding the
+                    // keyboard's shortcut bar. `take` ignores keys while the phase blocks input.
                     .accessibilityLabel(Text("Pairing code"))
                 DigitBoxes(digits: flow.digits, phase: flow.phase, focused: focused)
                     .allowsHitTesting(false)

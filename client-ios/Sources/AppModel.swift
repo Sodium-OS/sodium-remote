@@ -24,6 +24,10 @@ final class AppModel: ObservableObject {
     @Published var notice: String?
     /// A server link to someone else's server: shown with its warning before it is kept.
     @Published var pendingServer: ServerLinkInfo?
+    /// The app's language: `Language.system` or one of `Language.codes`.
+    @Published private(set) var language = Language.choice
+    /// Whether the first launch's language question has been answered: until then it is all the app shows.
+    @Published private(set) var languageAsked: Bool
 
     let listener = CoreListener()
     let prefs = Prefs()
@@ -31,7 +35,15 @@ final class AppModel: ObservableObject {
     private var waiting: [(RemoteClient) -> Void] = []
 
     init() {
+        // Asked once, existing installs included; not when a language is set already (in iOS Settings, say).
+        if Language.isSet { Language.asked = true }
+        languageAsked = Language.asked
         listener.handler = { [weak self] e in self?.dispatch(e) }
+        // The core (and the Local Network prompt it brings) waits for the language.
+        if languageAsked { start() }
+    }
+
+    private func start() {
         let settings = makeSettings()
         let listener = self.listener
         // The core's start reads the key and opens sockets: off the main thread.
@@ -95,6 +107,31 @@ final class AppModel: ObservableObject {
     private func makeCards() -> [HostCard] {
         let now = Date()
         return hosts.map { HostCard.make($0, presence: presence[$0.id], connecting: false, now: now) }
+    }
+
+    // MARK: The language
+
+    /// What SwiftUI's text uses. It changes with `language`, which views watch.
+    var locale: Locale {
+        Language.locale
+    }
+
+    /// Settings › Language: shows at once, and the app opens in it from then on.
+    func chooseLanguage(_ code: String) {
+        guard code != language else { return }
+        Language.set(code)
+        language = code
+        // The rows' lines are words looked up in the code.
+        cards = makeCards()
+    }
+
+    /// The first launch's question answered: the language, then the computers.
+    func finishLanguageStep(_ code: String) {
+        guard !languageAsked else { return }
+        chooseLanguage(code)
+        Language.asked = true
+        languageAsked = true
+        start()
     }
 
     func forget(id: String) {

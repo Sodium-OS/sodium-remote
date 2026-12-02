@@ -40,6 +40,8 @@ final class StreamViewController: UIViewController {
     private var timer: Timer?
     private var format: StreamFormat?
     private var liveResize = false
+    /// The computer's system, from its Welcome: the key table depends on it.
+    private var hostOS: Os?
     private var connected = false
     private var everConnected = false
     private var started = false
@@ -331,11 +333,16 @@ final class StreamViewController: UIViewController {
             updateJoystick()
         case .control(let m):
             onControl(m)
+        case .cursorShape(let hash, let image):
+            streamView?.cursorShape(hash, image)
+        case .cursorPosition(let x, let y, let visible, let shape):
+            streamView?.cursorMoved(x: Double(x), y: Double(y), visible: visible, shape: shape)
         case .reconnecting:
             connected = false
             show(.connecting)
         case .disconnected(let reason):
             connected = false
+            streamView?.clearCursor()
             onDisconnected(reason)
         default:
             break
@@ -347,6 +354,9 @@ final class StreamViewController: UIViewController {
         case .welcome(let w):
             Log.info("welcome from \(w.name): \(w.format.width)×\(w.format.height) \(w.format.codec.label), live resize \(w.liveResize)")
             liveResize = w.liveResize
+            hostOS = w.hostOs
+            sendKeyTable()
+            updateMenu()
             setFormat(w.format)
             show(nil)
             // The screen may have turned while the computer answered.
@@ -431,6 +441,9 @@ final class StreamViewController: UIViewController {
             sv.touch.toStream = { p in
                 CGPoint(x: min(max((Double(p.x) * s - x0) / k, 0), sw - 1), y: min(max((Double(p.y) * s - y0) / k, 0), sh - 1))
             }
+            // The pointer, the other way: stream pixels to view points.
+            sv.setPlacement(fromStream: { p in CGPoint(x: (Double(p.x) * k + x0) / s, y: (Double(p.y) * k + y0) / s) },
+                            pointsPerPixel: CGFloat(k / s))
         }
         placeJoystick()
         if connected && liveResize, let d = sentDisplay, d != display() {
@@ -479,6 +492,21 @@ final class StreamViewController: UIViewController {
         _ = c.sendInput(event: e)
     }
 
+    /// An iPad's keyboard has ⌘ and Option, as a Mac's: on a Windows or Linux computer the Mac's key table makes ⌘
+    /// act as Ctrl (⌘C copies, ⌘← goes to the line's start), unless "PC keys" passes every key through as pressed.
+    /// A Mac needs no table: ⌘ is already ⌘ there.
+    private func sendKeyTable() {
+        guard let os = hostOS, let c = core else { return }
+        let rules = os != .mac && model.prefs.macKeys ? macDefaultKeyTable() : []
+        c.sendControl(msg: .keyTable(rules))
+    }
+
+    private func setMacKeys(_ on: Bool) {
+        model.prefs.macKeys = on
+        sendKeyTable()
+        updateMenu()
+    }
+
     private func updateMenu() {
         let mode = streamView?.touch.mode ?? model.prefs.touchMode
         let keyboard = UIAction(title: String(localized: "Keyboard"), image: UIImage(systemName: "keyboard")) { [weak self] _ in
@@ -512,15 +540,21 @@ final class StreamViewController: UIViewController {
         }
         let joystickMenu = UIMenu(title: String(localized: "Joystick"), image: UIImage(systemName: "gamecontroller"),
                                   options: .singleSelection, children: [stickOff, stickWasd, stickArrows, stickPad])
+        let macKeys = model.prefs.macKeys
+        let mac = UIAction(title: String(localized: "Mac keys (⌘ acts as Ctrl)"), state: macKeys ? .on : .off) { [weak self] _ in
+            self?.setMacKeys(true)
+        }
+        let pc = UIAction(title: String(localized: "PC keys (passed through)"), state: macKeys ? .off : .on) { [weak self] _ in
+            self?.setMacKeys(false)
+        }
         let disconnect = UIAction(title: String(localized: "Disconnect"), image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
             self?.leave()
         }
-        menuButton.menu = UIMenu(children: [
-            keyboard,
-            joystickMenu,
-            UIMenu(options: .displayInline, children: [trackpad, direct]),
-            UIMenu(options: .displayInline, children: [disconnect]),
-        ])
+        var items: [UIMenuElement] = [keyboard, joystickMenu, UIMenu(options: .displayInline, children: [trackpad, direct])]
+        // Only for a Windows or Linux computer: to a Mac, every key goes as pressed.
+        if let os = hostOS, os != .mac { items.append(UIMenu(options: .displayInline, children: [mac, pc])) }
+        items.append(UIMenu(options: .displayInline, children: [disconnect]))
+        menuButton.menu = UIMenu(children: items)
     }
 
     private func setJoystick(_ keys: JoystickView.Keys?) {

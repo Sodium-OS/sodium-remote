@@ -4,7 +4,8 @@ import Foundation
 import Security
 
 /// What the app remembers besides the core's own files: the server (its address and pinned CA in the preferences,
-/// its enrolment token in the Keychain, as on the Mac), how touch drives the pointer, and each computer's joystick.
+/// its enrolment token in the Keychain, as on the Mac), how touch drives the pointer, each computer's joystick, and
+/// what ⌘ does on a PC.
 final class Prefs {
     struct Server: Equatable {
         var url: String
@@ -38,6 +39,13 @@ final class Prefs {
 
     func setJoystick(_ keys: JoystickView.Keys?, host: String) {
         defaults.set(keys?.rawValue, forKey: "RemoteJoystick.\(host)")
+    }
+
+    /// A hardware keyboard on a Windows or Linux computer: true for the Mac's key table (⌘ acts as Ctrl, as on the
+    /// Mac app's "Mac keys"), false to pass every key through as pressed ("PC keys").
+    var macKeys: Bool {
+        get { defaults.object(forKey: "RemoteMacKeys") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "RemoteMacKeys") }
     }
 
     // MARK: The token in the Keychain
