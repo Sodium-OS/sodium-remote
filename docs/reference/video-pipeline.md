@@ -34,6 +34,7 @@ let media = Media::start(MediaConfig {
 | `set_rate(RateInput)` | The same, pushed (latest wins), for callers without a watch. Ignored once a source is set. |
 | `predict_from(pts)` | Core's `RefHint::Reference(id)`, with `id` mapped back to `pts`: the client has `pts` and nothing usable after it. Every later frame is invalidated, and the next frame predicts from `pts` (it carries `reference: Some(pts)`). If `pts` has left NVENC's 8-frame DPB (or is from before the stream's keyframe), an IDR instead: NVDEC drops every frame of an intra refresh whose references are missing, so a refresh never recovers. The intra-refresh code stays, unused; no hint starts one. |
 | `request_keyframe()` | An IDR next frame: core's `RefHint::Keyframe`, or a new client decoder. |
+| `set_game(on: bool)` | Game mode (`Msg::GameMode`): while on, no refinement frames and no refinement folded into a capture, so a still picture stays as it was first coded. The session sets it off at each connection and on when the client says so. |
 | `input(InputEvent) -> Result<()>` | Writes one INPUT_* message (capture-ipc 64–70) to the plugin **on the caller's thread**, at once. |
 | `local_input(mode: u32) -> Result<bool>` | LOCAL_INPUT (capture-ipc v4): 0 desk input normal, 1 ignored, 2 ignored but desk keys reach the privacy screen. `Ok(false)`, nothing sent, to a v3 plugin. |
 | `frame_clock(phase_offset_ns, refresh_mhz, grace_ns) -> Result<()>` | FRAME_CLOCK (capture-ipc 5), on the caller's thread. |
