@@ -10,9 +10,11 @@
 //!   that streams the computer's own output (the generic Linux host).
 //! - [`video::VideoCapture`]: a portal ScreenCast node over the portal's PipeWire remote
 //!   (`csrc/lm_video.c`): BGRx pictures or DMA-BUF planes, damage, the pointer.
+//! - [`pad::Pad`]: a virtual Xbox 360 controller through uinput, for a client's game controller.
 #![cfg(target_os = "linux")]
 
 pub mod audio;
+pub mod pad;
 pub mod video;
 
 /// A negative errno from the shims as an `io::Error`.

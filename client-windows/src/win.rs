@@ -975,12 +975,14 @@ impl Win {
                 }
                 WM_SETFOCUS => {
                     self.focused = true;
+                    self.app.pads.set_active(true);
                     self.apply_lock();
                     LRESULT(0)
                 }
                 WM_KILLFOCUS => {
                     self.release_all();
                     self.focused = false;
+                    self.app.pads.set_active(false);
                     self.apply_lock();
                     LRESULT(0)
                 }

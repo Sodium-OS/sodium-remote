@@ -66,6 +66,7 @@ impl Platform for QtLinux {
     fn start_services(&self, app: &Arc<App>) {
         *self.slot.lock().unwrap() = Some(Session { app: app.clone(), surface: self.surface.clone() });
         audio::start(app, &AudioOptions { enabled: true, log: std::env::var_os("REMOTE_AUDIO_LOG").map(PathBuf::from) });
+        remote_engine::pad::start(app, Box::new(remote_client::pads::EvdevPads::default()));
     }
     fn run_window(&self, app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions) -> anyhow::Result<()> {
         // A tee: the app learns of the secure screen and the stream size; the window gets everything.
