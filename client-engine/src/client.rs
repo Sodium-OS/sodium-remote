@@ -473,6 +473,7 @@ async fn session(
                     to_win(WinMsg::Stream(s));
                 }
                 Msg::PointerLock(l) => to_win(WinMsg::PointerLock(l)),
+                Msg::PadRumble { id, low, high } => app.pads.rumble(id, low, high),
                 Msg::Stats(s) => {
                     if let Some(h) = s.host {
                         app.stats.on_host_stats(h);
