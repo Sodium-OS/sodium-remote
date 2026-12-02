@@ -37,8 +37,8 @@ int hd_openh264_loaded(void);
 void hd_log_quiet(int quiet);
 int hd_enc_open(const hd_enc_config *cfg, hd_enc **out, char *err, int errlen);
 int hd_enc_codec(const hd_enc *e);
-// 1 when hd_enc_encode's bitrate takes effect on that very frame, at no cost (OpenH264).
-// 0 when the rate is fixed at open (a new rate means a new encoder, so a keyframe).
+// 1 when hd_enc_encode's bitrate takes effect on that very frame, with no keyframe (OpenH264; NVENC in the Windows
+// build's patched FFmpeg). 0 when the rate is fixed at open (a new rate means a new encoder, so a keyframe).
 int hd_enc_dynamic_rate(const hd_enc *e);
 // Converts the BGRA picture (w x h, `stride` bytes per row; scaled when it isn't the
 // encoder's size) and encodes it. *out stays valid until the next call. *out_len may be 0
@@ -48,8 +48,9 @@ int hd_enc_encode(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, int 
                   int errlen);
 void hd_enc_close(hd_enc *e);
 // Windows, an encoder opened with d3d11_device: encodes an NV12 ID3D11Texture2D* of that device, at the encoder's size.
-int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, const uint8_t **out, int *out_len, int *is_key,
-                        double *encode_ms, char *err, int errlen);
+// `bitrate` as hd_enc_encode's.
+int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, int64_t bitrate, const uint8_t **out, int *out_len,
+                        int *is_key, double *encode_ms, char *err, int errlen);
 // 1 when the encoder takes DMA-BUF pictures (a *_vaapi encoder on Linux).
 int hd_enc_takes_drm(const hd_enc *e);
 // Encodes a DMA-BUF picture (DRM fourcc, modifier, planes), converted and scaled to the

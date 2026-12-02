@@ -8,9 +8,10 @@
 //!
 //! Every candidate is set up for low latency: no B-frames, no lookahead, an endless
 //! GOP with keyframes on request only, CBR with a one-frame VBV (FFmpeg; Quick Sync half a second) or OpenH264's
-//! bitrate mode without frame skipping. OpenH264 changes its rate per frame; FFmpeg's
-//! wrappers fix it at open (its NVENC wrapper even forces an IDR on every change), so
-//! for those the media loop re-opens on a lasting change (`policy::RateFollower`).
+//! bitrate mode without frame skipping. OpenH264 changes its rate per frame, and so does NVENC in the Windows
+//! build's FFmpeg, patched not to force an IDR on a change (`hd_shim.c`, `nvenc_rate_patched`). FFmpeg's other
+//! wrappers fix it at open (upstream's NVENC wrapper forces an IDR on every change), so for those the media loop
+//! re-opens on a lasting change (`policy::RateFollower`).
 
 use std::ffi::{CStr, CString, c_char, c_int};
 #[cfg(windows)]
@@ -68,6 +69,7 @@ unsafe extern "C" {
         e: *mut HdEnc,
         texture: *mut std::ffi::c_void,
         force_key: c_int,
+        bitrate: i64,
         out: *mut *const u8,
         out_len: *mut c_int,
         is_key: *mut c_int,
@@ -250,7 +252,7 @@ impl ShimEncoder {
 
     /// An NV12 GPU picture through the D3D11 encoder (opened on the picture's device the first time, and again when
     /// the capture's device changed).
-    fn encode_gpu(&mut self, p: &crate::win::gpu::GpuPicture, keyframe: bool) -> Result<EncodedFrame> {
+    fn encode_gpu(&mut self, p: &crate::win::gpu::GpuPicture, keyframe: bool, bitrate_bps: u64) -> Result<EncodedFrame> {
         if !self.device_for(p)? {
             // A new device: the D3D11 encoder was opened on the old one.
             if let Some(e) = self.gpu.enc.take() {
@@ -286,7 +288,7 @@ impl ShimEncoder {
         let mut err = [0 as c_char; 256];
         let force = keyframe || !self.gpu.last;
         let r = unsafe {
-            hd_enc_encode_d3d11(e, held.texture.as_raw(), force as c_int, &mut out, &mut len, &mut key, &mut encode_ms, err.as_mut_ptr(), err.len() as c_int)
+            hd_enc_encode_d3d11(e, held.texture.as_raw(), force as c_int, bitrate_bps as i64, &mut out, &mut len, &mut key, &mut encode_ms, err.as_mut_ptr(), err.len() as c_int)
         };
         // NVENC has read it once the call returns (no delay: the packet comes out with it).
         held.release();
@@ -321,7 +323,7 @@ impl Encoder for ShimEncoder {
         let read_back;
         #[cfg(windows)]
         let (picture, w, h): (&dyn Picture, u32, u32) = match picture.as_any().downcast_ref::<crate::win::gpu::GpuPicture>() {
-            Some(g) if self.gpu.able && g.size() == (self.cfg.width, self.cfg.height) => match self.encode_gpu(g, keyframe) {
+            Some(g) if self.gpu.able && g.size() == (self.cfg.width, self.cfg.height) => match self.encode_gpu(g, keyframe, bitrate_bps) {
                 Ok(f) => {
                     self.gpu.fails = 0;
                     return Ok(f);

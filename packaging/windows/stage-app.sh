@@ -93,7 +93,7 @@ Sources (LGPL): https://remote.sodiumos.com/sources/ has the exact archives the 
 lists them):
   qtbase-everywhere-src-$QT_VER.tar.xz, qtshadertools-everywhere-src-$QT_VER.tar.xz,
   qtdeclarative-everywhere-src-$QT_VER.tar.xz, qtsvg-everywhere-src-$QT_VER.tar.xz   (Qt, built unmodified)
-  ffmpeg-$FFMPEG_VER.tar.xz                                                          (FFmpeg, built unmodified)
+  ffmpeg-$FFMPEG_VER.tar.xz and ffmpeg-*.patch                                       (FFmpeg, with our patches applied)
 Qt is built with packaging/windows/build-qt-ucrt.sh and FFmpeg with packaging/windows/build-deps.sh (its configure options
 are also in avcodec_configuration()), both in Sodium Remote's source: the release's source tarball, or
 https://github.com/sodium-os/sodium-remote (folder packaging/windows). Qt and FFmpeg are shared DLLs next to the program:

@@ -1,0 +1,22 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+SPDX-FileCopyrightText: 2026 Ning Bao
+FFmpeg 9.0.2, libavcodec/nvenc.c: a rate change (bit_rate, rc_max_rate or rc_buffer_size changed between frames) no
+longer resets the encoder and forces an IDR. NVENC applies the new rate from the next frame without either; the reset
+and the IDR made every rate change cost a keyframe, so Sodium Remote could only re-open the encoder on a lasting change.
+Applied by build-deps.sh (step ffmpeg), which also builds with --extra-version=sodium1 so the host can tell.
+
+--- a/libavcodec/nvenc.c
++++ b/libavcodec/nvenc.c
+@@ -2850,8 +2850,10 @@
+         }
+ 
+         if (reconfig_bitrate) {
+-            params.resetEncoder = 1;
+-            params.forceIDR = 1;
++            /* A rate change needs neither an encoder reset nor an IDR: NVENC applies the new rate from the next
++             * frame and keeps its references. (Sodium Remote changes the rate on most frames of a stream.) */
++            params.resetEncoder = 0;
++            params.forceIDR = 0;
+ 
+             needs_encode_config = 1;
+             needs_reconfig = 1;

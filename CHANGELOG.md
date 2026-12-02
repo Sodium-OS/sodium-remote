@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **NVIDIA GPUs on a Windows host follow the link frame by frame.** The bundled FFmpeg carries a small patch so NVENC changes its rate without a keyframe, and the host now gives it a new rate on any frame instead of opening a new encoder (and sending a keyframe) after a lasting change. When the link narrows, frames shrink at once instead of queueing for up to 2 s, and there is no keyframe burst. The patch is in `packaging/windows/patches/` and with the FFmpeg source on remote.sodiumos.com.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
