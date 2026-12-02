@@ -63,6 +63,10 @@ impl Backend for MacBackend {
     fn os(&self) -> Os {
         Os::Mac
     }
+    /// `CGCursorIsVisible` follows the programs' hiding (or says visible always, and nothing locks).
+    fn auto_pointer_lock(&self) -> bool {
+        true
+    }
     fn computer_name(&self) -> String {
         desktop::computer_name()
     }

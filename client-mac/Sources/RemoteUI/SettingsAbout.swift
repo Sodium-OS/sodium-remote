@@ -151,7 +151,7 @@ struct ServerTab: View {
             }
         }
         .onAppear { takePending() }
-        .onChange(of: model.pendingServer) { _, _ in takePending() }
+        .onChangeOf(model.pendingServer) { _ in takePending() }
     }
 
     /// A link that was opened (or a file that was imported) is confirmed here, before anything is saved.

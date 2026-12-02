@@ -39,7 +39,7 @@
   <img src="docs/assets/readme/shot-main-dark.jpg" alt="Sodium Remote 主界面：列出四台已配对的电脑及各自的画面预览，另有一台在局域网中被发现" width="100%">
 </picture>
 
-Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 11、macOS 14 及以上版本和 Linux，可以完全自建服务器，可作为 RustDesk、TeamViewer、AnyDesk、Parsec、Chrome 远程桌面以及 Moonlight + Sunshine 的替代方案。两台电脑用六位配对码配对，会话端到端加密（Noise IK + ChaCha20-Poly1305）；局域网内或知道地址时直接连接，跨网络时先打洞直连，打不通再走你自己服务器上的中继。软件不发送任何遥测数据。
+Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 11、macOS 13 及以上版本和 Linux，可以完全自建服务器，可作为 RustDesk、TeamViewer、AnyDesk、Parsec、Chrome 远程桌面以及 Moonlight + Sunshine 的替代方案。两台电脑用六位配对码配对，会话端到端加密（Noise IK + ChaCha20-Poly1305）；局域网内或知道地址时直接连接，跨网络时先打洞直连，打不通再走你自己服务器上的中继。软件不发送任何遥测数据。
 
 > [!NOTE]
 > **0.2.4 是预览版。** Windows 已在一台实体 PC 和虚拟机中测试过，其他 Linux 桌面上的被控端只在虚拟机中测试过。详见[现状与已知限制](#现状与已知限制)。
@@ -130,7 +130,7 @@ Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 1
 | 平台 | 控制其他电脑 | 被控制 | 状态 |
 |---|---|---|---|
 | Windows 11 | 支持 | 支持 | 预览版。已在一台实体 PC（RTX 5070 Ti）和虚拟机中测试 |
-| macOS 14 及以上 | 支持 | 支持 | 预览版。提供未签名的磁盘映像，也可以从源码构建 |
+| macOS 13 及以上（Apple 芯片或 Intel） | 支持 | 支持 | 预览版。提供未签名的磁盘映像，也可以从源码构建 |
 | SodiumOS | 支持 | 支持 | 预览版。作为被控端需要 NVIDIA 显卡和 SodiumOS 的窗口管理器（`sodiumwm`） |
 | 其他 Linux 桌面 | 支持（Wayland 会话） | GNOME 和 KDE Plasma 6（Wayland）上支持，通过桌面自带的屏幕共享门户（portal） | 预览版。目前只在虚拟机中测试过 |
 
@@ -164,7 +164,7 @@ Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 1
      不一致就停下来告诉我。
    - 解压到 %LOCALAPPDATA%\Programs（zip 里是一个 SodiumRemote 文件夹），然后运行 SodiumRemote.exe。
      程序没有代码签名，SmartScreen 会警告：告诉我点“更多信息”，再点“仍要运行”。
-3. macOS 14 及以上：克隆 https://github.com/sodium-os/sodium-remote ，按仓库里的 docs/building/macos.md 构建。
+3. macOS 13 及以上：克隆 https://github.com/sodium-os/sodium-remote ，按仓库里的 docs/building/macos.md 构建。
 4. Arch Linux：克隆 https://github.com/sodium-os/sodium-remote ，按 docs/install.md 中“Arch Linux”一节，
    用 packaging/arch/ 构建软件包。
 5. 其他 Linux（Wayland 会话）：克隆 https://github.com/sodium-os/sodium-remote ，按 docs/building/linux.md 构建。

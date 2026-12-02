@@ -142,6 +142,8 @@ private struct HostListContent: View {
     var body: some View {
         if model.page == .thisComputer {
             HostPaneView(model: model.hostPane)
+        } else if model.showLanguageStep {
+            LanguageStepView(model: model)
         } else if model.showWelcome {
             WelcomeView(model: model)
         } else if model.hosts.isEmpty {
@@ -283,12 +285,11 @@ private struct HostCard: View {
             if model.renamingID != card.id { connect() }
         }
         .focusable()
-        .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.return) {
-            if model.renamingID == card.id { return .ignored }
+        .returnKey(active: focused && model.renamingID != card.id) {
+            if model.renamingID == card.id { return false }
             connect()
-            return .handled
+            return true
         }
         .contextMenu {
             HostMenuItems(card: card, model: model)

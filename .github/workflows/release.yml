@@ -217,7 +217,7 @@ jobs:
       - name: Rust and cargo-about
         run: |
           rustup default stable
-          rustup target add aarch64-apple-darwin
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo install cargo-about --locked --version 0.8.4
       - name: Third-party notices
         run: |

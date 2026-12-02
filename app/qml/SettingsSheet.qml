@@ -11,10 +11,14 @@ Sheet {
 
     property int tab: 0
     function openNotices() { notices.open() }
-    /// The tabs: Display 0, Quality 1, Input 2, Server 3, Advanced 4, About 5 (the board's order).
+    /// The tabs: Display 0, Quality 1, Input 2, Server 3, Advanced 4, About 5 (the board's order), Language 6 (listed
+    /// before About; the number is new, so scripts that open a tab by number keep working).
     readonly property int serverTab: 3
     readonly property int advancedTab: 4
     readonly property int aboutTab: 5
+    readonly property int languageTab: 6
+    /// Opens on Settings › Language.
+    function openLanguage() { tab = languageTab; open() }
     /// Opens on Settings › Server with the confirmation of a link (one pasted or opened from outside the app).
     function openServerLink(link) {
         tab = serverTab
@@ -98,6 +102,7 @@ Sheet {
         { name: qsTr("Input"), icon: "input-keyboard-symbolic", tab: 2 },
         { name: qsTr("Server"), icon: "network-server-symbolic", tab: serverTab },
         { name: qsTr("Advanced"), icon: "preferences-system-symbolic", tab: advancedTab },
+        { name: qsTr("Language"), icon: "preferences-desktop-locale-symbolic", tab: languageTab },
         { name: qsTr("About"), icon: "dialog-information-symbolic", tab: aboutTab }
     ]
 
@@ -352,6 +357,21 @@ Sheet {
                                 checked: Qt.platform.os === "windows" && !!Host && Host.softwareVideo
                                 onToggled: Host.softwareVideo = checked
                             }
+                        }
+                    }
+
+                    // ---- Language: this app's own, whatever the computer's; it switches at once
+                    SettingsRowGroup {
+                        visible: sheet.tab === sheet.languageTab
+                        Layout.fillWidth: true
+                        title: qsTr("Language")
+                        footer: qsTr("Sodium Remote switches at once. System language follows this computer’s language.")
+                        ControlRow {
+                            Layout.fillWidth: true
+                            text: qsTr("App language")
+                            //: Settings › Language, under App language
+                            description: qsTr("The language Sodium Remote uses on this computer")
+                            LanguageMenu { objectName: "set-language" }
                         }
                     }
 

@@ -99,6 +99,8 @@ pub use remote_engine::{Latest, WinMsg, WindowOptions as Options};
 
 /// evdev KEY_ESC.
 const KEY_ESC: u32 = 1;
+/// evdev KEY_M (Ctrl+Alt+Shift+M: the game mouse).
+const KEY_M: u32 = 50;
 
 struct FeedbackData {
     frame_id: Option<u32>,
@@ -209,7 +211,10 @@ struct Win {
     shape_bufs: HashMap<u64, WlBuffer>,
     cursor_applied: Option<(u64, i32)>,
     remote: (f32, f32, bool, u64),
+    /// The lock the host asked for (`Msg::PointerLock`).
     lock_state: msg::PointerLock,
+    /// Game mouse: locked whatever the host asks (`EmbedState::game_mouse`, Ctrl+Alt+Shift+M).
+    game: bool,
     stream: Option<StreamInfo>,
     hud: Option<hud::Hud>,
     next_hud: Instant,
@@ -288,6 +293,10 @@ impl Win {
             self.update_ime();
         }
         self.fullscreen = st.fullscreen;
+        if st.game_mouse != self.game {
+            self.game = st.game_mouse;
+            self.apply_lock();
+        }
         if st.origin != self.origin {
             self.origin = st.origin;
             if let Some(sub) = &self._sub {
@@ -312,6 +321,23 @@ impl Win {
 
     fn capturing(&self) -> bool {
         self.embed.as_ref().is_none_or(|e| e.state.lock().unwrap().capture)
+    }
+
+    /// Game mouse on or off (Ctrl+Alt+Shift+M): tells the app, so its menu follows.
+    fn set_game(&mut self, on: bool) {
+        self.game = on;
+        eprintln!("remote-client: game mouse {}", if on { "on" } else { "off" });
+        self.apply_lock();
+        if let Some(e) = &self.embed {
+            e.state.lock().unwrap().game_mouse = on;
+            (e.events)(EmbedEvent::GameMouse(on));
+        }
+        self.dirty = true;
+    }
+
+    /// The lock in effect: the game mouse's, else the host's.
+    fn lock(&self) -> msg::PointerLock {
+        if self.game { msg::PointerLock::Locked } else { self.lock_state }
     }
 
     fn set_capture(&mut self, on: bool) {
@@ -484,7 +510,7 @@ impl Win {
                 if changed {
                     self.apply_cursor();
                 }
-                if !self.pointer_in {
+                if !self.pointer_in || self.locked.is_some() {
                     self.dirty = true;
                 }
             }
@@ -498,8 +524,15 @@ impl Win {
     }
 
     fn apply_lock(&mut self) {
-        let want = if self.pointer_in && !self.over_hud { self.lock_state } else { msg::PointerLock::None };
+        let want = if self.pointer_in && !self.over_hud { self.lock() } else { msg::PointerLock::None };
         if let Some(l) = self.locked.take() {
+            if want != msg::PointerLock::Locked && self.remote.2 {
+                // The compositor puts the pointer where the host's cursor is, so leaving the lock doesn't jump it back.
+                let (v, vs) = (self.video_rect(), self.video_scale() * self.scale as f64);
+                let k = self.scale.max(1) as f64;
+                let off = if self.parent.is_some() { (self.origin.0 as f64, self.origin.1 as f64) } else { (0.0, 0.0) };
+                l.set_cursor_position_hint(off.0 + (v.0 as f64 + self.remote.0 as f64 * vs) / k, off.1 + (v.1 as f64 + self.remote.1 as f64 * vs) / k);
+            }
             l.destroy();
         }
         if let Some(c) = self.confined.take() {
@@ -617,7 +650,8 @@ impl Win {
         }
         let (bw, bh) = self.buffer_size();
         let video = self.video_rect();
-        let show_remote_cursor = !self.pointer_in && self.remote.2;
+        // Away from the window, or locked (the local cursor is hidden): the host's cursor is drawn into the picture.
+        let show_remote_cursor = (!self.pointer_in || self.locked.is_some()) && self.remote.2;
         let hud_lines = (self.opts.hud && Instant::now() >= self.next_hud).then(|| {
             let mut extra = Vec::new();
             if let Some(v) = &self.app.timeline.lock().unwrap().shown {
@@ -885,6 +919,7 @@ fn run_in(app: Arc<App>, rx: Receiver<WinMsg>, opts: Options, wake_src: Arc<crat
         cursor_applied: None,
         remote: (0.0, 0.0, false, 0),
         lock_state: msg::PointerLock::None,
+        game: false,
         stream: None,
         hud,
         next_hud: Instant::now(),
@@ -897,6 +932,7 @@ fn run_in(app: Arc<App>, rx: Receiver<WinMsg>, opts: Options, wake_src: Arc<crat
     if let Some(e) = &win.embed {
         let st = e.state.lock().unwrap();
         win.fullscreen = st.fullscreen;
+        win.game = st.game_mouse;
         win.emb_gen = st.rev;
     }
     if let Some(sub) = &win._sub {
@@ -1271,6 +1307,12 @@ impl Dispatch<WlKeyboard, ()> for Win {
                         }
                         return;
                     }
+                }
+                // Ctrl+Alt+Shift+M: the game mouse on or off; the M never reaches the host.
+                if down && key == KEY_M && w.chord_held() {
+                    let on = !w.game;
+                    w.set_game(on);
+                    return;
                 }
                 if down {
                     w.keys_down.insert(key);

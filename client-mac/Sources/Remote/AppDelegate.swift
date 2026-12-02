@@ -168,6 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Fixed Resolution", #selector(fixedResolution(_:))),
             sep(),
             submenu("Remote-Optimized Look", look),
+            sep(),
+            item("Game Mode", #selector(toggleGameMode(_:))),
         ])
         main.addItem(view.0)
 
@@ -178,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Use Mac Input Method", #selector(toggleInputMethod(_:))),
             item("Send System Shortcuts", #selector(toggleSystemShortcuts(_:))),
             item("Release Keys", #selector(releaseKeys(_:)), "k", mods: remoteMods),
+            sep(),
+            item("Game Mouse", #selector(toggleGameMouse(_:)), "g", mods: remoteMods),
             sep(),
             item("Edit Key Table…", #selector(showSettings(_:))),
         ])
@@ -304,6 +308,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         app.model.settings.optimisedLook = sender.tag == 1
     }
 
+    @objc func toggleGameMode(_ sender: Any?) {
+        guard let s = session else { return }
+        s.setGameMode(!s.gameMode)
+    }
+
     @objc func keyboard(_ sender: NSMenuItem) {
         app.model.settings.keyboard = sender.tag == 0 ? .mac : .pc
     }
@@ -318,6 +327,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func releaseKeys(_ sender: Any?) {
         session?.releaseKeyboard()
+    }
+
+    @objc func toggleGameMouse(_ sender: Any?) {
+        guard let s = session else { return }
+        s.setGameMouse(!s.gameMouse)
     }
 
     @objc func showAbout(_ sender: Any?) {
@@ -394,9 +408,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(optimisedLook(_:)):
             item.state = (item.tag == 1) == s.optimisedLook ? .on : .off
             return true
+        case #selector(toggleGameMode(_:)):
+            item.state = (session?.gameMode ?? false) ? .on : .off
+            return session != nil
         case #selector(keyboard(_:)):
             item.state = (item.tag == 0) == (s.keyboard == .mac) ? .on : .off
             return true
+        case #selector(toggleGameMouse(_:)):
+            item.state = (session?.gameMouse ?? false) ? .on : .off
+            return live
         case #selector(toggleInputMethod(_:)):
             item.state = s.inputMethod == .mac ? .on : .off
             return true

@@ -33,6 +33,9 @@ pub struct EmbedState {
     pub hud_rects: Vec<[i32; 4]>,
     /// The keyboard goes to the host (false after the leave chord, until a click in the video).
     pub capture: bool,
+    /// Game mouse: the pointer stays locked to the picture and sends relative motion whatever the host's
+    /// cursor does (the app's menu, or Ctrl+Alt+Shift+M).
+    pub game_mouse: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +44,8 @@ pub enum EmbedEvent {
     Capture(bool),
     /// The local leave chord was pressed: leave full screen, show the bar.
     LeaveChord,
+    /// Ctrl+Alt+Shift+M turned the game mouse on or off.
+    GameMouse(bool),
     /// The video thread ended.
     Closed,
 }

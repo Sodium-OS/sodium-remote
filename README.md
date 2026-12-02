@@ -35,7 +35,7 @@
   <img src="docs/assets/readme/shot-main-dark.jpg" alt="The Sodium Remote app, listing four paired computers with a picture of each, and one more found on the network" width="100%">
 </picture>
 
-Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 14 or later and Linux, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
+Sodium Remote is an open-source (AGPL-3.0) remote desktop for Windows 11, macOS 13 or later and Linux, and a self-hostable alternative to RustDesk, TeamViewer, AnyDesk, Parsec, Chrome Remote Desktop and Moonlight with Sunshine. Computers pair with a six-digit code, sessions are encrypted end to end (Noise IK with ChaCha20-Poly1305), and they connect directly on your network or by address, through hole punching, or through a relay on a server you run. It sends no telemetry.
 
 > [!NOTE]
 > **Version 0.2.4 is a preview.** Windows has been tested on one real PC and in virtual machines, and the generic Linux host in virtual machines only. See [Status and known limits](#status-and-known-limits).
@@ -126,7 +126,7 @@ Each computer can control the others and be controlled.
 | Platform | Control another computer | Be controlled | Status |
 |---|---|---|---|
 | Windows 11 | Available | Available | Preview. Tested on one real PC (an RTX 5070 Ti) and in virtual machines |
-| macOS 14 or later | Available | Available | Preview. An unsigned disk image, or build from source |
+| macOS 13 or later, Apple silicon or Intel | Available | Available | Preview. An unsigned disk image, or build from source |
 | SodiumOS | Available | Available | Preview. Hosting needs an NVIDIA graphics card and SodiumOS's window manager (`sodiumwm`) |
 | Other Linux desktops | Available (Wayland session) | Available on GNOME and KDE Plasma 6 (Wayland), through the desktop's screen-sharing portal | Preview. Tested in virtual machines only so far |
 
@@ -160,7 +160,7 @@ Install Sodium Remote, an open-source remote desktop, on this computer. Follow t
      If they differ, stop and tell me.
    - Unzip it into %LOCALAPPDATA%\Programs (the zip holds a SodiumRemote folder) and run SodiumRemote.exe.
      The build is not code-signed, so SmartScreen warns: tell me to choose More info, then Run anyway.
-3. macOS 14 or later: clone https://github.com/sodium-os/sodium-remote and follow docs/building/macos.md in it.
+3. macOS 13 or later: clone https://github.com/sodium-os/sodium-remote and follow docs/building/macos.md in it.
 4. Arch Linux: clone https://github.com/sodium-os/sodium-remote and build the package from packaging/arch/,
    as docs/install.md says under "Arch Linux".
 5. Other Linux (a Wayland session): clone https://github.com/sodium-os/sodium-remote and follow docs/building/linux.md.

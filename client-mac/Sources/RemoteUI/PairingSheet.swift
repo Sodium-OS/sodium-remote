@@ -132,15 +132,15 @@ private struct CodeEntry: View {
             entry = model.digits
             focused = true
         }
-        .onChange(of: entry) { _, new in
+        .onChangeOf(entry) { new in
             take(new)
         }
-        .onChange(of: model.digits) { _, new in
+        .onChangeOf(model.digits) { new in
             if entry != new { entry = new }
             if new.count < 6 { submitted = false }
             if new.isEmpty && !model.phase.blocksInput { focused = true }
         }
-        .onChange(of: model.phase) { _, new in
+        .onChangeOf(model.phase) { new in
             if !new.blocksInput { focused = true }
         }
     }

@@ -5,7 +5,7 @@ import RemoteKit
 import SwiftUI
 
 /// The settings sheet: one set for every
-/// computer, six sections down the side, everything applied at
+/// computer, its sections down the side, everything applied at
 /// once. Every control binds into `AppModel.settings`; the app observes it
 /// and applies each change. Buttons go to `AppModel.settingsActions`.
 public enum SettingsUI {
@@ -29,7 +29,7 @@ enum SettingsMetrics {
 }
 
 enum SettingsTab: CaseIterable, Hashable {
-    case display, quality, input, home, audio, server, advanced, about
+    case display, quality, input, home, audio, server, advanced, language, about
 
     var title: LocalizedStringKey {
         switch self {
@@ -40,6 +40,7 @@ enum SettingsTab: CaseIterable, Hashable {
         case .audio: return "Audio"
         case .server: return "Server"
         case .advanced: return "Advanced"
+        case .language: return "Language"
         case .about: return "About"
         }
     }
@@ -53,6 +54,7 @@ enum SettingsTab: CaseIterable, Hashable {
         case .audio: return "speaker.wave.2"
         case .server: return "server.rack"
         case .advanced: return "gearshape"
+        case .language: return "globe"
         case .about: return "info.circle"
         }
     }
@@ -97,7 +99,7 @@ struct SettingsSheetView: View {
         .frame(minWidth: 360, idealWidth: SettingsMetrics.width, maxWidth: SettingsMetrics.width,
                minHeight: 300, idealHeight: SettingsMetrics.height, maxHeight: SettingsMetrics.height)
         .background(Theme.dialogBg)
-        .onChange(of: model.pendingServer) { _, new in
+        .onChangeOf(model.pendingServer) { new in
             if new != nil { tab = .server }
         }
     }
@@ -195,6 +197,8 @@ private struct SettingsContent: View {
                 ServerTab(model: model)
             case .advanced:
                 AdvancedTab(model: model)
+            case .language:
+                LanguageSettings(model: model)
             case .about:
                 AboutTab(model: model)
             }

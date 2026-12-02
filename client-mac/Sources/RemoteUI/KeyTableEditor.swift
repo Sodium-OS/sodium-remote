@@ -81,7 +81,7 @@ struct KeyTableEditor: View {
         }
         .opacity(isPC ? 0.45 : 1)
         .disabled(isPC)
-        .onChange(of: isPC) { _, pc in
+        .onChangeOf(isPC) { pc in
             if pc { rec.stop() }
         }
         .onDisappear {

@@ -744,3 +744,56 @@ public struct Keycap: View {
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.btn2))
     }
 }
+
+// MARK: - macOS 13
+
+extension View {
+    /// `onChange(of:)` with the new value. The two-value form is macOS 14; on 13 this uses the older one.
+    func onChangeOf<V: Equatable>(_ value: V, perform action: @escaping (V) -> Void) -> some View {
+        modifier(ChangeOf(value: value, action: action))
+    }
+
+    /// Return on a focused card, without the system's focus ring: `onKeyPress` and `focusEffectDisabled` on
+    /// macOS 14; on 13 a default-action button that exists only while `active` (the card has focus) does it,
+    /// and the system ring shows beside the card's own. `action` returns false to let the key go on.
+    func returnKey(active: Bool, _ action: @escaping () -> Bool) -> some View {
+        modifier(ReturnKey(active: active, action: action))
+    }
+}
+
+private struct ChangeOf<V: Equatable>: ViewModifier {
+    let value: V
+    let action: (V) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.onChange(of: value) { _, new in action(new) }
+        } else {
+            content.onChange(of: value, perform: action)
+        }
+    }
+}
+
+private struct ReturnKey: ViewModifier {
+    let active: Bool
+    let action: () -> Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content
+                .focusEffectDisabled()
+                .onKeyPress(.return) { action() ? .handled : .ignored }
+        } else {
+            content.background {
+                if active {
+                    Button(action: { _ = action() }) { EmptyView() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.plain)
+                        .frame(width: 0, height: 0)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+}
