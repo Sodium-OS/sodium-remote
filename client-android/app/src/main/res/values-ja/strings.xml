@@ -9,7 +9,7 @@
     <string name="pair_how">「<b>デバイスをペアリング</b>」を選びます。6 桁のコードが 5 分間表示されます。</string>
     <string name="step_type_here">ここにコードを入力します。</string>
     <string name="enter_code">コードを入力…</string>
-    <string name="pair_computer_menu">コンピューターをペアリング…</string>
+    <string name="pair_computer_menu">ペアリング…</string>
     <string name="settings">設定</string>
     <string name="connect">接続</string>
     <string name="copy_id">ID をコピー</string>
@@ -32,7 +32,7 @@
     <string name="line_finding_path">最適な経路を探しています…</string>
     <string name="today_at">今日 %1$s</string>
     <string name="yesterday_at">昨日 %1$s</string>
-    <string name="pair_computer">コンピューターをペアリング</string>
+    <string name="pair_computer">ペアリング</string>
     <string name="type_code">コンピューターに表示されている 6 桁のコードを入力します。</string>
     <string name="pairing_code">ペアリングコード</string>
     <string name="code_where">コードはコンピューターの「設定 › リモート › デバイスをペアリング」にあります。</string>
