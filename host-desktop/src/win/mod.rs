@@ -119,6 +119,10 @@ impl Backend for WinBackend {
     fn os(&self) -> Os {
         Os::Windows
     }
+    /// DXGI reports the cursor as the programs set it: a game hides it while it has the mouse.
+    fn auto_pointer_lock(&self) -> bool {
+        true
+    }
     fn computer_name(&self) -> String {
         desktop::computer_name()
     }

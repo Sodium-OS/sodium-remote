@@ -267,6 +267,9 @@ void RemoteController::handleEvent(const QJsonObject &ev)
     } else if (kind == QLatin1String("capture")) {
         m_capture = ev.value(QStringLiteral("on")).toBool();
         Q_EMIT captureChanged();
+    } else if (kind == QLatin1String("game_mouse")) {
+        m_gameMouse = ev.value(QStringLiteral("on")).toBool();
+        Q_EMIT gameMouseChanged();
     } else if (kind == QLatin1String("video_click")) {
         Q_EMIT menuCloseRequested();
     } else if (kind == QLatin1String("menu_key")) {
@@ -554,6 +557,8 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
     m_sessionHost = hostId;
     m_secure = false;
     m_capture = true;
+    m_gameMouse = false;
+    Q_EMIT gameMouseChanged();
     m_route.clear();
     m_displays.setRows({});
     // Until Welcome says: what we learned last time (an enum, never text).
@@ -647,6 +652,16 @@ void RemoteController::setCapture(bool on)
     if (m_capture != on) {
         m_capture = on;
         Q_EMIT captureChanged();
+    }
+}
+
+void RemoteController::setGameMouse(bool on)
+{
+    if (m_rq)
+        rq_game_mouse(m_rq, on ? 1 : 0);
+    if (m_gameMouse != on) {
+        m_gameMouse = on;
+        Q_EMIT gameMouseChanged();
     }
 }
 

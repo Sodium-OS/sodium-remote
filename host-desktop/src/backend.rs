@@ -282,6 +282,12 @@ pub trait Backend: Send + Sync {
     fn live_resize(&self) -> bool {
         true
     }
+    /// Whether a hidden cursor means a program wants the mouse to itself (a game), so the client is
+    /// asked to lock its pointer while it stays hidden (`policy::AutoLock`): where the capture reports the
+    /// cursor's visibility as the programs set it.
+    fn auto_pointer_lock(&self) -> bool {
+        false
+    }
     fn open_encoder(&self, cfg: &EncoderConfig) -> anyhow::Result<Box<dyn Encoder>>;
     fn input(&self) -> anyhow::Result<Box<dyn Input>>;
     fn audio(&self) -> anyhow::Result<Box<dyn AudioSource>>;

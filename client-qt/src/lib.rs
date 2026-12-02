@@ -575,6 +575,18 @@ pub unsafe extern "C" fn rq_capture(p: *mut Arc<Rq>, on: c_int) {
     let _ = (p, on);
 }
 
+/// Game mouse on or off: the pointer stays locked to the picture and sends relative motion (the app's menu;
+/// Ctrl+Alt+Shift+M in the picture reports a `game_mouse` event instead).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rq_game_mouse(p: *mut Arc<Rq>, on: c_int) {
+    #[cfg(any(target_os = "linux", windows))]
+    if let Some(s) = unsafe { rq(p) }.session.lock().unwrap().as_ref() {
+        s.surface.embed.update(|st| st.game_mouse = on != 0);
+        s.app.wake.wake();
+    }
+    let _ = (p, on);
+}
+
 /// An app menu is open over the picture (Windows): no pointer or key input reaches the computer until it closes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rq_menu_block(p: *mut Arc<Rq>, on: c_int) {

@@ -116,12 +116,13 @@ pub fn start(r: &Arc<Rq>, o: &Value, wl_display: *mut c_void, wl_surface: *mut c
     let embed = Arc::new(Embed::new(
         wl_display,
         wl_surface,
-        EmbedState { rev: 1, size: (w, h), origin: (num(o, "x").unwrap_or(0.0) as i32, num(o, "y").unwrap_or(0.0) as i32), scale: scale.max(1), fullscreen, hud_rects: vec![], capture: true },
+        EmbedState { rev: 1, size: (w, h), origin: (num(o, "x").unwrap_or(0.0) as i32, num(o, "y").unwrap_or(0.0) as i32), scale: scale.max(1), fullscreen, hud_rects: vec![], capture: true, game_mouse: o.get("game_mouse").and_then(|v| v.as_bool()).unwrap_or(false) },
         Box::new(move |e| {
             esink(match e {
                 EmbedEvent::Capture(on) => json!({"ev": "capture", "on": on}),
                 EmbedEvent::LeaveChord => json!({"ev": "leave_chord"}),
                 EmbedEvent::Closed => json!({"ev": "video_closed"}),
+                EmbedEvent::GameMouse(on) => json!({"ev": "game_mouse", "on": on}),
             })
         }),
     ));

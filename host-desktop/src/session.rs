@@ -168,6 +168,8 @@ struct Shared {
     keys: Mutex<KeyMapper>,
     live: Mutex<Live>,
     media: Mutex<Option<Media>>,
+    /// The game mouse: whether the client is asked to lock its pointer (`Backend::auto_pointer_lock`).
+    auto_lock: Mutex<policy::AutoLock>,
     /// Counts `Resize` messages: a resize applies once no newer one came within 150 ms.
     resize_gen: AtomicU64,
     /// The newest resize's wait: a newer `Resize` stops it, so a flood of them keeps one task, not one each.
@@ -372,6 +374,7 @@ impl Session {
             keys: Mutex::new(KeyMapper::default()),
             live: Mutex::new(Live::default()),
             media: Mutex::new(None),
+            auto_lock: Mutex::new(policy::AutoLock::default()),
             resize_gen: AtomicU64::new(0),
             resize_wait: Mutex::new(None),
             matched: Mutex::new(None),
@@ -804,6 +807,8 @@ impl Shared {
             setup.fps,
             setup.codec
         );
+        // A new connection starts unlocked.
+        self.auto_lock(|a| *a = policy::AutoLock::default());
         self.start_media(setup);
         self.start_audio();
         if let Some(e) = self.clipboard.as_ref().and_then(|c| c.get()) {
@@ -827,7 +832,9 @@ impl Shared {
                     s.update_consent();
                 }
                 MediaEvent::CodecFallback(c) => s.live.lock().unwrap().codec_fallback = Some(c),
+                MediaEvent::PointerVisible(v) => s.auto_lock(|a| a.visible(v)),
                 MediaEvent::Secure(on) => {
+                    s.auto_lock(|a| a.secure(on));
                     s.live.lock().unwrap().secure = on;
                     if on {
                         // Not drivable: nothing stays held into it.
@@ -844,6 +851,23 @@ impl Shared {
                 eprintln!("sodium-remote-host: media didn't start: {e:#}");
                 self.host.disconnect(msg::DisconnectReason::Error(format!("the host's video couldn't start: {e}")));
             }
+        }
+    }
+
+    /// Runs `f` on the game mouse, and tells the client when its lock changed.
+    fn auto_lock(&self, f: impl FnOnce(&mut policy::AutoLock)) {
+        if !self.backend.auto_pointer_lock() {
+            return;
+        }
+        let (was, now) = {
+            let mut a = self.auto_lock.lock().unwrap();
+            let was = a.locked();
+            f(&mut a);
+            (was, a.locked())
+        };
+        if was != now {
+            eprintln!("sodium-remote-host: the cursor is {}: game mouse {}", if now { "hidden" } else { "back" }, if now { "on" } else { "off" });
+            self.host.send(&Msg::PointerLock(if now { msg::PointerLock::Locked } else { msg::PointerLock::None }));
         }
     }
 
@@ -937,6 +961,7 @@ impl Shared {
             // No remote preedit on this host: only commits.
             InputEvent::ImePreedit { .. } => {}
             InputEvent::PointerAbs { x, y } => {
+                self.auto_lock(|a| a.moved(Instant::now()));
                 if let Some(s) = self.current_setup() {
                     let i = &s.display.info;
                     let (x, y) = policy::stream_to_display(x, y, (s.width, s.height), (i.width, i.height));
@@ -944,12 +969,16 @@ impl Shared {
                 }
             }
             InputEvent::PointerRel { dx, dy, .. } => {
+                self.auto_lock(|a| a.moved(Instant::now()));
                 let (sx, sy) = self.current_setup().map_or((1.0, 1.0), |s| {
                     (s.display.info.width as f64 / s.width as f64, s.display.info.height as f64 / s.height as f64)
                 });
                 input.inject(InputOut::PointerRel { dx: dx * sx, dy: dy * sy });
             }
-            InputEvent::Button { button, down } => input.inject(InputOut::Button { button, down }),
+            InputEvent::Button { button, down } => {
+                self.auto_lock(|a| a.button(down));
+                input.inject(InputOut::Button { button, down })
+            }
             InputEvent::Axis { source, axis, value, value120, stop, more } => {
                 input.inject(InputOut::Axis { source, axis, value, value120, stop, more })
             }
@@ -958,6 +987,7 @@ impl Shared {
             InputEvent::ReleaseAll => {
                 self.keys.lock().unwrap().clear();
                 input.inject(InputOut::ReleaseAll);
+                self.auto_lock(|a| a.release_all());
             }
         }
     }

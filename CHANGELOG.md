@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **The mouse locks for games.** When a Windows or Mac computer's cursor stays hidden while the mouse moves (a game, a 3D view), the stream locks the mouse and sends relative movement, and lets go when the cursor comes back. **Game mouse** in the Keyboard menu, or Ctrl+Alt+Shift+M (⌃⌥⌘G on a Mac), locks it by hand; the other computer's cursor is then drawn into the picture (Windows and Linux apps), and your pointer goes back to where it was when the lock ends.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
