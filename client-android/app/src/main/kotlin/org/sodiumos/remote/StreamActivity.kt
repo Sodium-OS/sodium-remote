@@ -89,6 +89,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     /** The app stopped the session itself (a card is up, or it's leaving): its Disconnected is no news. */
     private var ended = false
     private var sentDisplay: ClientDisplay? = null
+    /** Game mode for this computer: said to it after every Welcome while on (it forgets at each connection). */
+    private var gameMode = false
     private val onEvent: (RemoteEvent) -> Unit = { handle(it) }
     private val showConnecting = Runnable { if (!connected && !ended) show(StreamCard.Connecting) }
 
@@ -102,6 +104,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         kit = Kit(this)
         hostId = intent.getStringExtra(EXTRA_ID) ?: return finish()
         hostName = intent.getStringExtra(EXTRA_NAME) ?: ""
+        gameMode = app.prefs.gameMode(hostId)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.edgeToEdge()
 
@@ -459,6 +462,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 if (hostFeatures != m.v1.features) padsChecked = false
                 hostFeatures = m.v1.features
                 liveResize = m.v1.liveResize
+                if (gameMode) core?.sendControl(Msg.GameMode(true))
                 setFormat(m.v1.format)
                 show(null)
                 // The screen may have turned while the computer answered.
@@ -578,6 +582,11 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 add(4, 14, 3, R.string.joystick_controller).isChecked = stick == Joystick.Keys.Controller
                 setGroupCheckable(4, true, true)
             }
+            // Games: only fresh frames from this computer, no sharpening of a still picture.
+            menu.add(5, 5, 1, R.string.game_mode).apply {
+                isCheckable = true
+                isChecked = gameMode
+            }
             menu.add(1, 2, 2, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
             menu.add(1, 3, 3, R.string.touch_direct).isChecked = touch.mode == TouchInput.Mode.Direct
             menu.setGroupCheckable(1, true, true)
@@ -588,6 +597,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                     2 -> setMode(TouchInput.Mode.Trackpad)
                     3 -> setMode(TouchInput.Mode.Direct)
                     4 -> leave()
+                    5 -> setGameMode(!gameMode)
                     11 -> setJoystick(null)
                     12 -> setJoystick(Joystick.Keys.Wasd)
                     13 -> setJoystick(Joystick.Keys.Arrows)
@@ -601,6 +611,12 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private fun setJoystick(keys: Joystick.Keys?) {
         app.prefs.setJoystick(hostId, keys)
         updateMenu()
+    }
+
+    private fun setGameMode(on: Boolean) {
+        gameMode = on
+        app.prefs.setGameMode(hostId, on)
+        if (connected) core?.sendControl(Msg.GameMode(on))
     }
 
     private fun setMode(m: TouchInput.Mode) {

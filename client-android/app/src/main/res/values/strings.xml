@@ -107,6 +107,7 @@
     <string name="disconnect">Disconnect</string>
     <string name="reconnecting">Reconnecting…</string>
     <string name="off">Off</string>
+    <string name="game_mode">Game mode</string>
     <string name="pads_need_update">Game controllers need a newer Sodium Remote on %1$s. Update it there to use them.</string>
     <string name="pads_not_here">%1$s can’t take game controllers.</string>
     <string name="touch_trackpad">Trackpad</string>

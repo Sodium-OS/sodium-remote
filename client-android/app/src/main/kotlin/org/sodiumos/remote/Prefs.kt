@@ -5,8 +5,8 @@ package org.sodiumos.remote
 import android.content.Context
 
 /**
- * What the app remembers besides the core's own files: the server, how touch works, each computer's joystick, and the
- * app's language.
+ * What the app remembers besides the core's own files: the server, how touch works, each computer's joystick and game
+ * mode, and the app's language.
  */
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("remote", Context.MODE_PRIVATE)
@@ -37,6 +37,11 @@ class Prefs(context: Context) {
 
     fun setJoystick(host: String, keys: Joystick.Keys?) =
         p.edit().apply { if (keys == null) remove("joystick_$host") else putString("joystick_$host", keys.pref) }.apply()
+
+    /** Game mode for one computer (`Msg.GameMode`), from the stream menu. Off unless turned on. */
+    fun gameMode(host: String): Boolean = p.getBoolean("game_mode_$host", false)
+
+    fun setGameMode(host: String, on: Boolean) = p.edit().putBoolean("game_mode_$host", on).apply()
 
     /** The app's language on Android 12 and earlier (13 and later keep it themselves): a code of `Language`, or none. */
     var language: String?

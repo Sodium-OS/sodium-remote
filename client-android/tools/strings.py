@@ -115,6 +115,8 @@ REUSE = [
     ("disconnect", "Disconnect"),
     ("reconnecting", "Reconnecting…"),
     ("off", "Off"),
+    # Game mode, from the stream menu, for each computer
+    ("game_mode", "Game mode"),
     # The on-screen controller with a computer that can't take it
     ("pads_need_update", "Game controllers need a newer Sodium Remote on %@. Update it there to use them."),
     ("pads_not_here", "%@ can’t take game controllers."),

@@ -104,6 +104,7 @@
     <string name="disconnect">切断</string>
     <string name="reconnecting">再接続しています…</string>
     <string name="off">オフ</string>
+    <string name="game_mode">ゲームモード</string>
     <string name="pads_need_update">コントローラを使うには、%1$s の Sodium Remote を新しいバージョンにする必要があります。そのコンピューターで更新してください。</string>
     <string name="pads_not_here">%1$s はコントローラに対応していません。</string>
     <string name="touch_trackpad">トラックパッド</string>
