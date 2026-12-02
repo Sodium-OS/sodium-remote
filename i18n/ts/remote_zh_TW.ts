@@ -1873,6 +1873,13 @@
         <translation>用 %1 歸還鍵盤</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/StreamBar.qml" line="490"/>
+        <location filename="../../app/qml/StreamBar.qml" line="502"/>
+        <source>Game mouse</source>
+        <translation>遊戲滑鼠</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>StreamWindow</name>

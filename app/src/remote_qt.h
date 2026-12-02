@@ -37,6 +37,8 @@ void rq_stop(RqHandle *);
 void rq_view(RqHandle *, int x, int y, int w, int h, int scale, int fullscreen);
 void rq_hud_rects(RqHandle *, const int *rects, int n);
 void rq_capture(RqHandle *, int on);
+/* Game mouse on or off: the pointer stays locked to the picture and sends relative motion. */
+void rq_game_mouse(RqHandle *, int on);
 void rq_menu_block(RqHandle *, int on);
 void rq_select_display(RqHandle *, uint32_t id);
 void rq_key_passthrough(RqHandle *, int on);

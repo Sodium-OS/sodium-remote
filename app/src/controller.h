@@ -46,6 +46,8 @@ class RemoteController : public QObject
     Q_PROPERTY(double rttMs READ rttMs NOTIFY routeChanged)
     Q_PROPERTY(bool secureScreen READ secureScreen NOTIFY secureChanged)
     Q_PROPERTY(bool capture READ capture NOTIFY captureChanged)
+    /// Game mouse: the pointer stays locked to the picture and sends relative motion (for the session; Ctrl+Alt+Shift+M too).
+    Q_PROPERTY(bool gameMouse READ gameMouse WRITE setGameMouse NOTIFY gameMouseChanged)
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
     Q_PROPERTY(QVariantMap decodeSupport READ decodeSupport CONSTANT)
     /// Game mode for this computer (kept per computer): the host sends fresh frames only, with no sharpening of a still
@@ -100,6 +102,7 @@ public:
     double rttMs() const { return m_rtt; }
     bool secureScreen() const { return m_secure; }
     bool capture() const { return m_capture; }
+    bool gameMouse() const { return m_gameMouse; }
     QVariantMap stats() const { return m_stats; }
     QVariantMap decodeSupport() const { return m_decode; }
     bool gameMode() const { return m_gameMode; }
@@ -186,6 +189,7 @@ public Q_SLOTS:
     void updateView(int x, int y, int w, int h, qreal scale, bool fullscreen);
     void setHudRects(const QVariantList &rects);
     void setCapture(bool on);
+    void setGameMouse(bool on);
     /// A menu of the app is open over the picture: no input reaches the computer until it closes (Windows).
     void setMenuBlock(bool on);
     void selectDisplay(int id);
@@ -208,6 +212,7 @@ Q_SIGNALS:
     void routeChanged();
     void secureChanged();
     void captureChanged();
+    void gameMouseChanged();
     void statsChanged();
     void settingsChanged();
     /// The local leave chord (Ctrl+Alt+Shift+Esc) was pressed.
@@ -258,7 +263,7 @@ private:
     QString m_sessionHost;
     QVariantMap m_failure;
     QString m_hostName, m_hostOs, m_route;
-    bool m_viewOnly = false, m_physical = false, m_liveResize = true, m_secure = false, m_capture = true;
+    bool m_viewOnly = false, m_physical = false, m_liveResize = true, m_secure = false, m_capture = true, m_gameMouse = false;
     double m_rtt = 0;
     QVariantMap m_stats;
     QVariantMap m_decode;

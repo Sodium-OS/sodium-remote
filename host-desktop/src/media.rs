@@ -85,6 +85,8 @@ pub enum MediaEvent {
     /// No encoder of the stream's codec would open, so the stream went on in this one
     /// (software H.264); the client has the new `Format`.
     CodecFallback(Codec),
+    /// The host's cursor was shown (true) or hidden (false), for the game mouse (`policy::AutoLock`).
+    PointerVisible(bool),
 }
 
 enum In {
@@ -566,6 +568,9 @@ impl Loop {
             self.dirty = true;
         }
         if let Some(p) = u.pointer {
+            if self.pointer.is_none_or(|old| old.visible != p.visible) {
+                (self.events)(MediaEvent::PointerVisible(p.visible));
+            }
             self.pointer = Some(p);
         }
         match u.shape {

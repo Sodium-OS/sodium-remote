@@ -1873,6 +1873,13 @@
         <translation>%1(으)로 키보드 되돌리기</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/StreamBar.qml" line="490"/>
+        <location filename="../../app/qml/StreamBar.qml" line="502"/>
+        <source>Game mouse</source>
+        <translation>게임용 마우스</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>StreamWindow</name>

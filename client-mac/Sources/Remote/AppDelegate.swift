@@ -181,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item("Send System Shortcuts", #selector(toggleSystemShortcuts(_:))),
             item("Release Keys", #selector(releaseKeys(_:)), "k", mods: remoteMods),
             sep(),
+            item("Game Mouse", #selector(toggleGameMouse(_:)), "g", mods: remoteMods),
+            sep(),
             item("Edit Key Table…", #selector(showSettings(_:))),
         ])
         main.addItem(input.0)
@@ -327,6 +329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         session?.releaseKeyboard()
     }
 
+    @objc func toggleGameMouse(_ sender: Any?) {
+        guard let s = session else { return }
+        s.setGameMouse(!s.gameMouse)
+    }
+
     @objc func showAbout(_ sender: Any?) {
         app.showAbout()
     }
@@ -407,6 +414,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(keyboard(_:)):
             item.state = (item.tag == 0) == (s.keyboard == .mac) ? .on : .off
             return true
+        case #selector(toggleGameMouse(_:)):
+            item.state = (session?.gameMouse ?? false) ? .on : .off
+            return live
         case #selector(toggleInputMethod(_:)):
             item.state = s.inputMethod == .mac ? .on : .off
             return true

@@ -116,6 +116,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, _display: *mut std::ffi::c_void, hwnd: *mut
             fullscreen,
             capture: true,
             blocked: false,
+            game_mouse: o.get("game_mouse").and_then(|v| v.as_bool()).unwrap_or(false),
         },
         Box::new(move |e| {
             esink(match e {
@@ -123,6 +124,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, _display: *mut std::ffi::c_void, hwnd: *mut
                 EmbedEvent::LeaveChord => json!({"ev": "leave_chord"}),
                 EmbedEvent::VideoClick => json!({"ev": "video_click"}),
                 EmbedEvent::MenuKey(vk) => json!({"ev": "menu_key", "vk": vk}),
+                EmbedEvent::GameMouse(on) => json!({"ev": "game_mouse", "on": on}),
             })
         }),
     ));
