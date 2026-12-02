@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Ning Bao
+import Foundation
+import Security
+
+/// What the app remembers besides the core's own files: the server (its address and pinned CA in the preferences,
+/// its enrolment token in the Keychain, as on the Mac) and how touch drives the pointer.
+final class Prefs {
+    struct Server: Equatable {
+        var url: String
+        var caPem: String
+        var token: String
+    }
+
+    private let defaults = UserDefaults.standard
+
+    var server: Server? {
+        get {
+            guard let url = defaults.string(forKey: "RemoteServerURL"), !url.isEmpty else { return nil }
+            return Server(url: url, caPem: defaults.string(forKey: "RemoteServerCA") ?? "", token: Prefs.token() ?? "")
+        }
+        set {
+            defaults.set(newValue?.url, forKey: "RemoteServerURL")
+            defaults.set(newValue?.caPem, forKey: "RemoteServerCA")
+            Prefs.setToken(newValue?.token)
+        }
+    }
+
+    var touchMode: TouchInput.Mode {
+        get { TouchInput.Mode(rawValue: defaults.string(forKey: "RemoteTouchMode") ?? "") ?? .trackpad }
+        set { defaults.set(newValue.rawValue, forKey: "RemoteTouchMode") }
+    }
+
+    // MARK: The token in the Keychain
+
+    private static var tokenQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: AppIdentity.bundleID,
+            kSecAttrAccount as String: "server-token",
+        ]
+    }
+
+    private static func token() -> String? {
+        var q = tokenQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    /// nil or empty: no token (the item is deleted).
+    private static func setToken(_ token: String?) {
+        guard let token = token, !token.isEmpty, let data = token.data(using: .utf8) else {
+            SecItemDelete(tokenQuery as CFDictionary)
+            return
+        }
+        var st = SecItemUpdate(tokenQuery as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if st == errSecItemNotFound {
+            var add = tokenQuery
+            add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            st = SecItemAdd(add as CFDictionary, nil)
+        }
+        if st != errSecSuccess { Log.error("Keychain write of the server token: OSStatus \(st)") }
+    }
+}

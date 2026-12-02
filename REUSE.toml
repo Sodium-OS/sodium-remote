@@ -21,7 +21,7 @@ SPDX-License-Identifier = "AGPL-3.0-only"
 # The app icon is a trademark; the file itself is AGPL-3.0-only, but the trademark
 # is not licensed (see TRADEMARKS.md). Forks must replace it.
 [[annotations]]
-path = ["app/icons/sodium-remote.*", "client-mac/App/AppIcon.*", "packaging/**/icon.*", "packaging/**/*.ico", "packaging/**/*.icns"]
+path = ["app/icons/sodium-remote.*", "client-mac/App/AppIcon.*", "client-ios/App/AppIcon.*", "client-ios/App/Assets.xcassets/AppIcon.appiconset/*", "client-ios/App/Assets.xcassets/AppTile.imageset/*", "packaging/**/icon.*", "packaging/**/*.ico", "packaging/**/*.icns"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ning Bao"
 SPDX-License-Identifier = "AGPL-3.0-only"

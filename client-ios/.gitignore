@@ -1,0 +1,6 @@
+# Made by build-ios.sh: the core's xcframework and Swift bindings, the strings, the Xcode project.
+Generated/
+SodiumRemote.xcodeproj/
+build/
+# Drawn from App/AppIcon.svg by build-ios.sh.
+App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
