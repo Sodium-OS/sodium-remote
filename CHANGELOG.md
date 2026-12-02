@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Game controllers.** A controller plugged into the client (Xbox, PlayStation, Switch and other pads) shows up on the other computer as an Xbox 360 controller while the stream window has focus, and a game's rumble comes back to it. Up to four at once. A Windows computer needs the ViGEmBus driver; a Linux or SodiumOS computer needs write access to `/dev/uinput` (a udev rule); a Mac can't take controllers yet. The Windows client reads XInput controllers, the Linux client evdev gamepads and the Mac client GameController pads.
+- **Game mode, kept for each computer.** Turn it on from the keyboard menu in the stream bar (View › Game Mode on a Mac) and the other computer sends only fresh frames: no sharpening pass when the picture stops moving, so the link is never busy with a still frame when the game moves again. The Linux and Windows clients take `--game-mode`. Windows, macOS and Linux computers running Sodium Remote follow it; SodiumOS's own host ignores it for now.
+
 ### Security
 
 - **The Noise handshake uses snow 0.10.3**, which fixes RUSTSEC-2026-0626: a failed handshake message no longer leaves the cipher state changed, so tampered packets can't break a handshake in progress.

@@ -56,6 +56,16 @@ Settings › Display and Quality affect every computer, at the next connection.
 - **Refresh rate.** Automatic follows your display.
 - **Video codec.** Automatic uses HEVC when both computers support it and H.264 otherwise. You can force one.
 - **Bandwidth limit.** The stream never goes above it. Automatic adapts to the network.
+- **Game mode** is kept for each computer and applies at once: choose **Game mode** in the keyboard menu of the stream bar (on a Mac, **View › Game Mode**). The other computer then sends only fresh frames and skips the pass that sharpens a still picture, which keeps the link free for the next moving frame. Windows, macOS and Linux computers running Sodium Remote follow it; a SodiumOS computer ignores it for now.
+
+### Game controllers
+
+Plug a game controller into the computer you're using and it works in the other computer's games while the stream window has focus. Up to four can be used at once. The other computer sees each one as an Xbox 360 controller, whatever it is (an Xbox, PlayStation, Switch or other pad), and the game's rumble comes back to your controller.
+
+- **A Windows computer** needs the free ViGEmBus driver installed once. Without it the controller isn't passed on, and the host's log says so.
+- **A Linux or SodiumOS computer** makes its controllers through `/dev/uinput`, which needs a udev rule that lets the signed-in user write to it. Steam installs one; see [the Linux host page](reference/host-linux.md#game-controllers).
+- **A Mac** can't take game controllers yet.
+- **On a Windows client** a controller has to be one XInput reads: Xbox pads, and others through Steam Input or the maker's driver.
 
 ### Secure screens
 

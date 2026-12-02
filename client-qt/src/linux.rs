@@ -66,6 +66,7 @@ impl Platform for QtLinux {
     fn start_services(&self, app: &Arc<App>) {
         *self.slot.lock().unwrap() = Some(Session { app: app.clone(), surface: self.surface.clone() });
         audio::start(app, &AudioOptions { enabled: true, log: std::env::var_os("REMOTE_AUDIO_LOG").map(PathBuf::from) });
+        remote_engine::pad::start(app, Box::new(remote_client::pads::EvdevPads::default()));
     }
     fn run_window(&self, app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions) -> anyhow::Result<()> {
         // A tee: the app learns of the secure screen and the stream size; the window gets everything.
@@ -159,6 +160,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, wl_display: *mut c_void, wl_surface: *mut c
         thumb: o.get("thumb").and_then(|v| v.as_str()).map(std::path::PathBuf::from),
         signals: false,
         frame_csv: false,
+        game_mode: o.get("game_mode").and_then(|v| v.as_bool()).unwrap_or(false),
     };
     if r.running.swap(true, Ordering::SeqCst) {
         return -1;

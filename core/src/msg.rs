@@ -197,6 +197,13 @@ pub enum Msg {
     /// capture or drive (`true`), or it went away (`false`). Show a notice; the
     /// session resumes by itself afterwards.
     SecureScreen(bool),
+    /// Host → client: a game controller's rumble (`InputEvent::Pad`'s `id`); `low` drives the heavy,
+    /// low-frequency motor, `high` the light one, 0 = still. It lasts until the next one.
+    PadRumble { id: u8, low: u16, high: u16 },
+    /// Client → host, after every `Welcome` while it is on and whenever it changes: game mode for this computer.
+    /// The host spends the link on fresh frames: no sharpening refresh of a still picture. A host that doesn't know it
+    /// drops it.
+    GameMode(bool),
 }
 
 impl Msg {
@@ -798,6 +805,49 @@ pub enum InputEvent {
     ImeCommit { text: String },
     /// Release every key and button the client holds (focus lost, Cmd-Tab away).
     ReleaseAll,
+    /// A game controller's whole state; the newest wins. The host plugs in a virtual pad the first time it
+    /// sees an `id` (below [`PAD_MAX`]).
+    Pad(PadState),
+    /// Game controller `id` went away: the host unplugs its pad.
+    PadRemoved { id: u8 },
+}
+
+/// The most game controllers a client sends at once (ids 0..PAD_MAX), as XInput has.
+pub const PAD_MAX: u8 = 4;
+
+/// A game controller in the Xbox layout (the host's virtual pad is an Xbox 360 controller): the
+/// buttons as [`pad`] bits, the triggers 0..=255, the sticks -32768..=32767 with up and right positive.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct PadState {
+    pub id: u8,
+    pub buttons: u16,
+    pub left_trigger: u8,
+    pub right_trigger: u8,
+    pub left_x: i16,
+    pub left_y: i16,
+    pub right_x: i16,
+    pub right_y: i16,
+}
+
+/// `PadState::buttons`, the bits of XInput's `wButtons`. A, B, X and Y are by position: A is the bottom face
+/// button (Cross on a PlayStation pad, B on a Nintendo one).
+pub mod pad {
+    pub const DPAD_UP: u16 = 0x0001;
+    pub const DPAD_DOWN: u16 = 0x0002;
+    pub const DPAD_LEFT: u16 = 0x0004;
+    pub const DPAD_RIGHT: u16 = 0x0008;
+    pub const START: u16 = 0x0010;
+    pub const BACK: u16 = 0x0020;
+    pub const LEFT_STICK: u16 = 0x0040;
+    pub const RIGHT_STICK: u16 = 0x0080;
+    pub const LEFT_SHOULDER: u16 = 0x0100;
+    pub const RIGHT_SHOULDER: u16 = 0x0200;
+    pub const GUIDE: u16 = 0x0400;
+    pub const A: u16 = 0x1000;
+    pub const B: u16 = 0x2000;
+    pub const X: u16 = 0x4000;
+    pub const Y: u16 = 0x8000;
 }
 
 impl InputEvent {
@@ -1379,5 +1429,22 @@ mod tests {
             })
             .collect();
         assert_eq!(joined, text);
+    }
+
+    #[test]
+    fn game_controllers_round_trip() {
+        let st = PadState { id: 1, buttons: pad::A | pad::DPAD_UP, left_trigger: 255, right_trigger: 0, left_x: -32768, left_y: 32767, right_x: 5, right_y: -5 };
+        for ev in [InputEvent::Pad(st), InputEvent::PadRemoved { id: 1 }] {
+            assert_eq!(InputEvent::decode_at(&ev.encode_at(42)), Some((42, ev)));
+        }
+        let r = Msg::PadRumble { id: 0, low: 65535, high: 1 };
+        assert_eq!(Msg::decode(&r.encode()), Some(r));
+    }
+
+    #[test]
+    fn game_mode_round_trip() {
+        for m in [Msg::GameMode(true), Msg::GameMode(false)] {
+            assert_eq!(Msg::decode(&m.encode()), Some(m));
+        }
     }
 }

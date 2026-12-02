@@ -41,6 +41,8 @@ void rq_menu_block(RqHandle *, int on);
 void rq_select_display(RqHandle *, uint32_t id);
 void rq_key_passthrough(RqHandle *, int on);
 void rq_send_cad(RqHandle *);
+/* Game mode on or off for the running session: the host sends fresh frames only. */
+void rq_game_mode(RqHandle *, int on);
 char *rq_stats(RqHandle *);
 
 // "This computer" on Windows, and on generic Linux with remote-qt's `linux-host` feature (remote/client-qt/src/host.rs):

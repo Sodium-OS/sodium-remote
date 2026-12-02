@@ -27,6 +27,7 @@ pub mod desktop;
 pub mod display;
 pub mod gpu;
 pub mod input;
+pub mod pads;
 pub mod sudovda;
 pub mod topology;
 pub mod vdd_install;
@@ -151,5 +152,8 @@ impl Backend for WinBackend {
     }
     fn virtual_display(&self) -> Result<Arc<dyn crate::vdisplay::VirtualDisplay>> {
         Ok(Arc::new(sudovda::SudoVda::open()?))
+    }
+    fn pads(&self, rumble: RumbleSink) -> Result<Box<dyn Pads>> {
+        Ok(Box::new(pads::VigemPads::open(rumble)?))
     }
 }

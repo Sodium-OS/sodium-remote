@@ -44,6 +44,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     private(set) var pipeline: MediaPipeline?
     private var audio: AudioPlayer?
     private let clipboard: ClipboardSync
+    private let pads = GamePads()
 
     private var timeline = ReconnectTimeline()
     private var timer: Timer?
@@ -89,6 +90,9 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     private var keyFocus = false
     private var clickTest: ClickTest?
     private var lockedToastShown = false
+    /// Game mode for this computer (kept in its `HostMeta`): the host sends fresh frames only, with no sharpening of a
+    /// still picture. Said after every `Welcome` while on.
+    private(set) var gameMode = false
 
     init?(app: AppController, hostID: String, name: String, core: RemoteClient, statsDir: URL, keep: Int) {
         self.app = app
@@ -124,6 +128,9 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             onMain { self?.firstPresented() }
         }
         audio = AudioPlayer(core: core)
+        pads.send = { [weak self] e in self?.send(e, eventTime: nil) }
+        pads.start()
+        gameMode = app.store.hostMeta(hostID).gameMode ?? false
         Log.info("stats in \(stats.path("*").path)")
     }
 
@@ -265,6 +272,15 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         retryTimer = Timer.scheduledTimer(withTimeInterval: Double(delay), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.connect(takeover: false) }
         }
+    }
+
+    /// Game mode on or off for this computer: kept for it, and applied at once.
+    func setGameMode(_ on: Bool) {
+        guard on != gameMode else { return }
+        gameMode = on
+        app.store.update(hostID) { $0.gameMode = on }
+        Log.info("game mode \(on ? "on" : "off")")
+        if connected { core.sendControl(msg: .gameMode(on)) }
     }
 
     private func sendKeyTable() {
@@ -427,6 +443,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         pipeline?.reconnected()
         stats.onConnected(nowUs: clock.recorderUs(host: hostNow()))
         timeline.connected()
+        pads.resend()
+        pads.active = keyFocus
         if let route = r { onRoute(route) }
         model.progress.step = max(model.progress.step, 3)
         model.progress.keyDetail = "done"
@@ -464,6 +482,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             model.currentDisplay = w.currentDisplay
             // Core's defaults for (Mac, host): the Mac table for Windows and SodiumOS, none for a Mac.
             sendKeyTable()
+            // The host forgets game mode at each connection: say it again (off needs no word).
+            if gameMode { core.sendControl(msg: .gameMode(true)) }
             app.refreshHosts()
             model.hostOffersUISize = !w.scales.isEmpty
             model.hostOffersHomeMonitor = w.homeMonitor != nil
@@ -502,6 +522,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             SecureInput.set(passwordFocus && keyFocus)
         case .imeReset:
             window.streamView.discardComposition()
+        case .padRumble(let id, let low, let high):
+            pads.rumble(id: id, low: low, high: high)
         case .pointerLock(let l):
             pointer = l
             window.streamView.setPointerLock(l == .locked)
@@ -521,7 +543,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
                 if case .some(.secureScreen) = model.card { model.card = nil }
                 model.toast = Toast(symbol: "checkmark.circle", tone: .success, text: String(localized: "Back on \(model.hostName)’s desktop"), duration: 3)
             }
-        case .hello, .resize, .settings, .keyTable, .keyframeRequest, .vsync, .selectDisplay:
+        case .hello, .resize, .settings, .keyTable, .keyframeRequest, .vsync, .selectDisplay, .gameMode:
             break
         }
     }
@@ -579,6 +601,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         connected = false
         connecting = false
         ended = true
+        pads.active = false
         timeline.ended = true
         model.chip = nil
         model.pill = nil
@@ -837,6 +860,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     func windowFocusChanged(key: Bool) {
         keyFocus = key
         if !key { window.streamView.releaseAll() }
+        pads.active = key && connected
         SecureInput.set(passwordFocus && key)
         updateShortcutTap()
     }
@@ -1003,6 +1027,7 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         connectCardTimer?.invalidate()
         retryTimer?.invalidate()
         window.streamView.releaseAll()
+        pads.stop()
         SecureInput.set(false)
         app.setShortcutTap(active: false, fullScreen: false, keepInputSwitch: macInputMethod, session: self)
         if connected || connecting { core.disconnect() }
