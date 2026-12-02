@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">es</string>
     <string name="computers">Equipos</string>
     <string name="no_computers">Aún no hay equipos</string>
     <string name="step_open_settings">En el equipo, abre «<b>Ajustes › Acceso remoto</b>».</string>
@@ -114,5 +115,11 @@
     <string name="offline_body">Puede que esté apagado o sin conexión a internet.</string>
     <string name="key_saved">Su clave está guardada en este dispositivo: %1$s</string>
     <string name="remove_server_body">Este dispositivo deja de usar el servidor. Los ordenadores emparejados siguen emparejados, y los de esta red o por dirección siguen funcionando.</string>
+    <string name="language">Idioma</string>
+    <string name="app_language">Idioma de la aplicación</string>
+    <string name="system_language">Idioma del sistema (%1$s)</string>
+    <string name="language_foot">El cambio es inmediato. Con «Idioma del sistema», Sodium Remote usa el idioma de este dispositivo.</string>
+    <string name="choose_language">Elige un idioma</string>
+    <string name="change_later">Puedes cambiarlo más tarde en «Ajustes › Idioma».</string>
     <string name="copied">Copiado</string>
 </resources>

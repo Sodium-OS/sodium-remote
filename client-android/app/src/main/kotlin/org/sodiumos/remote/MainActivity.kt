@@ -56,8 +56,16 @@ class MainActivity : Activity() {
     private var cards: List<HostCard>? = null
     private var bottomInset = 0
     private var refresher: Job? = null
+    /** The first launch is asking which language to use: a server link waits for it. */
+    private var asking = false
+    /** The last sheet opened here that a new language should close (and Settings › Language reopen). */
+    private var sheet: Sheet? = null
     private val onEvent: (RemoteEvent) -> Unit = { e ->
         if (e is RemoteEvent.Presence || e is RemoteEvent.Revoked) refresh()
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(Language.wrap(base))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,17 +88,25 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         build()
+        askLanguage()
         app.listen(onEvent)
         app.withCore {
             core = it
             refresh()
-            intent?.let(::openLink)
+            if (!asking) intent?.let(::openLink)
         }
+        // A new language recreated the screen from Settings › Language: back to it.
+        if (savedInstanceState?.getBoolean(LANGUAGE_OPEN) == true) settings(atLanguage = true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (core != null) openLink(intent) else setIntent(intent)
+        if (core != null && !asking) openLink(intent) else setIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(LANGUAGE_OPEN, (sheet as? ServerSheet)?.let { it.isShowing && it.onLanguage } == true)
     }
 
     /** Rotation, split screen and a folding phone: the same list, laid out for the new width. */
@@ -118,6 +134,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        sheet?.dismiss()
         app.unlisten(onEvent)
         scope.cancel()
         super.onDestroy()
@@ -178,7 +195,26 @@ class MainActivity : Activity() {
             kit.iconButton(R.drawable.ic_plus, getString(R.string.pair_computer_menu)) { pair() }
         }
         addView(pair, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = kit.dp(4) })
-        addView(kit.iconButton(R.drawable.ic_settings, getString(R.string.settings)) { ServerSheet(this@MainActivity, app.prefs).show() })
+        addView(kit.iconButton(R.drawable.ic_settings, getString(R.string.settings)) { settings() })
+    }
+
+    private fun settings(atLanguage: Boolean = false) {
+        sheet = ServerSheet(this, app.prefs, atLanguage = atLanguage).also { it.show() }
+    }
+
+    /**
+     * The first launch, before anything else: which language to use. Asked once, existing installs included, and not
+     * when a language is already set for the app (on Android's own App languages page, say).
+     */
+    private fun askLanguage() {
+        val prefs = app.prefs
+        if (!prefs.languageAsked && Language.choice(this) != Language.SYSTEM) prefs.languageAsked = true
+        if (prefs.languageAsked) return
+        asking = true
+        sheet = LanguageSheet(this) {
+            asking = false
+            if (core != null) intent?.let(::openLink)
+        }.also { it.show() }
     }
 
     private fun hostsView(cs: List<HostCard>): View {
@@ -400,7 +436,11 @@ class MainActivity : Activity() {
             app.prefs.server = Prefs.Server(info.url, info.caPem, info.token)
             Toast.makeText(this, R.string.server_next_time, Toast.LENGTH_LONG).show()
         } else {
-            ServerSheet(this, app.prefs, pending = info).show()
+            sheet = ServerSheet(this, app.prefs, pending = info).also { it.show() }
         }
+    }
+
+    private companion object {
+        const val LANGUAGE_OPEN = "language_open"
     }
 }
