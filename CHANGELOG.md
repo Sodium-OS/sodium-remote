@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Changed
 
 - **The Mac app runs on macOS 13 Ventura.** It needed macOS 14 before. On 13 frames are timed with a `CVDisplayLink` (14 and later keep the screen's display link, so nothing changes there), and the `link` present mode falls back to `paced`.
+- **NVIDIA GPUs on a Windows host follow the link frame by frame.** The bundled FFmpeg carries a small patch so NVENC changes its rate without a keyframe, and the host now gives it a new rate on any frame instead of opening a new encoder (and sending a keyframe) after a lasting change. When the link narrows, frames shrink at once instead of queueing for up to 2 s, and there is no keyframe burst. The patch is in `packaging/windows/patches/` and with the FFmpeg source on remote.sodiumos.com.
 
 ### Fixed
 

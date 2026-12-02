@@ -145,6 +145,8 @@ struct hd_enc {
     uint32_t drm_fourcc;
     char name[32];
     int64_t open_bitrate;
+    // NVENC in an FFmpeg with our rate patch (nvenc_rate_patched): the rate changes in place, frame by frame.
+    int nvenc_rate;
     // OpenH264
     ISVCEncoder *oh;
     uint8_t *planes[3];
@@ -156,7 +158,13 @@ struct hd_enc {
 void hd_log_quiet(int quiet) { av_log_set_level(quiet ? AV_LOG_QUIET : AV_LOG_ERROR); }
 
 int hd_enc_codec(const hd_enc *e) { return e->codec; }
-int hd_enc_dynamic_rate(const hd_enc *e) { return e->openh264; }
+int hd_enc_dynamic_rate(const hd_enc *e) { return e->openh264 || e->nvenc_rate; }
+
+// Whether this FFmpeg's NVENC wrapper changes the rate without an IDR. Upstream's reconfig_encoder resets the encoder
+// and forces an IDR on every rate change, which the NVENC API doesn't need: the Windows build carries a patch that
+// leaves both off (packaging/windows/patches/ffmpeg-nvenc-rate-no-idr.patch) and marks itself with the extra version
+// "sodium" (av_version_info: "9.0.2-sodium1"). Any other FFmpeg (a Linux system's) keeps the re-open on a lasting change.
+static int nvenc_rate_patched(void) { return strstr(av_version_info(), "-sodium") != NULL; }
 
 // ---------------------------------------------------------------------------
 // OpenH264, used directly: per-frame bitrate (SetOption), screen-content coding, no
@@ -386,6 +394,7 @@ static int open_ffmpeg(hd_enc *e, const hd_enc_config *cfg, char *err, int errle
         av_dict_set(&o, "delay", "0", 0);
         av_dict_set(&o, "forced-idr", "1", 0);
         av_dict_set(&o, "rc-lookahead", "0", 0);
+        e->nvenc_rate = nvenc_rate_patched();
     } else if (strstr(cfg->name, "_amf")) {
         av_dict_set(&o, "usage", "ultralowlatency", 0);
         av_dict_set(&o, "rc", "cbr", 0);
@@ -457,11 +466,11 @@ static int open_ffmpeg(hd_enc *e, const hd_enc_config *cfg, char *err, int errle
     return 0;
 }
 
-static int encode_ffmpeg_frame(hd_enc *e, AVFrame *f, int force_key, const uint8_t **out, int *out_len,
-                               int *is_key, char *err, int errlen);
+static int encode_ffmpeg_frame(hd_enc *e, AVFrame *f, int force_key, int64_t bitrate, const uint8_t **out,
+                               int *out_len, int *is_key, char *err, int errlen);
 
-static int encode_ffmpeg(hd_enc *e, int force_key, const uint8_t **out, int *out_len, int *is_key, char *err,
-                         int errlen) {
+static int encode_ffmpeg(hd_enc *e, int force_key, int64_t bitrate, const uint8_t **out, int *out_len, int *is_key,
+                         char *err, int errlen) {
     AVFrame *f = e->frame;
 #ifdef HD_VAAPI
     if (e->vaapi) {
@@ -476,11 +485,24 @@ static int encode_ffmpeg(hd_enc *e, int force_key, const uint8_t **out, int *out
         f = e->hw;
     }
 #endif
-    return encode_ffmpeg_frame(e, f, force_key, out, out_len, is_key, err, errlen);
+    return encode_ffmpeg_frame(e, f, force_key, bitrate, out, out_len, is_key, err, errlen);
 }
 
-static int encode_ffmpeg_frame(hd_enc *e, AVFrame *f, int force_key, const uint8_t **out, int *out_len,
-                               int *is_key, char *err, int errlen) {
+// A new rate for a patched NVENC (nvenc_rate_patched), read by its wrapper on the next frame. Changes under 3% are left
+// out: each one is a call into the driver, and the media loop's target moves a little on most frames.
+static void set_rate(hd_enc *e, int64_t bitrate) {
+    if (!e->nvenc_rate || bitrate <= 0 || bitrate > INT32_MAX) return;
+    int64_t d = bitrate > e->bitrate ? bitrate - e->bitrate : e->bitrate - bitrate;
+    if (d * 100 < e->bitrate * 3) return;
+    AVCodecContext *x = e->ctx;
+    x->bit_rate = x->rc_max_rate = bitrate;
+    x->rc_buffer_size = (int)(bitrate / e->fps);  // one frame, as at open
+    e->bitrate = bitrate;
+}
+
+static int encode_ffmpeg_frame(hd_enc *e, AVFrame *f, int force_key, int64_t bitrate, const uint8_t **out,
+                               int *out_len, int *is_key, char *err, int errlen) {
+    set_rate(e, bitrate);
     f->pts = e->pts++;
     f->pict_type = force_key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
     if (force_key) f->flags |= AV_FRAME_FLAG_KEY;
@@ -750,7 +772,7 @@ int hd_enc_encode(hd_enc *e, const uint8_t *bgra, int w, int h, int stride, int 
     if (convert(e, bgra, w, h, stride, err, errlen) < 0) return -1;
     double t1 = now_ms();
     int r = e->openh264 ? encode_openh264(e, force_key, bitrate, out, out_len, is_key, err, errlen)
-                        : encode_ffmpeg(e, force_key, out, out_len, is_key, err, errlen);
+                        : encode_ffmpeg(e, force_key, bitrate, out, out_len, is_key, err, errlen);
     *convert_ms = t1 - t0;
     *encode_ms = now_ms() - t1;
     return r;
@@ -763,8 +785,8 @@ static void release_texture(void *opaque, uint8_t *data) {
 }
 #endif
 
-int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, const uint8_t **out, int *out_len, int *is_key,
-                        double *encode_ms, char *err, int errlen) {
+int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, int64_t bitrate, const uint8_t **out, int *out_len,
+                        int *is_key, double *encode_ms, char *err, int errlen) {
     *out = NULL;
     *out_len = 0;
     *is_key = 0;
@@ -794,12 +816,12 @@ int hd_enc_encode_d3d11(hd_enc *e, void *texture, int force_key, const uint8_t *
     f->color_primaries = AVCOL_PRI_BT709;
     f->color_trc = AVCOL_TRC_BT709;
     f->color_range = AVCOL_RANGE_MPEG;
-    int r = encode_ffmpeg_frame(e, f, force_key, out, out_len, is_key, err, errlen);
+    int r = encode_ffmpeg_frame(e, f, force_key, bitrate, out, out_len, is_key, err, errlen);
     av_frame_free(&f);
     *encode_ms = now_ms() - t0;
     return r;
 #else
-    (void)e; (void)texture; (void)force_key; (void)encode_ms;
+    (void)e; (void)texture; (void)force_key; (void)bitrate; (void)encode_ms;
     set_err(err, errlen, "D3D11 textures: Windows only%s%s", "", 0);
     return -1;
 #endif
@@ -1006,7 +1028,7 @@ int hd_enc_encode_drm(hd_enc *e, uint32_t fourcc, uint64_t modifier, int nplanes
         return -1;
     }
     double t1 = now_ms();
-    r = encode_ffmpeg_frame(e, e->hw, force_key, out, out_len, is_key, err, errlen);
+    r = encode_ffmpeg_frame(e, e->hw, force_key, 0, out, out_len, is_key, err, errlen);
     *convert_ms = t1 - t0;
     *encode_ms = now_ms() - t1;
     return r;

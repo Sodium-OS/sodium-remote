@@ -20,7 +20,7 @@ remote/packaging/windows/smoke/build.sh run      # builds and runs the smoke tes
 
 | Component | Version | License | Form |
 |---|---|---|---|
-| FFmpeg (libavcodec 63, libavutil 61, libswscale 10) | 9.0.2 | LGPL 2.1+ | shared DLLs (`avcodec-63.dll` ...), import libraries in `bin/*.lib`, `.pc` files |
+| FFmpeg (libavcodec 63, libavutil 61, libswscale 10) | 9.0.2, with our patches (`9.0.2-sodium1`) | LGPL 2.1+ | shared DLLs (`avcodec-63.dll` ...), import libraries in `bin/*.lib`, `.pc` files |
 | nv-codec-headers (ffnvcodec) | n13.0.19.0 | MIT | headers (NVENC and NVDEC load `nvcuda.dll` and `nvEncodeAPI64.dll` at run time) |
 | AMF headers | 1.5.3 | MIT | headers (the AMD driver supplies `amfrt64.dll`) |
 | libvpl dispatcher | 2.17.0 | MIT | static `libvpl.a` (the Intel driver supplies the runtime) |
@@ -33,12 +33,13 @@ FFmpeg flags: `--disable-gpl --disable-nonfree --disable-version3 --disable-prog
 - **Hwaccels:** `{h264,hevc,av1}_{d3d11va,d3d11va2,dxva2,nvdec}`.
 - **Encoders:** `{h264,hevc,av1}_{mf,nvenc,amf,qsv}`. No software encoder: host-desktop uses OpenH264 directly, from Cisco's DLL.
 - **Colour conversion:** `swscale`.
+- **Our patches** (`patches/ffmpeg-*.patch`, LGPL-2.1-or-later like FFmpeg, applied in name order after the checked unpack): `ffmpeg-nvenc-rate-no-idr.patch` lets NVENC change its rate without resetting the encoder or forcing an IDR, so the host changes the rate frame by frame instead of re-opening the encoder. The build reports the version `9.0.2-sodium1` (`--extra-version`, `FFMPEG_EXTRA` in `build-deps.sh`); the host's shim takes per-frame rates from NVENC only in an FFmpeg whose version has `-sodium`, so an unpatched FFmpeg keeps the re-open.
 
 The full configure line is in `avcodec_configuration()`, which the smoke test prints. FFmpeg is linked with `-static-libgcc -static-libstdc++`, so the FFmpeg DLLs need only `libwinpthread-1.dll` (MIT/BSD-style license, from `/usr/x86_64-w64-mingw32/bin`; `smoke/build.sh` copies it next to the executable). The app package also carries `libgcc_s_seh-1.dll` and `libstdc++-6.dll`: Qt's DLLs import them (GPL-3.0 with the GCC Runtime Library Exception; see "Licenses of the shipped files").
 
 ## Licenses
 
-- FFmpeg is built without any GPL or nonfree part (`avcodec_license()` reports "LGPL version 2.1 or later") and **linked dynamically** (DLLs next to the executables, replaceable by the user), which is what the LGPL asks. Qt is dynamically linked as well. The license texts are in `licenses/` (Qt's are copied from Qt's own LICENSES folder at stage time) and go into every Windows package; the exact Qt and FFmpeg source tarballs are at https://remote.sodiumos.com/sources/ (below).
+- FFmpeg is built without any GPL or nonfree part (`avcodec_license()` reports "LGPL version 2.1 or later") and **linked dynamically** (DLLs next to the executables, replaceable by the user), which is what the LGPL asks. Qt is dynamically linked as well. The license texts are in `licenses/` (Qt's are copied from Qt's own LICENSES folder at stage time) and go into every Windows package; the exact Qt and FFmpeg source tarballs, and our FFmpeg patches, are at https://remote.sodiumos.com/sources/ (below).
 - **H.264 and HEVC patents are a separate matter** from copyright licenses (see `LICENSING.md`). Cisco's royalty coverage for OpenH264 applies to the binaries Cisco itself builds and distributes, so Sodium Remote no longer builds or ships OpenH264: see the next section. The hardware encoders (NVENC, AMF, QSV, Media Foundation) rely on the GPU vendor's and Windows' own licenses. `licenses/` holds Cisco's required notice (`OpenH264-Cisco-NOTICE.txt`: "OpenH264 Video Codec provided by Cisco Systems, Inc.") and the BSD-2 text of the OpenH264 headers that are compiled in (`openh264-headers-BSD-2-Clause.txt`).
 
 ## OpenH264: Cisco's DLL, fetched on first need
@@ -123,4 +124,4 @@ VM helpers are in `remote/tools/vm/windows-app/`: `redeploy.sh` (stage and copy 
 
 Qt's texts come from Qt's LICENSES folder (`/usr/share/licenses/qt6-base` from the Linux Qt package; `QT_LICENSES` or `--qt-licenses` names another), and the attributions from the `*.spdx` files of Qt's Windows build (`sbom/`); staging stops when either is missing. A missing font license stops it too.
 
-LGPL sources: https://remote.sodiumos.com/sources/ serves `qtbase-`, `qtshadertools-`, `qtdeclarative-` and `qtsvg-everywhere-src-6.12.1.tar.xz` and `ffmpeg-9.0.2.tar.xz`, the archives the scripts build from (made by `build-qt-ucrt.sh --sources DIR` and `FFMPEG_SOURCE_DIR=DIR build-deps.sh ffmpeg-source`; both check the pinned SHA-256). The zip's `licenses/README.txt` says where they are, and the release workflow stops unless `check-hosted-sources.sh` finds every pinned archive there. They are not attached to the GitHub release.
+LGPL sources: https://remote.sodiumos.com/sources/ serves `qtbase-`, `qtshadertools-`, `qtdeclarative-` and `qtsvg-everywhere-src-6.12.1.tar.xz` and `ffmpeg-9.0.2.tar.xz` with our `ffmpeg-*.patch` files, the archives and patches the scripts build from (made by `build-qt-ucrt.sh --sources DIR` and `FFMPEG_SOURCE_DIR=DIR build-deps.sh ffmpeg-source`; both check the pinned SHA-256). The zip's `licenses/README.txt` says where they are, and the release workflow stops unless `check-hosted-sources.sh` finds every pinned archive and every patch there (each listed in `SHA256SUMS` under its SHA-256). They are not attached to the GitHub release.

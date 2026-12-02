@@ -7,8 +7,9 @@
 #   remote/packaging/windows/build-deps.sh [step ...]
 #
 # Steps (default: all, in order): ffnvcodec amf libvpl openh264-headers opus ffmpeg licenses
-# Extra step ffmpeg-source (never in the default): copies the checked FFmpeg source tarball to $FFMPEG_SOURCE_DIR (to upload to
-# remote.sodiumos.com/sources/: the LGPL asks for the exact source of the FFmpeg DLLs).
+# Extra step ffmpeg-source (never in the default): copies the checked FFmpeg source tarball and our patches to it
+# (patches/ffmpeg-*.patch) to $FFMPEG_SOURCE_DIR (to upload to remote.sodiumos.com/sources/: the LGPL asks for the exact
+# source of the FFmpeg DLLs).
 # Idempotent: a step whose stamp file exists is skipped (FORCE=1 redoes every step;
 # a changed version below changes the stamp). Every source archive is pinned by SHA-256
 # and checked after download and before every unpack.
@@ -29,6 +30,10 @@ TRIPLET=x86_64-w64-mingw32
 FFMPEG_VER=9.0.2
 FFMPEG_URL=https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VER.tar.xz
 FFMPEG_SHA=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+# Our patches to it (patches/ffmpeg-*.patch, LGPL like FFmpeg), applied in name order. FFMPEG_EXTRA is the version suffix
+# the patched build reports (av_version_info: "9.0.2-sodium1"; the host's shim looks for "-sodium"): raise it when the
+# patches change, which also rebuilds FFmpeg (it is part of the step's stamp).
+FFMPEG_EXTRA=sodium1
 
 # FFmpeg/nv-codec-headers (MIT), headers only. 13.0, not 13.1: FFmpeg's NVENC refuses to open on a driver whose
 # NVENC API is older than the headers' ("Function not implemented"), and 13.1 shut out NVIDIA drivers that only have
@@ -66,7 +71,7 @@ export STRIP=$TRIPLET-strip WINDRES=$TRIPLET-windres DLLTOOL=$TRIPLET-dlltool NM
 
 log() { printf '\n==== %s\n' "$*" >&2; }
 need() { command -v "$1" >/dev/null || { echo "missing tool: $1" >&2; exit 1; }; }
-for t in $TRIPLET-gcc $TRIPLET-g++ nasm cmake make pkg-config curl tar xz sha256sum; do need "$t"; done
+for t in $TRIPLET-gcc $TRIPLET-g++ nasm cmake make pkg-config curl tar xz sha256sum patch; do need "$t"; done
 mkdir -p "$SRC" "$WORK" "$STAMP" "$PREFIX"/{include,lib,bin}
 
 fetch() { # name url sha -> $SRC/<basename>, verified
@@ -145,6 +150,11 @@ do_opus() {
 
 do_ffmpeg() {
   local d; d=$(unpack "$(fetch ffmpeg "$FFMPEG_URL" "$FFMPEG_SHA")" ffmpeg-$FFMPEG_VER)
+  local p
+  for p in "$HERE"/patches/ffmpeg-*.patch; do
+    log "patch $(basename "$p")"
+    patch -d "$d" -p1 --no-backup-if-mismatch <"$p" >&2
+  done
   mkdir -p "$d/_b"
   # Lean on purpose: libavcodec, libavutil, libswscale only; no GPL, no nonfree, no programs.
   # Decoders: h264, hevc, av1 (AV1 through hwaccels only; no dav1d yet).
@@ -157,6 +167,7 @@ do_ffmpeg() {
   ( cd "$d/_b" && ../configure \
       --prefix="$PREFIX" --arch=x86_64 --target-os=mingw32 --cross-prefix=$TRIPLET- \
       --pkg-config=pkg-config --pkg-config-flags=--static \
+      --extra-version=$FFMPEG_EXTRA \
       --enable-shared --disable-static \
       --disable-gpl --disable-nonfree --disable-version3 \
       --disable-programs --disable-doc --disable-debug \
@@ -205,9 +216,10 @@ main() {
       libvpl)    step libvpl "$VPL_VER" do_libvpl ;;
       openh264-headers) step openh264-headers "$OH264_VER" do_openh264_headers ;;
       opus)      step opus "$OPUS_VER" do_opus ;;
-      ffmpeg)    step ffmpeg "$FFMPEG_VER" do_ffmpeg ;;
+      ffmpeg)    step ffmpeg "$FFMPEG_VER-$FFMPEG_EXTRA" do_ffmpeg ;;
       licenses)  do_licenses ;;
-      ffmpeg-source) mkdir -p "${FFMPEG_SOURCE_DIR:?set FFMPEG_SOURCE_DIR}" && cp "$(fetch ffmpeg "$FFMPEG_URL" "$FFMPEG_SHA")" "$FFMPEG_SOURCE_DIR/" ;;
+      ffmpeg-source) mkdir -p "${FFMPEG_SOURCE_DIR:?set FFMPEG_SOURCE_DIR}" && cp "$(fetch ffmpeg "$FFMPEG_URL" "$FFMPEG_SHA")" \
+                       "$HERE"/patches/ffmpeg-*.patch "$FFMPEG_SOURCE_DIR/" ;;
       *) echo "unknown step: $s" >&2; exit 2 ;;
     esac
   done
