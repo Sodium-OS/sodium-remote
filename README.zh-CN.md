@@ -130,7 +130,7 @@ Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 1
 | 平台 | 控制其他电脑 | 被控制 | 状态 |
 |---|---|---|---|
 | Windows 11 | 支持 | 支持 | 预览版。已在一台实体 PC（RTX 5070 Ti）和虚拟机中测试 |
-| macOS 13 及以上 | 支持 | 支持 | 预览版。提供未签名的磁盘映像，也可以从源码构建 |
+| macOS 13 及以上（Apple 芯片或 Intel） | 支持 | 支持 | 预览版。提供未签名的磁盘映像，也可以从源码构建 |
 | SodiumOS | 支持 | 支持 | 预览版。作为被控端需要 NVIDIA 显卡和 SodiumOS 的窗口管理器（`sodiumwm`） |
 | 其他 Linux 桌面 | 支持（Wayland 会话） | GNOME 和 KDE Plasma 6（Wayland）上支持，通过桌面自带的屏幕共享门户（portal） | 预览版。目前只在虚拟机中测试过 |
 

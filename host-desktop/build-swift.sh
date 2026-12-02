@@ -4,12 +4,14 @@
 # host-desktop for the Mac: the type check off the Mac, the Swift
 # bindings, and on the Mac the one static library Remote.app links.
 #
-#   build-swift.sh check-mac            cargo check for aarch64-apple-darwin, with and without
-#                                       the `ffi` feature (works on Linux: no linking)
+#   build-swift.sh check-mac            cargo check for aarch64- and x86_64-apple-darwin, with and
+#                                       without the `ffi` feature (works on Linux: no linking)
 #   build-swift.sh bindings <out dir>   RemoteCore.swift and SodiumRemoteHost.swift, their
 #                                       headers and one module.modulemap for both (works on Linux)
 #   build-swift.sh mac <out dir>        on the Mac: libremote_ffi.a (host-desktop and
-#                                       remote-core together), plus the bindings
+#                                       remote-core together, for Apple silicon and Intel
+#                                       joined by lipo), plus the bindings. REMOTE_MAC_ARCHS
+#                                       (default "arm64 x86_64") narrows the architectures.
 #
 # One library, one Swift module: host-desktop's `ffi` feature turns on remote-core's, so
 # libhost_desktop.a holds both crates' UniFFI scaffolding (and one copy of Rust's std).
@@ -42,6 +44,7 @@ exit 0
 STUB
   chmod +x "$stub/cc"
   export CC_aarch64_apple_darwin="$stub/cc" AR_aarch64_apple_darwin=ar
+  export CC_x86_64_apple_darwin="$stub/cc" AR_x86_64_apple_darwin=ar
 }
 
 bindings() {
@@ -72,24 +75,38 @@ bindings() {
 
 case "${1:-}" in
   check-mac)
-    rustup target list --installed | grep -qx aarch64-apple-darwin || rustup target add aarch64-apple-darwin
     stub_cc
-    cargo check --manifest-path "$MANIFEST" -p host-desktop --target aarch64-apple-darwin --bins --examples
-    cargo check --manifest-path "$MANIFEST" -p host-desktop --target aarch64-apple-darwin --lib --features ffi
+    for target in aarch64-apple-darwin x86_64-apple-darwin; do
+      rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+      cargo check --manifest-path "$MANIFEST" -p host-desktop --target "$target" --bins --examples
+      cargo check --manifest-path "$MANIFEST" -p host-desktop --target "$target" --lib --features ffi
+    done
     ;;
   bindings) bindings "${2:-}" ;;
   mac)
     out=${2:?out dir}
     [ "$(uname)" = Darwin ] || { echo "build-swift.sh mac: run this on the Mac" >&2; exit 1; }
     export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
-    "$HERE/build-opus-mac.sh"
     mkdir -p "$out"
-    # The frameworks and libraries the app must link with it (rustc prints them when it
-    # builds the library; docs/reference/host-mac.md lists them too).
-    cargo rustc --manifest-path "$MANIFEST" -p host-desktop --lib --features ffi --release --crate-type staticlib \
-      --target aarch64-apple-darwin -- --print native-static-libs 2>&1 | tee "$out/staticlib.log"
-    grep -o 'native-static-libs: .*' "$out/staticlib.log" > "$out/native-static-libs.txt" || true
-    cp "$WS/target/aarch64-apple-darwin/release/libhost_desktop.a" "$out/libremote_ffi.a"
+    : > "$out/staticlib.log"
+    libs=()
+    for arch in ${REMOTE_MAC_ARCHS:-arm64 x86_64}; do
+      case "$arch" in
+        arm64) target=aarch64-apple-darwin ;;
+        x86_64) target=x86_64-apple-darwin ;;
+        *) echo "build-swift.sh mac: REMOTE_MAC_ARCHS takes arm64 and x86_64, not $arch" >&2; exit 2 ;;
+      esac
+      rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+      ARCH=$arch "$HERE/build-opus-mac.sh"
+      # The frameworks and libraries the app must link with it (rustc prints them when it
+      # builds the library; docs/reference/host-mac.md lists them too).
+      cargo rustc --manifest-path "$MANIFEST" -p host-desktop --lib --features ffi --release --crate-type staticlib \
+        --target "$target" -- --print native-static-libs 2>&1 | tee -a "$out/staticlib.log"
+      libs+=("$WS/target/$target/release/libhost_desktop.a")
+    done
+    { grep -o 'native-static-libs: .*' "$out/staticlib.log" || true; } | head -n 1 > "$out/native-static-libs.txt"
+    # One library for both kinds of Mac.
+    lipo -create "${libs[@]}" -output "$out/libremote_ffi.a"
     bindings "$out" release
     ;;
   *) sed -n '2,16p' "$0"; exit 2 ;;

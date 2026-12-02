@@ -10,7 +10,7 @@ The Mac app is native Swift. It is built on a Mac, with the Command Line Tools a
    ```sh
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
    source ~/.cargo/env
-   rustup target add aarch64-apple-darwin
+   rustup target add aarch64-apple-darwin x86_64-apple-darwin
    ```
 
 ## Build
