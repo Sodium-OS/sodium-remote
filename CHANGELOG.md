@@ -4,7 +4,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Android: switches in Settings leave their text the whole row.** Game mode's description had only part of the row beside its switch and wrapped to seven narrow lines.
 
 ## [0.2.5] - 2026-12-03
 
