@@ -104,6 +104,8 @@
     <string name="disconnect">Se déconnecter</string>
     <string name="reconnecting">Reconnexion…</string>
     <string name="off">Désactivé</string>
+    <string name="pads_need_update">Pour utiliser des manettes, %1$s a besoin d’une version plus récente de Sodium Remote. Mettez-le à jour sur cet ordinateur.</string>
+    <string name="pads_not_here">%1$s ne prend pas en charge les manettes.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Tactile</string>
     <string name="joystick">Joystick</string>

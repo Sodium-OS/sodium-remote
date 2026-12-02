@@ -147,6 +147,10 @@ fn run(app: Arc<App>, mut reader: Box<dyn PadReader>, rumble: Receiver<(u8, u16,
             let mut slots = Slots::default();
             reader.read(&mut slots);
             tracker.update(&slots, &mut out);
+            if !out.is_empty() {
+                // A controller is in use: an older host, or one that can't make pads, is said once.
+                app.check_feature(remote_core::msg::feature::PADS);
+            }
             for ev in out.drain(..) {
                 app.send_input(ev);
             }

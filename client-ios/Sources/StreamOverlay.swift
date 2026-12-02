@@ -24,6 +24,8 @@ enum StreamCardKind: Equatable {
 @MainActor
 final class StreamOverlayModel: ObservableObject {
     @Published var card: StreamCardKind?
+    /// A short note at the top (the computer can't take the controller), gone after a while.
+    @Published var note: String?
     let hostName: String
     var close: () -> Void = {}
     var retry: () -> Void = {}
@@ -31,6 +33,17 @@ final class StreamOverlayModel: ObservableObject {
 
     init(hostName: String) {
         self.hostName = hostName
+    }
+
+    private var noteTask: Task<Void, Never>?
+
+    func showNote(_ text: String) {
+        note = text
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.note = nil }
+        }
     }
 }
 
@@ -41,6 +54,24 @@ struct StreamOverlayView: View {
 
     var body: some View {
         ZStack {
+            if let note = model.note, model.card == nil {
+                VStack {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).foregroundColor(Theme.warning)
+                        Text(verbatim: note).font(.subheadline).foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .glassSurface(Theme.toastGlass, radius: 12)
+                    .frame(maxWidth: 440)
+                    .padding(.top, 12)
+                    .padding(.horizontal, 16)
+                    Spacer()
+                }
+                // Touches go on to the stream.
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
             if let card = model.card {
                 Theme.streamDim.ignoresSafeArea()
                 ScrollView {
@@ -55,6 +86,7 @@ struct StreamOverlayView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.card)
+        .animation(.easeOut(duration: 0.15), value: model.note)
         .tint(Theme.accentInk)
         // A hosting controller of its own: the app's language is set here too.
         .environment(\.locale, Language.locale)

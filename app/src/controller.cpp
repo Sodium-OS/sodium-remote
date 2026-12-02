@@ -284,6 +284,8 @@ void RemoteController::handleEvent(const QJsonObject &ev)
     } else if (kind == QLatin1String("secure")) {
         m_secure = ev.value(QStringLiteral("on")).toBool();
         Q_EMIT secureChanged();
+    } else if (kind == QLatin1String("unsupported")) {
+        Q_EMIT unsupported(ev.value(QStringLiteral("what")).toString(), ev.value(QStringLiteral("older")).toBool());
     } else if (kind == QLatin1String("capture")) {
         m_capture = ev.value(QStringLiteral("on")).toBool();
         Q_EMIT captureChanged();

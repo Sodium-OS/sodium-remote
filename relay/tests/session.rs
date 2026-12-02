@@ -135,6 +135,7 @@ async fn a_session_through_a_local_server_with_a_pinned_test_ca() {
         current_display: 0,
         view_only: false,
         host_os_flavor: String::new(),
+        features: 0,
     }));
     next(&mut cev, |e| matches!(e, ClientEvent::Control(Msg::Welcome(_)))).await;
     client.disconnect();

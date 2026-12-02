@@ -104,6 +104,8 @@
     <string name="disconnect">中斷連線</string>
     <string name="reconnecting">正在重新連線…</string>
     <string name="off">關</string>
+    <string name="pads_need_update">要使用手把，%1$s 上需要較新版本的 Sodium Remote。請在那台電腦上更新。</string>
+    <string name="pads_not_here">%1$s 不支援手把。</string>
     <string name="touch_trackpad">觸控板</string>
     <string name="touch_direct">觸控</string>
     <string name="joystick">搖桿</string>

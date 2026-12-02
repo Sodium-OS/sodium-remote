@@ -218,6 +218,9 @@ Q_SIGNALS:
     void hostChanged();
     void routeChanged();
     void secureChanged();
+    /// The computer can't do something in use here: what is "pads" or "game_mode", older that its Sodium Remote is older
+    /// than this one (update it there). Once per computer for each.
+    void unsupported(const QString &what, bool older);
     void captureChanged();
     void gameMouseChanged();
     void statsChanged();

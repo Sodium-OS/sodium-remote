@@ -160,4 +160,7 @@ impl Backend for WinBackend {
     fn pads(&self, rumble: RumbleSink) -> Result<Box<dyn Pads>> {
         Ok(Box::new(pads::VigemPads::open(rumble)?))
     }
+    fn takes_pads(&self) -> bool {
+        pads::bus_installed()
+    }
 }

@@ -66,6 +66,7 @@ impl Platform for QtWindows {
     }
     fn start_services(&self, app: &Arc<App>) {
         *self.slot.lock().unwrap() = Some(Session { app: app.clone(), surface: self.surface.clone() });
+        crate::tell_unsupported(app, &self.sink);
         self.inner.start_services(app);
     }
     fn run_window(&self, app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions) -> anyhow::Result<()> {

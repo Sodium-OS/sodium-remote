@@ -42,7 +42,7 @@ use decode::Picture;
 use msg::{ClientDisplay, CursorImage, InputEvent, Msg};
 use proto::StreamInfo;
 use remote_core::connect::Client;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -158,6 +158,9 @@ pub struct Live {
     pub offset_us: i64,
 }
 
+/// [`App::on_unsupported`]: the `msg::feature` bit, and whether the host is older.
+pub type UnsupportedSink = Box<dyn Fn(u32, bool) + Send + Sync>;
+
 /// What the client's threads share.
 pub struct App {
     pub client: Client,
@@ -192,6 +195,10 @@ pub struct App {
     /// The host follows `Resize` (`Welcome.live_resize`); until it says
     /// otherwise, yes. When not, never send `Resize`: the window fits the picture.
     live_resize: AtomicBool,
+    /// Told when the host can't do something in use here ([`App::check_feature`]).
+    unsupported: Mutex<Option<UnsupportedSink>>,
+    /// The `msg::feature` bits already checked against this host: each is told once.
+    told: AtomicU32,
     quit: AtomicBool,
     exit_code: AtomicI32,
 }
@@ -229,6 +236,8 @@ impl App {
             first_picture: AtomicBool::new(false),
             decode_support: Mutex::new(msg::DecodeSupport { hevc: true, h264: true, hevc_444: true, av1: false, max_width: 0, max_height: 0 }),
             live_resize: AtomicBool::new(true),
+            unsupported: Mutex::new(None),
+            told: AtomicU32::new(0),
             quit: AtomicBool::new(false),
             exit_code: AtomicI32::new(-1),
         }
@@ -246,6 +255,59 @@ impl App {
         if self.game.swap(on, Ordering::Relaxed) != on {
             self.send_msg(Msg::GameMode(on));
         }
+        if on {
+            self.check_feature(msg::feature::GAME_MODE);
+        }
+    }
+
+    /// Where the platform hears that the host can't do something in use here: the
+    /// `msg::feature` bit, and whether it's because the host's Sodium Remote is older
+    /// than the `Welcome` features list (`msg::Support::OlderHost`: "update it there").
+    pub fn on_unsupported(&self, f: impl Fn(u32, bool) + Send + Sync + 'static) {
+        *self.unsupported.lock().unwrap() = Some(Box::new(f));
+    }
+
+    /// `feature` is in use here (a controller sent, game mode on): if the host's
+    /// `Welcome` says it can't do it, tell the platform, once for this host. Before
+    /// `Welcome` nothing is known, and nothing is told.
+    pub fn check_feature(&self, feature: u32) {
+        if self.told.load(Ordering::Relaxed) & feature != 0 {
+            return;
+        }
+        let (support, name) = match &*self.host.lock().unwrap() {
+            Some(w) => (w.support(feature), w.name.clone()),
+            None => return,
+        };
+        // Checked once per host, whatever the answer: the pad thread asks on every change.
+        if self.told.fetch_or(feature, Ordering::Relaxed) & feature != 0 {
+            return;
+        }
+        let older = match support {
+            msg::Support::Yes => return,
+            msg::Support::OlderHost => true,
+            msg::Support::NotHere => false,
+        };
+        eprintln!(
+            "remote-client: {name:?} can't take {}{}",
+            match feature {
+                msg::feature::PADS => "game controllers",
+                msg::feature::GAME_MODE => "game mode",
+                _ => "a feature",
+            },
+            if older { " (its Sodium Remote is older than this one)" } else { "" }
+        );
+        if let Some(f) = &*self.unsupported.lock().unwrap() {
+            f(feature, older);
+        }
+    }
+
+    /// A `Welcome` arrived: a different host than the last one is told afresh.
+    fn on_welcome(&self, w: &msg::Welcome) {
+        let mut host = self.host.lock().unwrap();
+        if host.as_ref().is_none_or(|h| h.name != w.name || h.features != w.features) {
+            self.told.store(0, Ordering::Relaxed);
+        }
+        *host = Some(w.clone());
     }
 
     pub fn game(&self) -> bool {

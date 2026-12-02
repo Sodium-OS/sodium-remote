@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
+import android.widget.Toast
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -62,6 +63,9 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var kit: Kit
     private lateinit var hostId: String
     private lateinit var hostName: String
+    /** `Welcome.features` (null before the first `Welcome`), and whether the joystick's controller was checked against it. */
+    private var hostFeatures: UInt? = null
+    private var padsChecked = false
     private lateinit var root: FrameLayout
     private lateinit var surface: SurfaceView
     private lateinit var overlay: StreamOverlay
@@ -110,7 +114,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         touchLayer = object : View(this) {
             override fun onTouchEvent(e: MotionEvent) = streamTouch(this, e)
         }
-        joystick = Joystick(this, ::send).apply { visibility = View.GONE }
+        joystick = Joystick(this) { e ->
+            send(e)
+            if (e is InputEvent.Pad) checkPads()
+        }.apply { visibility = View.GONE }
         padButtons = PadButtons(this, joystick).apply { visibility = View.GONE }
         rumble = Rumble(this)
         menuButton = ImageButton(this).apply {
@@ -449,6 +456,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private fun onControl(m: Msg) {
         when (m) {
             is Msg.Welcome -> {
+                if (hostFeatures != m.v1.features) padsChecked = false
+                hostFeatures = m.v1.features
                 liveResize = m.v1.liveResize
                 setFormat(m.v1.format)
                 show(null)
@@ -460,6 +469,17 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             is Msg.PadRumble -> if (m.id == Joystick.PAD_ID && padButtons.visibility == View.VISIBLE) rumble.set(m.low, m.high)
             else -> {}
         }
+    }
+
+    /** The joystick's controller is in use: if the computer can't take it, a toast says why, once. */
+    private fun checkPads() {
+        val have = hostFeatures ?: return
+        if (padsChecked) return
+        padsChecked = true
+        if ((have and HostFeature.PADS) != 0u) return
+        val text = if ((have and HostFeature.LISTED) == 0u) getString(R.string.pads_need_update, hostName)
+            else getString(R.string.pads_not_here, hostName)
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     private fun setFormat(f: StreamFormat) {
@@ -610,4 +630,14 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             context.startActivity(Intent(context, StreamActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_NAME, name))
         }
     }
+}
+
+/**
+ * `Welcome.features`: core's `msg::feature` bits (UniFFI has no constants). [LISTED] says the computer sent the list at
+ * all: Sodium Remote 0.2.4 and older don't, so 0 there means "older", not "can't".
+ */
+object HostFeature {
+    const val LISTED: UInt = 1u
+    const val PADS: UInt = 2u
+    const val GAME_MODE: UInt = 4u
 }

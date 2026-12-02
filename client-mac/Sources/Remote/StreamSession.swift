@@ -97,6 +97,10 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
     /// Game mode for this computer (kept in its `HostMeta`): the host sends fresh frames only, with no sharpening of a
     /// still picture. Said after every `Welcome` while on.
     private(set) var gameMode = false
+    /// `Welcome.features` (nil before the first `Welcome`), and the `HostFeature` bits already checked against it: a
+    /// computer that can't do something in use here says so once.
+    private var hostFeatures: UInt32?
+    private var featuresChecked: UInt32 = 0
 
     init?(app: AppController, hostID: String, name: String, core: RemoteClient, statsDir: URL, keep: Int) {
         self.app = app
@@ -132,7 +136,10 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             onMain { self?.firstPresented() }
         }
         audio = AudioPlayer(core: core)
-        pads.send = { [weak self] e in self?.send(e, eventTime: nil) }
+        pads.send = { [weak self] e in
+            self?.send(e, eventTime: nil)
+            if case .pad = e { self?.checkFeature(HostFeature.pads) }
+        }
         pads.start()
         gameMode = app.store.hostMeta(hostID).gameMode ?? false
         Log.info("stats in \(stats.path("*").path)")
@@ -285,6 +292,30 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
         app.store.update(hostID) { $0.gameMode = on }
         Log.info("game mode \(on ? "on" : "off")")
         if connected { core.sendControl(msg: .gameMode(on)) }
+        if on { checkFeature(HostFeature.gameMode) }
+    }
+
+    /// `feature` is in use here (a controller sent, game mode on): if the computer's `Welcome` says it can't do it, a
+    /// toast says why, once. A computer older than the features list is told to update.
+    private func checkFeature(_ feature: UInt32) {
+        guard let have = hostFeatures, featuresChecked & feature == 0 else { return }
+        featuresChecked |= feature
+        guard have & feature == 0 else { return }
+        let older = have & HostFeature.listed == 0
+        let name = model.hostName
+        let text: String
+        switch feature {
+        case HostFeature.pads:
+            text = older ? String(localized: "Game controllers need a newer Sodium Remote on \(name). Update it there to use them.")
+                : String(localized: "\(name) can’t take game controllers.")
+        case HostFeature.gameMode:
+            text = older ? String(localized: "Game mode needs a newer Sodium Remote on \(name). Update it there to use it.")
+                : String(localized: "\(name) doesn’t have game mode.")
+        default:
+            return
+        }
+        Log.info("\(name) can't take feature \(feature)\(older ? " (older Sodium Remote)" : "")")
+        model.toast = Toast(symbol: "exclamationmark.triangle", tone: .warning, text: text, duration: 8)
     }
 
     private func sendKeyTable() {
@@ -487,8 +518,14 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             model.currentDisplay = w.currentDisplay
             // Core's defaults for (Mac, host): the Mac table for Windows and SodiumOS, none for a Mac.
             sendKeyTable()
+            // What it can do (core's `msg::feature`); a computer that changed is checked again.
+            if hostFeatures != w.features { featuresChecked = 0 }
+            hostFeatures = w.features
             // The host forgets game mode at each connection: say it again (off needs no word).
-            if gameMode { core.sendControl(msg: .gameMode(true)) }
+            if gameMode {
+                core.sendControl(msg: .gameMode(true))
+                checkFeature(HostFeature.gameMode)
+            }
             app.refreshHosts()
             model.hostOffersUISize = !w.scales.isEmpty
             model.hostOffersHomeMonitor = w.homeMonitor != nil

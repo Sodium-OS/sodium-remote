@@ -109,6 +109,20 @@ fn connect_error_json(e: &ConnectError) -> Value {
     }
 }
 
+/// The host can't do something in use here (`App::check_feature`): `{"ev": "unsupported",
+/// "what": "pads" | "game_mode", "older": the host's Sodium Remote predates the features list}`.
+pub fn tell_unsupported(app: &App, sink: &Sink) {
+    let sink = sink.clone();
+    app.on_unsupported(move |feature, older| {
+        let what = match feature {
+            msg::feature::PADS => "pads",
+            msg::feature::GAME_MODE => "game_mode",
+            _ => return,
+        };
+        sink(json!({"ev": "unsupported", "what": what, "older": older}));
+    });
+}
+
 pub fn status_json(s: &SessionStatus) -> Value {
     match s {
         SessionStatus::Connecting => json!({"ev": "status", "state": "connecting"}),

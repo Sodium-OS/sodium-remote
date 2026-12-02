@@ -104,6 +104,8 @@
     <string name="disconnect">Desconectar</string>
     <string name="reconnecting">Reconectando…</string>
     <string name="off">Desactivado</string>
+    <string name="pads_need_update">Para usar mandos, %1$s necesita una versión más reciente de Sodium Remote. Actualízalo en ese equipo.</string>
+    <string name="pads_not_here">%1$s no admite mandos.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Táctil</string>
     <string name="joystick">Joystick</string>

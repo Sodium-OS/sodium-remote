@@ -104,6 +104,8 @@
     <string name="disconnect">연결 끊기</string>
     <string name="reconnecting">다시 연결하는 중…</string>
     <string name="off">끔</string>
+    <string name="pads_need_update">컨트롤러를 사용하려면 %1$s에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요.</string>
+    <string name="pads_not_here">%1$s은(는) 컨트롤러를 지원하지 않습니다.</string>
     <string name="touch_trackpad">트랙패드</string>
     <string name="touch_direct">터치</string>
     <string name="joystick">조이스틱</string>

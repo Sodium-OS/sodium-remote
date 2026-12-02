@@ -813,6 +813,9 @@ impl Shared {
             current_display: setup.display.info.id,
             view_only: self.backend.view_only(),
             host_os_flavor: self.backend.os_flavor(),
+            features: msg::feature::LISTED
+                | msg::feature::GAME_MODE
+                | if self.backend.takes_pads() { msg::feature::PADS } else { 0 },
         }));
         eprintln!(
             "sodium-remote-host: welcome: display {} {:?} {}x{} as {}x{} at {} fps, {:?}",

@@ -89,6 +89,7 @@ fn welcome(host: &Host, took_over_from: Option<String>, resumed: bool) {
         current_display: 0,
         view_only: false,
         host_os_flavor: String::new(),
+        features: 0,
     }));
 }
 
