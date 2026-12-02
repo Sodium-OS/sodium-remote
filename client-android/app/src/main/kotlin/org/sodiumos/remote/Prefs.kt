@@ -57,4 +57,12 @@ class Prefs(context: Context) {
     var languageAsked: Boolean
         get() = p.getBoolean("language_asked", false)
         set(v) = p.edit().putBoolean("language_asked", v).apply()
+
+    /** The stream menu button: the edge it is tucked into (0 none, 1 left, 2 right, 3 top, 4 bottom) and its offset as a fraction of the stream. Top right at first. */
+    val menuEdge: Int get() = p.getInt("menu_edge", 0)
+    val menuFx: Float get() = p.getFloat("menu_fx", 1f)
+    val menuFy: Float get() = p.getFloat("menu_fy", 0f)
+
+    fun setMenuPlace(edge: Int, fx: Float, fy: Float) =
+        p.edit().putInt("menu_edge", edge).putFloat("menu_fx", fx).putFloat("menu_fy", fy).apply()
 }

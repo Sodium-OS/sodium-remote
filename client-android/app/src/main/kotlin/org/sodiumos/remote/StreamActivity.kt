@@ -6,7 +6,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +25,8 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -70,6 +76,15 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var surface: SurfaceView
     private lateinit var overlay: StreamOverlay
     private lateinit var menuButton: ImageButton
+    /** The menu button's place (`MENU_*` edge it is tucked into, or 0) and, free, its offset as a fraction of the room it has. */
+    private var menuEdge = 0
+    private var menuFx = 1f
+    private var menuFy = 0f
+    private var menuDragging = false
+    private var menuDownX = 0f
+    private var menuDownY = 0f
+    private var menuGrabX = 0f
+    private var menuGrabY = 0f
     private lateinit var keys: KeyInput
     private lateinit var touch: TouchInput
     private lateinit var touchLayer: View
@@ -123,11 +138,39 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         }.apply { visibility = View.GONE }
         padButtons = PadButtons(this, joystick).apply { visibility = View.GONE }
         rumble = Rumble(this)
-        menuButton = ImageButton(this).apply {
+        val prefs = app.prefs
+        menuEdge = prefs.menuEdge
+        menuFx = prefs.menuFx
+        menuFy = prefs.menuFy
+        menuButton = object : ImageButton(this) {
+            private val gripPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            /** The tucked tab's grip: a short bar across the visible strip. */
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (menuEdge == 0) return
+                gripPaint.color = kit.color(R.color.icon)
+                val w = width.toFloat()
+                val h = height.toFloat()
+                val d = kit.dpf(MENU_TAB)
+                val cx = when (menuEdge) { MENU_LEFT -> w - d / 2; MENU_RIGHT -> d / 2; else -> w / 2 }
+                val cy = when (menuEdge) { MENU_TOP -> h - d / 2; MENU_BOTTOM -> d / 2; else -> h / 2 }
+                val horizontal = menuEdge == MENU_TOP || menuEdge == MENU_BOTTOM
+                val lw = kit.dpf(12) / 2
+                val sw = kit.dpf(2) / 2
+                val r = if (horizontal) RectF(cx - lw, cy - sw, cx + lw, cy + sw) else RectF(cx - sw, cy - lw, cx + sw, cy + lw)
+                canvas.drawRoundRect(r, sw, sw, gripPaint)
+            }
+        }.apply {
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = getString(R.string.more_for, hostName)
             tooltipText = contentDescription
-            setOnClickListener { showMenu(it) }
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, v.height / 2f)
+                    o.alpha = 0.6f
+                }
+            }
+            setOnTouchListener { v, e -> menuTouch(v, e) }
             visibility = View.GONE
         }
         overlay = StreamOverlay(this, hostName).apply {
@@ -141,7 +184,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             addView(touchLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addView(joystick, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(padButtons, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
-            addView(menuButton, FrameLayout.LayoutParams(kit.dp(44), kit.dp(44), Gravity.TOP or Gravity.END))
+            addView(menuButton, FrameLayout.LayoutParams(kit.dp(MENU_SIZE), kit.dp(MENU_SIZE), Gravity.TOP or Gravity.LEFT))
             addView(this@StreamActivity.overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
                 if (r - l != or_ - ol || b - t != ob - ot) layoutChanged()
@@ -364,11 +407,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     /** The screen turned, the keyboard came or went, or the window changed size. */
     private fun layoutChanged() {
         fit()
-        val lp = menuButton.layoutParams as FrameLayout.LayoutParams
-        lp.topMargin = kit.dp(8) + insets.cutout.top
-        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        lp.marginEnd = kit.dp(8) + if (rtl) insets.cutout.left else insets.cutout.right
-        menuButton.layoutParams = lp
+        placeMenu(false)
         placeJoystick()
         if (connected && liveResize) {
             val d = display()
@@ -567,8 +606,127 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
+    // MARK: the floating menu button
+
+    /** Where the button's top-left may be: inside the stream, clear of the cutout and the keyboard. */
+    private fun menuBounds(): RectF {
+        val m = kit.dpf(MENU_MARGIN)
+        val s = kit.dpf(MENU_SIZE)
+        val l = insets.cutout.left + m
+        val t = insets.cutout.top + m
+        val r = maxOf(root.width - insets.cutout.right - m - s, l)
+        val b = maxOf(root.height - maxOf(insets.cutout.bottom, insets.ime) - m - s, t)
+        return RectF(l, t, r, b)
+    }
+
+    /** Where the button sits: free (a fraction of the room it has), or tucked with only its tab in view. */
+    private fun placeMenu(animate: Boolean, then: (() -> Unit)? = null) {
+        if (root.width == 0 || root.height == 0) return
+        val b = menuBounds()
+        val s = kit.dpf(MENU_SIZE)
+        val tab = kit.dpf(MENU_TAB)
+        var x = b.left + menuFx * (b.right - b.left)
+        var y = b.top + menuFy * (b.bottom - b.top)
+        when (menuEdge) {
+            MENU_LEFT -> x = tab - s
+            MENU_RIGHT -> x = root.width - tab
+            MENU_TOP -> y = tab - s
+            MENU_BOTTOM -> y = root.height - tab
+        }
+        val alpha = if (menuEdge == 0) 1f else 0.6f
+        menuButton.animate().cancel()
+        // Tucked, only the grip shows: the ⋯ would peek out of the edge.
+        menuButton.imageAlpha = if (menuEdge == 0) 255 else 0
+        menuButton.invalidate()
+        if (animate) {
+            menuButton.animate().translationX(x).translationY(y).alpha(alpha).scaleX(1f).scaleY(1f).translationZ(0f)
+                .setDuration(160).withEndAction { then?.invoke() }.start()
+        } else {
+            menuButton.translationX = x
+            menuButton.translationY = y
+            menuButton.alpha = alpha
+            menuButton.scaleX = 1f
+            menuButton.scaleY = 1f
+            menuButton.translationZ = 0f
+        }
+    }
+
+    /** Past the touch slop a press drags the button and is no tap; its touches never reach the computer. */
+    private fun menuTouch(v: View, e: MotionEvent): Boolean {
+        val at = IntArray(2).also { root.getLocationOnScreen(it) }
+        val x = e.rawX - at[0]
+        val y = e.rawY - at[1]
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                v.animate().cancel()
+                menuDownX = x
+                menuDownY = y
+                menuDragging = false
+                // A tucked tab is grabbed by its middle: the button comes out under the finger.
+                val tucked = menuEdge != 0
+                menuGrabX = if (tucked) kit.dpf(MENU_SIZE) / 2 else e.x
+                menuGrabY = if (tucked) kit.dpf(MENU_SIZE) / 2 else e.y
+                v.isPressed = true
+                v.parent.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!menuDragging && Math.hypot((x - menuDownX).toDouble(), (y - menuDownY).toDouble()) > ViewConfiguration.get(this).scaledTouchSlop) {
+                    menuDragging = true
+                    v.isPressed = false
+                    if (menuEdge != 0) {
+                        menuEdge = 0
+                        menuButton.imageAlpha = 255
+                        v.invalidate()
+                    }
+                    v.animate().scaleX(1.12f).scaleY(1.12f).alpha(1f).translationZ(kit.dpf(8)).setDuration(100).start()
+                }
+                if (menuDragging) {
+                    val b = menuBounds()
+                    v.translationX = (x - menuGrabX).coerceIn(b.left, b.right)
+                    v.translationY = (y - menuGrabY).coerceIn(b.top, b.bottom)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.isPressed = false
+                if (menuDragging) {
+                    dropMenu()
+                } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    if (menuEdge != 0) {
+                        // Out of its tuck first, so the menu opens on the button where it is.
+                        menuEdge = 0
+                        saveMenu()
+                        placeMenu(true) { showMenu(menuButton) }
+                    } else {
+                        showMenu(v)
+                    }
+                }
+                menuDragging = false
+            }
+        }
+        return true
+    }
+
+    /** Dropped: it stays there, or tucks into an edge within 24 dp of it. */
+    private fun dropMenu() {
+        val b = menuBounds()
+        val x = menuButton.translationX
+        val y = menuButton.translationY
+        menuFx = if (b.width() > 0) ((x - b.left) / b.width()).coerceIn(0f, 1f) else 0f
+        menuFy = if (b.height() > 0) ((y - b.top) / b.height()).coerceIn(0f, 1f) else 0f
+        val reach = kit.dpf(MENU_TUCK)
+        val near = listOf(MENU_LEFT to x - b.left, MENU_RIGHT to b.right - x, MENU_TOP to y - b.top, MENU_BOTTOM to b.bottom - y)
+            .filter { it.second < reach }.minByOrNull { it.second }
+        menuEdge = near?.first ?: 0
+        saveMenu()
+        placeMenu(true)
+    }
+
+    private fun saveMenu() = app.prefs.setMenuPlace(menuEdge, menuFx, menuFy)
+
     private fun showMenu(anchor: View) {
-        PopupMenu(this, anchor, Gravity.END).apply {
+        // The popup grows from the button towards the middle of the screen; Android flips it where it won't fit.
+        val side = if (menuButton.translationX + menuButton.width / 2f < root.width / 2f) Gravity.START else Gravity.END
+        PopupMenu(this, anchor, side).apply {
             setForceShowIcon(true)
             fun icon(id: Int, tint: Int = R.color.icon) = getDrawable(id)!!.mutate().also { it.setTint(kit.color(tint)) }
             menu.add(0, 1, 0, R.string.keyboard).setIcon(icon(R.drawable.ic_keyboard))
@@ -639,6 +797,15 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     }
 
     companion object {
+        private const val MENU_SIZE = 44
+        private const val MENU_MARGIN = 8
+        /** Dropped within this of an edge, the button tucks; the tab left in view is MENU_TAB deep. */
+        private const val MENU_TUCK = 24
+        private const val MENU_TAB = 14
+        private const val MENU_LEFT = 1
+        private const val MENU_RIGHT = 2
+        private const val MENU_TOP = 3
+        private const val MENU_BOTTOM = 4
         private const val EXTRA_ID = "host"
         private const val EXTRA_NAME = "name"
 
