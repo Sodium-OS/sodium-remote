@@ -113,6 +113,7 @@ REUSE = [
     ("keyboard", "Keyboard"),
     ("disconnect", "Disconnect"),
     ("reconnecting", "Reconnecting…"),
+    ("off", "Off"),
 ]
 # New strings, not in the Mac app (the Mac's say "this Mac"); the same as the iOS app's (client-ios App/iOS.xcstrings).
 # Translations to be reviewed by native speakers.
@@ -121,6 +122,13 @@ NEW = {
                        "ja": "トラックパッド", "ko": "트랙패드", "zh-Hans": "触控板", "zh-Hant": "觸控板"},
     "touch_direct": {"en": "Touch", "en-GB": "Touch", "en-AU": "Touch", "de": "Touch", "fr": "Tactile", "es": "Táctil",
                      "ja": "タッチ", "ko": "터치", "zh-Hans": "触摸", "zh-Hant": "觸控"},
+    # The joystick for games (stream menu › Joystick).
+    "joystick": {"en": "Joystick", "en-GB": "Joystick", "en-AU": "Joystick", "de": "Joystick", "fr": "Joystick", "es": "Joystick",
+                 "ja": "ジョイスティック", "ko": "조이스틱", "zh-Hans": "摇杆", "zh-Hant": "搖桿"},
+    "joystick_wasd": {"en": "WASD", "en-GB": "WASD", "en-AU": "WASD", "de": "WASD", "fr": "WASD", "es": "WASD",
+                      "ja": "WASD", "ko": "WASD", "zh-Hans": "WASD", "zh-Hant": "WASD"},
+    "joystick_arrows": {"en": "Arrow keys", "en-GB": "Arrow keys", "en-AU": "Arrow keys", "de": "Pfeiltasten", "fr": "Touches fléchées",
+                        "es": "Teclas de flecha", "ja": "矢印キー", "ko": "화살표 키", "zh-Hans": "方向键", "zh-Hant": "方向鍵"},
     "pair_this_device": {
         "en": "Pair this device with a SodiumOS computer to stream it here.",
         "en-GB": "Pair this device with a SodiumOS computer to stream it here.",

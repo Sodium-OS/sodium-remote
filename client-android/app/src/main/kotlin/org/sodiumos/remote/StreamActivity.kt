@@ -49,6 +49,9 @@ import org.sodiumos.remote.core.protocolVersion
  * The stream: the decoder drawing straight into the `SurfaceView` (no copy, no drawing by the app), touch and keys to
  * the computer. Either way up: the picture is fitted with its shape kept, clear of the camera cutout and above the
  * on-screen keyboard, with the letterbox colour round it. The Mac's and the iOS app's cards say what's happening.
+ *
+ * Touch lands on a layer over the picture; the joystick (games, off unless chosen for this computer) sits above it,
+ * sized to its corner, and the layout splits fingers between the two, so one thumb walks while the other aims.
  */
 class StreamActivity : Activity(), SurfaceHolder.Callback {
     private val scope = MainScope()
@@ -63,6 +66,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var menuButton: ImageButton
     private lateinit var keys: KeyInput
     private lateinit var touch: TouchInput
+    private lateinit var touchLayer: View
+    private lateinit var joystick: Joystick
 
     private var core: RemoteClient? = null
     private var video: AndroidVideo? = null
@@ -94,6 +99,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             holder.addCallback(this@StreamActivity)
             setOnGenericMotionListener { _, e -> touch.onGenericMotion(e) }
         }
+        touchLayer = object : View(this) {
+            override fun onTouchEvent(e: MotionEvent) = streamTouch(this, e)
+        }
+        joystick = Joystick(this, ::send).apply { visibility = View.GONE }
         menuButton = ImageButton(this).apply {
             scaleType = ImageView.ScaleType.CENTER
             contentDescription = getString(R.string.more_for, hostName)
@@ -109,6 +118,8 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         root = FrameLayout(this).apply {
             addView(keys, FrameLayout.LayoutParams(1, 1))
             addView(surface, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(touchLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(joystick, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
             addView(menuButton, FrameLayout.LayoutParams(kit.dp(44), kit.dp(44), Gravity.TOP or Gravity.END))
             addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
@@ -231,6 +242,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     /** The session ends here and the card says why; the decoder stays for a retry. */
     private fun stop(card: StreamCard) {
         // Nothing left held down on the computer.
+        joystick.release()
         send(InputEvent.ReleaseAll)
         ended = true
         if (connected || connecting) core?.disconnect()
@@ -245,9 +257,12 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         updateMenu()
     }
 
-    /** The menu button only over the picture, not under a card. */
+    /** The menu button only over the picture, not under a card; the joystick too, and not over the keyboard. */
     private fun updateMenu() {
         menuButton.visibility = if (overlay.card == null && connected) View.VISIBLE else View.GONE
+        val keys = app.prefs.joystick(hostId)
+        if (keys != null) joystick.keys = keys
+        joystick.visibility = if (keys != null && overlay.card == null && connected && insets.ime == 0) View.VISIBLE else View.GONE
     }
 
     /** A card's Try now, Reconnect or Take over: a new session on the same screen. */
@@ -319,6 +334,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
         lp.marginEnd = kit.dp(8) + if (rtl) insets.cutout.left else insets.cutout.right
         menuButton.layoutParams = lp
+        placeJoystick()
         if (connected && liveResize) {
             val d = display()
             if (d != sentDisplay) {
@@ -326,6 +342,23 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 core?.sendControl(Msg.Resize(d))
             }
         }
+    }
+
+    /** The joystick's corner: the bottom left of what's clear of the cutout and the keyboard, not of the picture. */
+    private fun placeJoystick() {
+        val cut = insets.cutout
+        val area = Rect(cut.left, cut.top, root.width - cut.right, root.height - maxOf(cut.bottom, insets.ime))
+        if (area.width() > 0 && area.height() > 0) {
+            joystick.place(minOf(root.width, root.height))
+            val z = joystick.zone(area)
+            val lp = joystick.layoutParams as FrameLayout.LayoutParams
+            lp.width = z.width()
+            lp.height = z.height()
+            lp.leftMargin = z.left
+            lp.topMargin = z.top
+            joystick.layoutParams = lp
+        }
+        updateMenu()
     }
 
     // MARK: events
@@ -432,14 +465,15 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         if (connected) core?.sendInput(e)
     }
 
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        // The menu button and a card take their taps; everything else is the computer's.
-        if (ended || !connected || overlay.card != null) return super.dispatchTouchEvent(e)
-        val hit = Rect().also { menuButton.getHitRect(it) }
-        if (menuButton.visibility == View.VISIBLE && hit.contains(e.x.toInt(), e.y.toInt())) return super.dispatchTouchEvent(e)
+    /**
+     * Fingers on the touch layer: the computer's. The menu button, the joystick and a card are above it and take
+     * their own; the layout hands this layer only the fingers that landed on it.
+     */
+    private fun streamTouch(layer: View, e: MotionEvent): Boolean {
+        if (ended || !connected || overlay.card != null) return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             // Each move as it happens, not batched to the next frame.
-            surface.requestUnbufferedDispatch(e)
+            layer.requestUnbufferedDispatch(e)
         }
         val local = MotionEvent.obtain(e).apply { offsetLocation(-surface.left.toFloat(), -surface.top.toFloat()) }
         touch.onTouch(local)
@@ -458,7 +492,12 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars() else send(InputEvent.ReleaseAll)
+        if (hasFocus) {
+            hideSystemBars()
+        } else {
+            joystick.release()
+            send(InputEvent.ReleaseAll)
+        }
     }
 
     private fun showMenu(anchor: View) {
@@ -466,20 +505,37 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             setForceShowIcon(true)
             fun icon(id: Int, tint: Int = R.color.icon) = getDrawable(id)!!.mutate().also { it.setTint(kit.color(tint)) }
             menu.add(0, 1, 0, R.string.keyboard).setIcon(icon(R.drawable.ic_keyboard))
-            menu.add(1, 2, 1, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
-            menu.add(1, 3, 2, R.string.touch_direct).isChecked = touch.mode == TouchInput.Mode.Direct
+            // Games: the joystick for this computer, or none.
+            val stick = app.prefs.joystick(hostId)
+            menu.addSubMenu(3, 10, 1, R.string.joystick).apply {
+                item.setIcon(icon(R.drawable.ic_gamepad))
+                add(4, 11, 0, R.string.off).isChecked = stick == null
+                add(4, 12, 1, R.string.joystick_wasd).isChecked = stick == Joystick.Keys.Wasd
+                add(4, 13, 2, R.string.joystick_arrows).isChecked = stick == Joystick.Keys.Arrows
+                setGroupCheckable(4, true, true)
+            }
+            menu.add(1, 2, 2, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
+            menu.add(1, 3, 3, R.string.touch_direct).isChecked = touch.mode == TouchInput.Mode.Direct
             menu.setGroupCheckable(1, true, true)
-            menu.add(2, 4, 3, R.string.disconnect).setIcon(icon(R.drawable.ic_close, R.color.danger))
+            menu.add(2, 4, 4, R.string.disconnect).setIcon(icon(R.drawable.ic_close, R.color.danger))
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     1 -> keys.showKeyboard()
                     2 -> setMode(TouchInput.Mode.Trackpad)
                     3 -> setMode(TouchInput.Mode.Direct)
                     4 -> leave()
+                    11 -> setJoystick(null)
+                    12 -> setJoystick(Joystick.Keys.Wasd)
+                    13 -> setJoystick(Joystick.Keys.Arrows)
                 }
                 true
             }
         }.show()
+    }
+
+    private fun setJoystick(keys: Joystick.Keys?) {
+        app.prefs.setJoystick(hostId, keys)
+        updateMenu()
     }
 
     private fun setMode(m: TouchInput.Mode) {

@@ -102,8 +102,12 @@
     <string name="keyboard">Clavier</string>
     <string name="disconnect">Se déconnecter</string>
     <string name="reconnecting">Reconnexion…</string>
+    <string name="off">Désactivé</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Tactile</string>
+    <string name="joystick">Joystick</string>
+    <string name="joystick_wasd">WASD</string>
+    <string name="joystick_arrows">Touches fléchées</string>
     <string name="pair_this_device">Associez cet appareil à un ordinateur SodiumOS pour le diffuser ici.</string>
     <string name="forget_body">Cet appareil ne fait plus confiance à sa clé et ne peut plus se connecter avant un nouvel appairage. %1$s affiche toujours cet appareil tant que vous ne l’y retirez pas.</string>
     <string name="offline_body">Il est peut-être éteint ou sans connexion Internet.</string>

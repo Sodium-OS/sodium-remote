@@ -102,8 +102,12 @@
     <string name="keyboard">키보드</string>
     <string name="disconnect">연결 끊기</string>
     <string name="reconnecting">다시 연결하는 중…</string>
+    <string name="off">끔</string>
     <string name="touch_trackpad">트랙패드</string>
     <string name="touch_direct">터치</string>
+    <string name="joystick">조이스틱</string>
+    <string name="joystick_wasd">WASD</string>
+    <string name="joystick_arrows">화살표 키</string>
     <string name="pair_this_device">이 기기를 SodiumOS 컴퓨터와 페어링하면 여기에서 스트리밍할 수 있습니다.</string>
     <string name="forget_body">이 기기는 해당 키를 더 이상 신뢰하지 않으며 다시 페어링할 때까지 연결할 수 없습니다. %1$s에서 제거하기 전까지는 그 컴퓨터에 이 기기가 계속 표시됩니다.</string>
     <string name="offline_body">꺼져 있거나 인터넷에 연결되어 있지 않을 수 있습니다.</string>

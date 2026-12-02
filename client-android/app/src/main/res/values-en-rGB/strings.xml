@@ -102,8 +102,12 @@
     <string name="keyboard">Keyboard</string>
     <string name="disconnect">Disconnect</string>
     <string name="reconnecting">Reconnecting…</string>
+    <string name="off">Off</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Touch</string>
+    <string name="joystick">Joystick</string>
+    <string name="joystick_wasd">WASD</string>
+    <string name="joystick_arrows">Arrow keys</string>
     <string name="pair_this_device">Pair this device with a SodiumOS computer to stream it here.</string>
     <string name="forget_body">This device stops trusting its key and can’t connect until you pair again. %1$s still lists this device until you remove it there.</string>
     <string name="offline_body">It may be turned off or without internet.</string>
