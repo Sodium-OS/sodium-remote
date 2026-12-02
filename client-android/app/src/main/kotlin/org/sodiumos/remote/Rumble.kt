@@ -17,7 +17,8 @@ import android.os.VibratorManager
  *
  * A phone has one motor where a pad has two, so the stronger of the two sets the strength. A rumble lasts until the
  * next one, as on the pad: the buzz repeats until the game sets it still, the session ends or the stick leaves
- * Controller mode. It counts as media vibration, so the phone's setting for media (or touch) vibration turns it off.
+ * Controller mode. From Android 13 it counts as physical emulation (a game's feel), which follows the phone's
+ * vibration strength for touch and hardware feedback; media vibration, often off, doesn't silence it.
  */
 class Rumble(context: Context) {
     private val vibrator: Vibrator? = (
@@ -47,7 +48,7 @@ class Rumble(context: Context) {
         val level = if (v.hasAmplitudeControl()) amp else VibrationEffect.DEFAULT_AMPLITUDE
         val effect = VibrationEffect.createWaveform(longArrayOf(1000), intArrayOf(level), 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
+            v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_PHYSICAL_EMULATION))
         } else {
             @Suppress("DEPRECATION")
             v.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build())
