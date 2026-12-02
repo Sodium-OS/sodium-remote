@@ -37,6 +37,7 @@ remote-client --data DIR [connect] [--host ID | --address IP[:PORT]] [network op
   connect (exit 0 when the user ends it, 3 when the session ends otherwise, 4 when it never connects):
   --headless             decode and stamp, no window
   --takeover             when the host is in use, take over
+  --game-mode            game mode: the host sends fresh frames only (no sharpening of a still picture)
   --decoder auto|cuda|vaapi|sw   default auto (NVDEC, then VA-API, then software)
   --stats-dir DIR        where the session's stats files go (default .)
   --secs N               quit after N seconds
@@ -121,6 +122,7 @@ fn run() -> Result<i32> {
         thumb: None,
         signals: true,
         frame_csv: true,
+        game_mode: false,
         window: window::Options { title: "Remote".into(), fullscreen: false, hud: true, fixed: false, size: None, ppp: None },
     };
     let mut command = None;
@@ -152,6 +154,7 @@ fn run() -> Result<i32> {
             "--lan-hint" => net.lan_hints.push(parse_lan_hint(&val()?)?),
             "--headless" => o.headless = true,
             "--takeover" => o.takeover = true,
+            "--game-mode" => o.game_mode = true,
             "--decoder" => o.decoder = HwPref::parse(&val()?).context("--decoder auto|cuda|vaapi|sw")?,
             "--stats-dir" => o.stats_dir = val()?.into(),
             "--secs" => o.secs = Some(val()?.parse()?),

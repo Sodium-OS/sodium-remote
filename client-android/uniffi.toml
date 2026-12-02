@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Ning Bao
+# The Kotlin bindings for this crate's own surface (AndroidVideo, DecoderInfo); remote-core's come
+# from core/uniffi.toml. Both load the one library, libsodium_remote_android.so.
+[bindings.kotlin]
+package_name = "org.sodiumos.remote.android"
+cdylib_name = "sodium_remote_android"

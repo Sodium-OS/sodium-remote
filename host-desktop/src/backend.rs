@@ -210,6 +210,20 @@ pub trait Clipboard: Send + Sync {
     fn set(&self, entry: ClipEntry);
 }
 
+/// Called with a game's rumble on a virtual controller: (pad id, low-frequency motor,
+/// high-frequency motor), each 0..=65535 as XInput has them.
+pub type RumbleSink = Arc<dyn Fn(u8, u16, u16) + Send + Sync>;
+
+/// The client's game controllers as virtual Xbox 360 pads on the host (Windows: ViGEmBus;
+/// generic Linux: uinput). Each pad is plugged in when its first state comes and
+/// unplugged by `remove` or when this is dropped.
+pub trait Pads: Send {
+    /// Pad `state.id` (below `msg::PAD_MAX`) now reads `state`.
+    fn set(&mut self, state: &msg::PadState) -> anyhow::Result<()>;
+    /// The client's pad `id` went away: unplug it.
+    fn remove(&mut self, id: u8);
+}
+
 /// The foreground app, for the key table's `Terminal` and `Class` conditions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Foreground {
@@ -282,6 +296,12 @@ pub trait Backend: Send + Sync {
     fn live_resize(&self) -> bool {
         true
     }
+    /// Whether a hidden cursor means a program wants the mouse to itself (a game), so the client is
+    /// asked to lock its pointer while it stays hidden (`policy::AutoLock`): where the capture reports the
+    /// cursor's visibility as the programs set it.
+    fn auto_pointer_lock(&self) -> bool {
+        false
+    }
     fn open_encoder(&self, cfg: &EncoderConfig) -> anyhow::Result<Box<dyn Encoder>>;
     fn input(&self) -> anyhow::Result<Box<dyn Input>>;
     fn audio(&self) -> anyhow::Result<Box<dyn AudioSource>>;
@@ -322,5 +342,10 @@ pub trait Backend: Send + Sync {
     /// installed or doesn't answer.
     fn virtual_display(&self) -> anyhow::Result<Arc<dyn crate::vdisplay::VirtualDisplay>> {
         anyhow::bail!("this computer has no virtual display driver")
+    }
+    /// Virtual game controllers, opened when a client's first pad state comes; an error
+    /// where the OS has none or the driver isn't there (`rumble` gets their rumble).
+    fn pads(&self, _rumble: RumbleSink) -> anyhow::Result<Box<dyn Pads>> {
+        anyhow::bail!("this host can't take game controllers")
     }
 }

@@ -2097,10 +2097,24 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamBar.qml" line="481"/>
+        <location filename="../../app/qml/StreamBar.qml" line="495"/>
+        <source>Game mode</source>
+        <translation>Spielmodus</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamBar.qml" line="240"/>
         <location filename="../../app/qml/StreamBar.qml" line="248"/>
         <source>Give the keyboard back with %1</source>
         <translation>Tastatur zurückgeben mit %1</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamBar.qml" line="490"/>
+        <location filename="../../app/qml/StreamBar.qml" line="502"/>
+        <source>Game mouse</source>
+        <translation>Maus für Spiele</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>
