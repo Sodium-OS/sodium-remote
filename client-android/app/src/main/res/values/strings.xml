@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- US English, the source. Most strings are the Mac app's, with its translations. -->
+<resources>
+    <string name="app_name" translatable="false">Sodium Remote</string>
+    <string name="computers">Computers</string>
+    <string name="no_computers">No computers yet</string>
+    <string name="pair_computer">Pair a computer</string>
+    <string name="pair_computer_menu">Pair a computer…</string>
+    <string name="pair_how">Choose Pair a device. It shows a 6-digit code for 5 minutes.</string>
+    <string name="no_pairing_open">No pairing code is open</string>
+    <string name="checking">Checking with the computer…</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="type_code">Type the 6-digit code that the computer shows.</string>
+    <string name="code_mismatch">That code didn’t match. Check the computer and try again.</string>
+    <string name="pairing_closed">The computer closed its pairing window. Make a new code there.</string>
+    <string name="too_many_codes">Too many wrong codes, so the computer withdrew it. Make a new code there.</string>
+    <string name="server_busy">The server is busy. Try again in a minute.</string>
+    <string name="is_paired">%1$s is paired</string>
+    <string name="add">Add</string>
+    <string name="cancel">Cancel</string>
+    <string name="try_again">Try again</string>
+    <string name="connect">Connect</string>
+    <string name="connecting_to">Connecting to %1$s…</string>
+    <string name="couldnt_connect">Couldn’t connect to %1$s</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="ended_at_computer">Ended at the computer</string>
+    <string name="online">Online</string>
+    <string name="offline">Offline</string>
+    <string name="asleep">Asleep</string>
+    <string name="isnt_online">%1$s isn’t online</string>
+    <string name="in_use_by_take_over">In use by %1$s. Take over?</string>
+    <string name="take_over">Take over</string>
+    <string name="forget_q">Forget %1$s?</string>
+    <string name="forget">Forget</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="settings">Settings</string>
+    <string name="server_settings">Server settings…</string>
+    <string name="server_link">Server link</string>
+    <string name="paste_link">Paste the link from the person who runs the server.</string>
+    <string name="not_a_link">That isn’t a Sodium Remote server link.</string>
+    <string name="only_trusted_server">Only add a server you trust. It can see which computers connect, and when.</string>
+    <string name="trust_certificate">Sodium Remote will trust this certificate for this server only.</string>
+    <string name="add_server">Add a server</string>
+    <string name="server_next_time">The new server is used when this session ends.</string>
+    <string name="no_server">No server</string>
+    <string name="token_expired">That enrollment token has expired. Ask the person who runs the server for a new one.</string>
+    <string name="token_invalid">That enrollment token isn’t valid. Check it with the person who runs the server.</string>
+    <string name="touch_trackpad">Trackpad</string>
+    <string name="touch_direct">Touch</string>
+</resources>

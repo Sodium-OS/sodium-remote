@@ -8,13 +8,13 @@
 #   build-android.sh jni <jniLibs dir>      on a machine with the NDK ($ANDROID_NDK_HOME): release
 #                                           libsodium_remote_android.so for arm64-v8a and x86_64
 #
-# The app (android/) runs `kotlin` and `jni` before Gradle builds it. The bindings come from the
+# The app (app/) runs `kotlin` and `jni` before Gradle builds it. The bindings come from the
 # compiled library's metadata, so they always match the Rust they were generated from.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 WS=$(cd "$HERE/.." && pwd)
 MANIFEST="$WS/Cargo.toml"
-# The oldest Android the app runs on (android/app/build.gradle.kts minSdk).
+# The oldest Android the app runs on (app/build.gradle.kts minSdk).
 API=29
 TARGETS=(aarch64-linux-android x86_64-linux-android)
 

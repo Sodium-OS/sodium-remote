@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<resources>
+    <string name="computers">コンピューター</string>
+    <string name="no_computers">コンピューターはまだありません</string>
+    <string name="pair_computer">コンピューターをペアリング</string>
+    <string name="pair_computer_menu">コンピューターをペアリング…</string>
+    <string name="pair_how">「デバイスをペアリング」を選びます。6 桁のコードが 5 分間表示されます。</string>
+    <string name="no_pairing_open">ペアリングコードは開いていません</string>
+    <string name="checking">コンピューターに確認しています…</string>
+    <string name="pairing_code">ペアリングコード</string>
+    <string name="type_code">コンピューターに表示されている 6 桁のコードを入力します。</string>
+    <string name="code_mismatch">コードが一致しませんでした。コンピューターを確認して、もう一度お試しください。</string>
+    <string name="pairing_closed">そのコンピューターのペアリングウインドウが閉じられました。相手側で新しいコードを作成してください。</string>
+    <string name="too_many_codes">間違ったコードが多すぎたため、コンピューター側でこのコードは無効になりました。そちらで新しいコードを作成してください。</string>
+    <string name="server_busy">サーバーがビジーです。1分後にもう一度お試しください。</string>
+    <string name="is_paired">%1$s をペアリングしました</string>
+    <string name="add">追加</string>
+    <string name="cancel">キャンセル</string>
+    <string name="try_again">もう一度試す</string>
+    <string name="connect">接続</string>
+    <string name="connecting_to">%1$s に接続中…</string>
+    <string name="couldnt_connect">%1$s に接続できませんでした</string>
+    <string name="reconnecting">再接続しています…</string>
+    <string name="disconnect">切断</string>
+    <string name="disconnected">切断されました</string>
+    <string name="ended_at_computer">コンピューター側で終了</string>
+    <string name="online">オンライン</string>
+    <string name="offline">オフライン</string>
+    <string name="asleep">スリープ中</string>
+    <string name="isnt_online">%1$s はオンラインではありません</string>
+    <string name="in_use_by_take_over">%1$s が使用中です。引き継ぎますか？</string>
+    <string name="take_over">引き継ぐ</string>
+    <string name="forget_q">%1$s を削除しますか？</string>
+    <string name="forget">削除</string>
+    <string name="keyboard">キーボード</string>
+    <string name="settings">設定</string>
+    <string name="server_settings">サーバーの設定…</string>
+    <string name="server_link">サーバーのリンク</string>
+    <string name="paste_link">サーバーの管理者から受け取ったリンクを貼り付けます。</string>
+    <string name="not_a_link">これは Sodium Remote のサーバーのリンクではありません。</string>
+    <string name="only_trusted_server">信頼できるサーバーだけを追加してください。サーバーには、どのコンピューターがいつ接続したかが分かります。</string>
+    <string name="trust_certificate">Sodium Remote はこのサーバーに対してのみ、この証明書を信頼します。</string>
+    <string name="add_server">サーバーを追加</string>
+    <string name="server_next_time">新しいサーバーは、このセッションが終わったときから使われます。</string>
+    <string name="no_server">サーバーなし</string>
+    <string name="token_expired">この登録トークンは期限切れです。サーバーの管理者に新しいトークンを依頼してください。</string>
+    <string name="token_invalid">この登録トークンは無効です。サーバーの管理者に確認してください。</string>
+    <string name="touch_trackpad">トラックパッド</string>
+    <string name="touch_direct">タッチ</string>
+</resources>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<resources>
+    <string name="computers">電腦</string>
+    <string name="no_computers">還沒有電腦</string>
+    <string name="pair_computer">配對電腦</string>
+    <string name="pair_computer_menu">配對電腦…</string>
+    <string name="pair_how">選擇「配對裝置」。它會顯示一組 6 位數的代碼，5 分鐘內有效。</string>
+    <string name="no_pairing_open">沒有開啟的配對代碼</string>
+    <string name="checking">正在向電腦核對…</string>
+    <string name="pairing_code">配對碼</string>
+    <string name="type_code">輸入電腦上顯示的 6 位數代碼。</string>
+    <string name="code_mismatch">代碼不符。請檢查電腦後再試一次。</string>
+    <string name="pairing_closed">那台電腦已關閉配對視窗。請在那裡重新產生代碼。</string>
+    <string name="too_many_codes">錯誤代碼次數過多，電腦已使該代碼失效。請在電腦上產生新代碼。</string>
+    <string name="server_busy">伺服器忙碌中。請一分鐘後再試。</string>
+    <string name="is_paired">已與 %1$s 配對</string>
+    <string name="add">新增</string>
+    <string name="cancel">取消</string>
+    <string name="try_again">重試</string>
+    <string name="connect">連線</string>
+    <string name="connecting_to">正在連線到 %1$s…</string>
+    <string name="couldnt_connect">無法連線到 %1$s</string>
+    <string name="reconnecting">正在重新連線…</string>
+    <string name="disconnect">中斷連線</string>
+    <string name="disconnected">已中斷連線</string>
+    <string name="ended_at_computer">已在電腦上結束</string>
+    <string name="online">線上</string>
+    <string name="offline">離線</string>
+    <string name="asleep">睡眠中</string>
+    <string name="isnt_online">%1$s 不在線上</string>
+    <string name="in_use_by_take_over">%1$s 正在使用。要接管嗎？</string>
+    <string name="take_over">接管</string>
+    <string name="forget_q">要忘記 %1$s 嗎？</string>
+    <string name="forget">忘記</string>
+    <string name="keyboard">鍵盤</string>
+    <string name="settings">設定</string>
+    <string name="server_settings">伺服器設定…</string>
+    <string name="server_link">伺服器連結</string>
+    <string name="paste_link">貼上伺服器管理者提供的連結。</string>
+    <string name="not_a_link">這不是 Sodium Remote 的伺服器連結。</string>
+    <string name="only_trusted_server">只新增你信任的伺服器。它能看到哪些電腦在何時連線。</string>
+    <string name="trust_certificate">Sodium Remote 只會對這台伺服器信任此憑證。</string>
+    <string name="add_server">新增伺服器</string>
+    <string name="server_next_time">新伺服器將在此工作階段結束後使用。</string>
+    <string name="no_server">無伺服器</string>
+    <string name="token_expired">該註冊權杖已過期。請向伺服器管理者索取新的權杖。</string>
+    <string name="token_invalid">該註冊權杖無效。請向伺服器管理者確認。</string>
+    <string name="touch_trackpad">觸控板</string>
+    <string name="touch_direct">觸控</string>
+</resources>

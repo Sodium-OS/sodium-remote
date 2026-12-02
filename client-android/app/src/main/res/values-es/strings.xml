@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<resources>
+    <string name="computers">Equipos</string>
+    <string name="no_computers">Aún no hay equipos</string>
+    <string name="pair_computer">Vincular un equipo</string>
+    <string name="pair_computer_menu">Vincular un equipo…</string>
+    <string name="pair_how">Elige «Vincular un dispositivo». Muestra un código de 6 dígitos durante 5 minutos.</string>
+    <string name="no_pairing_open">No hay ningún código de vinculación abierto</string>
+    <string name="checking">Comprobando con el equipo…</string>
+    <string name="pairing_code">Código de vinculación</string>
+    <string name="type_code">Escribe el código de 6 dígitos que muestra el equipo.</string>
+    <string name="code_mismatch">El código no coincide. Comprueba el equipo y vuelve a intentarlo.</string>
+    <string name="pairing_closed">El equipo ha cerrado su ventana de vinculación. Crea allí un código nuevo.</string>
+    <string name="too_many_codes">Se introdujeron demasiados códigos erróneos y el equipo retiró este. Genera un código nuevo allí.</string>
+    <string name="server_busy">El servidor está ocupado. Inténtalo de nuevo en un minuto.</string>
+    <string name="is_paired">%1$s está vinculado</string>
+    <string name="add">Añadir</string>
+    <string name="cancel">Cancelar</string>
+    <string name="try_again">Reintentar</string>
+    <string name="connect">Conectar</string>
+    <string name="connecting_to">Conectando con %1$s…</string>
+    <string name="couldnt_connect">No se pudo conectar con %1$s</string>
+    <string name="reconnecting">Reconectando…</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="disconnected">Desconectado</string>
+    <string name="ended_at_computer">Terminada en el equipo</string>
+    <string name="online">En línea</string>
+    <string name="offline">Sin conexión</string>
+    <string name="asleep">En reposo</string>
+    <string name="isnt_online">%1$s no está en línea</string>
+    <string name="in_use_by_take_over">En uso por %1$s. ¿Tomar el control?</string>
+    <string name="take_over">Tomar el control</string>
+    <string name="forget_q">¿Olvidar %1$s?</string>
+    <string name="forget">Olvidar</string>
+    <string name="keyboard">Teclado</string>
+    <string name="settings">Ajustes</string>
+    <string name="server_settings">Ajustes del servidor…</string>
+    <string name="server_link">Enlace del servidor</string>
+    <string name="paste_link">Pega el enlace que te dio la persona que administra el servidor.</string>
+    <string name="not_a_link">Ese no es un enlace de servidor de Sodium Remote.</string>
+    <string name="only_trusted_server">Añade solo servidores de confianza. Puede ver qué equipos se conectan y cuándo.</string>
+    <string name="trust_certificate">Sodium Remote confiará en este certificado solo para este servidor.</string>
+    <string name="add_server">Añadir un servidor</string>
+    <string name="server_next_time">El nuevo servidor se usará cuando termine esta sesión.</string>
+    <string name="no_server">Sin servidor</string>
+    <string name="token_expired">Ese token de registro ha caducado. Pide uno nuevo a la persona que administra el servidor.</string>
+    <string name="token_invalid">Ese token de registro no es válido. Consúltalo con la persona que administra el servidor.</string>
+    <string name="touch_trackpad">Trackpad</string>
+    <string name="touch_direct">Táctil</string>
+</resources>
