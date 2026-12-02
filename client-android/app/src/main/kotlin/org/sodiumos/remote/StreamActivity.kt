@@ -86,7 +86,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             setTextColor(Color.WHITE)
             textSize = 18f
             gravity = Gravity.CENTER
-            text = getString(R.string.connecting_to, hostName)
+            text = getString(R.string.connecting_to_card, hostName)
         }
         val menu = ImageButton(this).apply {
             setImageResource(android.R.drawable.ic_menu_more)
@@ -165,7 +165,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
 
     private fun connect(takeover: Boolean) {
         val c = core ?: return
-        status.text = getString(R.string.connecting_to, hostName)
+        status.text = getString(R.string.connecting_to_card, hostName)
         status.visibility = View.VISIBLE
         val hello = hello()
         scope.launch {
