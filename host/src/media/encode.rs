@@ -37,6 +37,8 @@ pub(crate) enum ToEnc {
     Hint(Hint),
     PredictFrom(u64),
     Keyframe,
+    /// Game mode (`Msg::GameMode`): no refinement frames, and none folded into captures.
+    Game(bool),
     Stop,
 }
 
@@ -199,6 +201,8 @@ struct State {
     dumped_seq: Option<u64>,
     /// (bitstream ready, bytes) of the last frames, for the interval's refinement budget.
     sent: VecDeque<(u64, usize)>,
+    /// Game mode: no refinement, so the link carries only fresh frames.
+    game: bool,
 }
 
 pub(super) fn run(cfg: MediaConfig, shared: Arc<Shared>, rx: Receiver<ToEnc>, sink: EventSink, ready: SyncSender<Result<()>>) {
@@ -269,6 +273,7 @@ impl State {
             dump: None,
             dumped_seq: None,
             sent: VecDeque::new(),
+            game: false,
         })
     }
 
@@ -310,13 +315,18 @@ impl State {
         }
     }
 
+    /// Build-to-lossless refinement: on unless the configuration turned it off or the client is in game mode.
+    fn refining(&self) -> bool {
+        self.cfg.refinement && !self.game
+    }
+
     /// When the loop must act without a message: now for a pending capture, else the
     /// next refinement (at most one refinement frame per half frame interval).
     fn deadline(&self) -> Option<u64> {
         if !self.pending.is_empty() {
             return Some(0);
         }
-        if !self.cfg.refinement || self.cur_slot.is_none() {
+        if !self.refining() || self.cur_slot.is_none() {
             return None;
         }
         let e = self.enc.as_ref()?;
@@ -341,6 +351,7 @@ impl State {
             ToEnc::Hint(h) => self.on_hint(h),
             ToEnc::PredictFrom(pts) => self.predict_from(pts)?,
             ToEnc::Keyframe => self.force_idr = true,
+            ToEnc::Game(on) => self.game = on,
             ToEnc::Stop => return Ok(false),
         }
         Ok(true)
@@ -691,7 +702,7 @@ impl State {
             rate::max_qp(e.last.as_ref(), e.held != 0, changed, now, self.interval_ns, &plan, self.cfg.fps, e.qp_scale)
         };
         self.apply_plan(plan, max_qp)?;
-        let fold = class == FrameClass::Passive && self.cfg.refinement && !idr;
+        let fold = class == FrameClass::Passive && self.refining() && !idr;
         let rc = self.refine_cfg(!idr && !ir && self.ir_left == 0, rate_in.user_cap);
         let pick = if fold { self.pick(&rate_in) } else { None };
         let e = self.enc.as_mut().unwrap();
