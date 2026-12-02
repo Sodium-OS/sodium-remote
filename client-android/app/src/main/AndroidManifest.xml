@@ -48,8 +48,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="false"
             android:resizeableActivity="true"
-            android:screenOrientation="sensorLandscape"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
-            android:windowSoftInputMode="adjustNothing|stateHidden" />
+            android:theme="@style/Theme.Sodium.Stream"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
     </application>
 </manifest>

@@ -3,12 +3,14 @@
 package org.sodiumos.remote
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
@@ -21,8 +23,8 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.PopupMenu
-import android.widget.TextView
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -44,17 +46,21 @@ import org.sodiumos.remote.core.UiSize
 import org.sodiumos.remote.core.protocolVersion
 
 /**
- * The stream: full screen, the decoder drawing straight into the `SurfaceView` (no copy, no
- * drawing by the app), touch and keys to the computer.
+ * The stream: the decoder drawing straight into the `SurfaceView` (no copy, no drawing by the app), touch and keys to
+ * the computer. Either way up: the picture is fitted with its shape kept, clear of the camera cutout and above the
+ * on-screen keyboard, with the letterbox colour round it. The Mac's and the iOS app's cards say what's happening.
  */
 class StreamActivity : Activity(), SurfaceHolder.Callback {
     private val scope = MainScope()
+    private val main = Handler(Looper.getMainLooper())
     private lateinit var app: App
+    private lateinit var kit: Kit
     private lateinit var hostId: String
     private lateinit var hostName: String
     private lateinit var root: FrameLayout
     private lateinit var surface: SurfaceView
-    private lateinit var status: TextView
+    private lateinit var overlay: StreamOverlay
+    private lateinit var menuButton: ImageButton
     private lateinit var keys: KeyInput
     private lateinit var touch: TouchInput
 
@@ -62,19 +68,25 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private var video: AndroidVideo? = null
     private var codec: Codec? = null
     private var format: StreamFormat? = null
+    private var insets = Insets(Rect(), Rect(), 0)
     private var liveResize = false
+    private var connecting = false
     private var connected = false
     private var everConnected = false
+    /** The app stopped the session itself (a card is up, or it's leaving): its Disconnected is no news. */
     private var ended = false
+    private var sentDisplay: ClientDisplay? = null
     private val onEvent: (RemoteEvent) -> Unit = { handle(it) }
+    private val showConnecting = Runnable { if (!connected && !ended) show(StreamCard.Connecting) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = App.of(this)
+        kit = Kit(this)
         hostId = intent.getStringExtra(EXTRA_ID) ?: return finish()
         hostName = intent.getStringExtra(EXTRA_NAME) ?: ""
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        window.edgeToEdge()
 
         touch = TouchInput(::send).apply { mode = app.prefs.touchMode }
         keys = KeyInput(this, ::send)
@@ -82,77 +94,97 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             holder.addCallback(this@StreamActivity)
             setOnGenericMotionListener { _, e -> touch.onGenericMotion(e) }
         }
-        status = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            gravity = Gravity.CENTER
-            text = getString(R.string.connecting_to_card, hostName)
-        }
-        val menu = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_more)
-            setBackgroundColor(Color.TRANSPARENT)
-            alpha = 0.6f
-            contentDescription = getString(R.string.settings)
+        menuButton = ImageButton(this).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = getString(R.string.more_for, hostName)
+            tooltipText = contentDescription
             setOnClickListener { showMenu(it) }
+            visibility = View.GONE
+        }
+        overlay = StreamOverlay(this, hostName).apply {
+            close = { leave() }
+            retry = { retry(false) }
+            takeOver = { retry(true) }
         }
         root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
             addView(keys, FrameLayout.LayoutParams(1, 1))
-            addView(surface, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-            addView(status, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            addView(menu, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+            addView(surface, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(menuButton, FrameLayout.LayoutParams(kit.dp(44), kit.dp(44), Gravity.TOP or Gravity.END))
+            addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
-                if (r - l != or_ - ol || b - t != ob - ot) {
-                    fit()
-                    if (connected && liveResize) core?.sendControl(Msg.Resize(display()))
-                }
+                if (r - l != or_ - ol || b - t != ob - ot) layoutChanged()
+            }
+            onInsets {
+                insets = it
+                layoutChanged()
             }
         }
+        style()
         setContentView(root)
         hideSystemBars()
 
         app.listen(onEvent)
         app.withCore { c ->
             core = c
-            startIfReady()
+            startVideo()
         }
     }
 
     override fun onDestroy() {
         app.unlisten(onEvent)
+        main.removeCallbacks(showConnecting)
         stopVideo()
         if (!ended) core?.disconnect()
         scope.cancel()
         super.onDestroy()
     }
 
+    /** Turning the device and dark mode don't restart the stream: the colours and the layout follow. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        style()
+        overlay.restyle()
+        layoutChanged()
+    }
+
+    private fun style() {
+        root.setBackgroundColor(kit.color(R.color.letterbox))
+        // The Mac's HUD button: a small glass capsule over the picture.
+        menuButton.background = kit.pressable(kit.round(R.color.hud_glass, 22, R.color.glass_border), 22)
+        menuButton.setImageDrawable(getDrawable(R.drawable.ic_more)!!.mutate().also { it.setTint(kit.color(R.color.icon)) })
+    }
+
     // MARK: the surface
 
-    override fun surfaceCreated(holder: SurfaceHolder) = startIfReady()
+    override fun surfaceCreated(holder: SurfaceHolder) = startVideo()
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
     /** The decoder must be done with the surface before this returns. */
     override fun surfaceDestroyed(holder: SurfaceHolder) = stopVideo()
 
-    private fun startIfReady() {
+    /** The decoder on the surface, once both are there; the first time, the session too. */
+    private fun startVideo() {
         val c = core ?: return
-        if (video != null || !surface.holder.surface.isValid) return
-        val w = NativeBridge.windowFromSurface(surface.holder.surface)
-        if (w == 0L) return
-        video = try {
-            AndroidVideo(c, w.toULong(), Decoders.picks)
-        } catch (e: RemoteException) {
-            Log.e(App.TAG, "no video path", e)
-            return
+        if (video == null) {
+            if (!surface.holder.surface.isValid) return
+            val w = NativeBridge.windowFromSurface(surface.holder.surface)
+            if (w == 0L) return
+            video = try {
+                AndroidVideo(c, w.toULong(), Decoders.picks)
+            } catch (e: RemoteException) {
+                Log.e(App.TAG, "no video path", e)
+                stop(StreamCard.Ended(getString(R.string.cant_show_stream), null, getString(R.string.try_again)))
+                return
+            }
+            codec?.let { video?.setCodec(it) }
+            if (connected) {
+                // A new surface after the app was away: the new decoder starts on a keyframe.
+                c.sendControl(Msg.KeyframeRequest)
+                return
+            }
         }
-        codec?.let { video?.setCodec(it) }
-        if (connected) {
-            // A new surface after the app was away: the new decoder starts on a keyframe.
-            c.sendControl(Msg.KeyframeRequest)
-        } else if (!everConnected) {
-            connect(false)
-        }
+        if (!everConnected && !connecting && !ended) connect(false)
     }
 
     private fun stopVideo() {
@@ -165,31 +197,71 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
 
     private fun connect(takeover: Boolean) {
         val c = core ?: return
-        status.text = getString(R.string.connecting_to_card, hostName)
-        status.visibility = View.VISIBLE
+        connecting = true
+        // The card only if it takes a while: on the same network the picture is usually there first.
+        main.removeCallbacks(showConnecting)
+        main.postDelayed(showConnecting, 600)
         val hello = hello()
+        sentDisplay = hello.display
         scope.launch {
             try {
                 c.connect(hostId, hello, takeover)
+                connecting = false
             } catch (e: RemoteException) {
-                failed(e)
+                connecting = false
+                connectFailed(e)
             }
         }
     }
 
-    private fun failed(e: RemoteException) {
+    private fun connectFailed(e: RemoteException) {
+        if (ended) return
         Log.i(App.TAG, "couldn't connect: $e")
-        when (e) {
-            is RemoteException.Busy -> AlertDialog.Builder(this)
-                .setMessage(getString(R.string.in_use_by_take_over, e.by))
-                .setPositiveButton(R.string.take_over) { _, _ -> connect(true) }
-                .setNegativeButton(R.string.cancel) { _, _ -> finish() }
-                .setOnCancelListener { finish() }
-                .show()
-            is RemoteException.Offline -> end(getString(R.string.isnt_online, hostName))
-            else -> end(getString(R.string.couldnt_connect, hostName))
-        }
+        val title = getString(R.string.couldnt_connect, hostName)
+        stop(
+            when (e) {
+                is RemoteException.Busy -> StreamCard.AskTakeover(e.by)
+                is RemoteException.Offline -> StreamCard.Offline
+                is RemoteException.Failed -> StreamCard.Ended(title, e.detail, getString(R.string.try_again))
+                else -> StreamCard.Ended(title, null, getString(R.string.try_again))
+            }
+        )
     }
+
+    /** The session ends here and the card says why; the decoder stays for a retry. */
+    private fun stop(card: StreamCard) {
+        // Nothing left held down on the computer.
+        send(InputEvent.ReleaseAll)
+        ended = true
+        if (connected || connecting) core?.disconnect()
+        connected = false
+        keys.hideKeyboard()
+        show(card)
+    }
+
+    private fun show(card: StreamCard?) {
+        main.removeCallbacks(showConnecting)
+        overlay.card = card
+        updateMenu()
+    }
+
+    /** The menu button only over the picture, not under a card. */
+    private fun updateMenu() {
+        menuButton.visibility = if (overlay.card == null && connected) View.VISIBLE else View.GONE
+    }
+
+    /** A card's Try now, Reconnect or Take over: a new session on the same screen. */
+    private fun retry(takeover: Boolean) {
+        if (!ended) core?.disconnect()
+        ended = false
+        connected = false
+        show(null)
+        if (video == null) startVideo()
+        if (video != null) connect(takeover)
+    }
+
+    /** Close or Disconnect: back to the list (leaving ends the session, in onDestroy). */
+    private fun leave() = finish()
 
     private fun hello(): Hello {
         // What the phone decodes in hardware; the codec choice stays the computer's (Auto).
@@ -213,14 +285,18 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         )
     }
 
-    /** The stream the phone asks for: its whole screen, in pixels. */
+    /**
+     * The stream the phone asks for: its screen in pixels, either way up, less the camera cutout. Not less the
+     * keyboard: the computer's desktop shouldn't change shape each time it comes up.
+     */
     private fun display(): ClientDisplay {
         // Android 10 has no WindowMetrics: the display's real size is the same thing here.
         @Suppress("DEPRECATION")
         val screen = windowManager.defaultDisplay
         val real = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") screen.getRealMetrics(it) }
-        val w = if (root.width > 0) root.width else real.widthPixels
-        val h = if (root.height > 0) root.height else real.heightPixels
+        val cut = insets.cutout
+        val w = (if (root.width > 0) root.width else real.widthPixels) - cut.left - cut.right
+        val h = (if (root.height > 0) root.height else real.heightPixels) - cut.top - cut.bottom
         val density = resources.displayMetrics.density
         return ClientDisplay(
             width = w.coerceAtLeast(64).toUInt(),
@@ -235,33 +311,70 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
         )
     }
 
+    /** The screen turned, the keyboard came or went, or the window changed size. */
+    private fun layoutChanged() {
+        fit()
+        val lp = menuButton.layoutParams as FrameLayout.LayoutParams
+        lp.topMargin = kit.dp(8) + insets.cutout.top
+        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        lp.marginEnd = kit.dp(8) + if (rtl) insets.cutout.left else insets.cutout.right
+        menuButton.layoutParams = lp
+        if (connected && liveResize) {
+            val d = display()
+            if (d != sentDisplay) {
+                sentDisplay = d
+                core?.sendControl(Msg.Resize(d))
+            }
+        }
+    }
+
     // MARK: events
 
     private fun handle(e: RemoteEvent) {
         when (e) {
             is RemoteEvent.Connected -> {
+                if (ended) return
                 if (everConnected) video?.reconnected()
                 connected = true
                 everConnected = true
+                updateMenu()
             }
-            is RemoteEvent.Control -> onControl(e.msg)
+            is RemoteEvent.Control -> if (!ended) onControl(e.msg)
             is RemoteEvent.Reconnecting -> {
+                if (ended) return
                 connected = false
-                status.text = getString(R.string.reconnecting)
-                status.visibility = View.VISIBLE
+                show(StreamCard.Connecting)
             }
             is RemoteEvent.Disconnected -> {
+                if (ended) return
                 connected = false
-                end(
-                    when (e.reason) {
-                        is DisconnectReason.EndedAtComputer -> getString(R.string.ended_at_computer)
-                        is DisconnectReason.User -> return finish()
-                        else -> getString(R.string.disconnected)
-                    }
-                )
+                onDisconnected(e.reason)
             }
             else -> {}
         }
+    }
+
+    /** The Mac's end cards (client-mac Remote/Support.swift), in the words that don't name a Mac, as on iOS. */
+    private fun onDisconnected(r: DisconnectReason) {
+        val reconnect = getString(R.string.reconnect)
+        val disconnected = getString(R.string.disconnected)
+        stop(
+            when (r) {
+                is DisconnectReason.User -> return finish()
+                is DisconnectReason.HoldExpired -> StreamCard.Ended(disconnected, getString(R.string.hold_ended, hostName), reconnect)
+                is DisconnectReason.HostShutdown -> StreamCard.Ended(disconnected, getString(R.string.remote_stopped, hostName), reconnect)
+                is DisconnectReason.HostSleeping -> StreamCard.Ended(getString(R.string.went_to_sleep, hostName), null, reconnect)
+                is DisconnectReason.EndedAtComputer ->
+                    StreamCard.Ended(getString(R.string.ended_at_computer), getString(R.string.typed_password, hostName), reconnect)
+                is DisconnectReason.HostLocked ->
+                    StreamCard.Ended(getString(R.string.is_locked, hostName), getString(R.string.unlock_then), reconnect)
+                is DisconnectReason.Error -> StreamCard.Ended(disconnected, r.v1, reconnect)
+                is DisconnectReason.TakenOver -> StreamCard.TakenOver(r.by)
+                is DisconnectReason.ControlOff -> StreamCard.Ended(getString(R.string.not_allowing_control, hostName),
+                    getString(R.string.allow_control), getString(R.string.try_again))
+                else -> StreamCard.Ended(disconnected, null, reconnect)
+            }
+        )
     }
 
     private fun onControl(m: Msg) {
@@ -269,7 +382,9 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
             is Msg.Welcome -> {
                 liveResize = m.v1.liveResize
                 setFormat(m.v1.format)
-                status.visibility = View.GONE
+                show(null)
+                // The screen may have turned while the computer answered.
+                layoutChanged()
             }
             is Msg.Format -> setFormat(m.v1)
             else -> {}
@@ -284,31 +399,31 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     }
 
     /**
-     * The surface at the stream's aspect, centred: the decoder scales to the surface, so this is
-     * what keeps the picture from stretching (bars where the computer's display has another shape).
+     * The surface at the stream's aspect, centred in what's clear of the cutout and the keyboard: the decoder scales
+     * to the surface, so this is what keeps the picture from stretching (bars where the computer's display has
+     * another shape).
      */
     private fun fit() {
         val f = format ?: return
-        val rw = root.width
-        val rh = root.height
-        if (rw == 0 || rh == 0 || f.width == 0u || f.height == 0u) return
+        val cut = insets.cutout
+        val left = cut.left
+        val top = cut.top
+        val aw = root.width - cut.left - cut.right
+        val ah = root.height - cut.top - maxOf(cut.bottom, insets.ime)
+        if (aw <= 0 || ah <= 0 || f.width == 0u || f.height == 0u) return
         val sw = f.width.toDouble()
         val sh = f.height.toDouble()
-        val k = minOf(rw / sw, rh / sh)
+        val k = minOf(aw / sw, ah / sh)
+        val w = (sw * k).toInt()
+        val h = (sh * k).toInt()
         val lp = surface.layoutParams as FrameLayout.LayoutParams
-        lp.width = (sw * k).toInt()
-        lp.height = (sh * k).toInt()
-        lp.gravity = Gravity.CENTER
+        lp.width = w
+        lp.height = h
+        lp.gravity = Gravity.TOP or Gravity.LEFT
+        lp.leftMargin = left + (aw - w) / 2
+        lp.topMargin = top + (ah - h) / 2
         surface.layoutParams = lp
         touch.scale = 1.0 / k
-    }
-
-    private fun end(message: String) {
-        ended = true
-        stopVideo()
-        status.text = message
-        status.visibility = View.VISIBLE
-        status.setOnClickListener { finish() }
     }
 
     // MARK: input
@@ -318,10 +433,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        // Menu button and the end card take their taps; everything else is the computer's.
-        if (ended || !connected) return super.dispatchTouchEvent(e)
-        val menuHit = root.getChildAt(3).let { e.x >= it.left && e.x < it.right && e.y >= it.top && e.y < it.bottom }
-        if (menuHit) return super.dispatchTouchEvent(e)
+        // The menu button and a card take their taps; everything else is the computer's.
+        if (ended || !connected || overlay.card != null) return super.dispatchTouchEvent(e)
+        val hit = Rect().also { menuButton.getHitRect(it) }
+        if (menuButton.visibility == View.VISIBLE && hit.contains(e.x.toInt(), e.y.toInt())) return super.dispatchTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             // Each move as it happens, not batched to the next frame.
             surface.requestUnbufferedDispatch(e)
@@ -347,18 +462,20 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun showMenu(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 1, 0, R.string.keyboard)
+        PopupMenu(this, anchor, Gravity.END).apply {
+            setForceShowIcon(true)
+            fun icon(id: Int, tint: Int = R.color.icon) = getDrawable(id)!!.mutate().also { it.setTint(kit.color(tint)) }
+            menu.add(0, 1, 0, R.string.keyboard).setIcon(icon(R.drawable.ic_keyboard))
             menu.add(1, 2, 1, R.string.touch_trackpad).isChecked = touch.mode == TouchInput.Mode.Trackpad
             menu.add(1, 3, 2, R.string.touch_direct).isChecked = touch.mode == TouchInput.Mode.Direct
             menu.setGroupCheckable(1, true, true)
-            menu.add(2, 4, 3, R.string.disconnect)
+            menu.add(2, 4, 3, R.string.disconnect).setIcon(icon(R.drawable.ic_close, R.color.danger))
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     1 -> keys.showKeyboard()
                     2 -> setMode(TouchInput.Mode.Trackpad)
                     3 -> setMode(TouchInput.Mode.Direct)
-                    4 -> finish()
+                    4 -> leave()
                 }
                 true
             }
