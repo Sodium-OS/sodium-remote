@@ -59,6 +59,8 @@ pub struct Options {
     pub signals: bool,
     /// `{session}-frames.csv`: one row per frame. Off in the app, where a session can run for hours.
     pub frame_csv: bool,
+    /// Game mode (`Msg::GameMode`) from the start; the app can change it later (`App::set_game`).
+    pub game_mode: bool,
 }
 
 /// The codec setting: Automatic lets the host pick among what the client decodes.
@@ -450,6 +452,10 @@ async fn session(
                     if !rules.is_empty() {
                         app.send_msg(Msg::KeyTable(rules));
                     }
+                    // Game mode is said again on every connection (the host forgets it); off needs no word.
+                    if app.game() {
+                        app.send_msg(Msg::GameMode(true));
+                    }
                     *app.host.lock().unwrap() = Some(w.clone());
                     platform.on_status(crate::SessionStatus::Welcome(Box::new(w.clone())));
                     let s = StreamInfo::from(&w.format);
@@ -473,6 +479,7 @@ async fn session(
                     to_win(WinMsg::Stream(s));
                 }
                 Msg::PointerLock(l) => to_win(WinMsg::PointerLock(l)),
+                Msg::PadRumble { id, low, high } => app.pads.rumble(id, low, high),
                 Msg::Stats(s) => {
                     if let Some(h) = s.host {
                         app.stats.on_host_stats(h);
@@ -743,6 +750,7 @@ pub fn run(o: Options, platform: Arc<dyn Platform>) -> Result<i32> {
         None => None,
     };
     let app = Arc::new(App::new(client.clone(), clock, stats, click, input_log, platform.waker(), platform.clipboard()));
+    app.game.store(o.game_mode, std::sync::atomic::Ordering::Relaxed);
     {
         // What this machine decodes, probed (never assumed), then the codec choice.
         let mut d = crate::decode::probe_support(o.decoder);

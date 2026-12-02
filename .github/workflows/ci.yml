@@ -2,11 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Ning Bao
 #
 # Continuous integration (docs/releasing.md, docs/building/*.md). Jobs:
-#   linux    an Arch Linux container (Qt 6.12, current FFmpeg and PipeWire): the Rust workspace, cargo-deny, REUSE and SPDX
-#            headers, the translation checks, the Qt app and its offscreen smoke test, the Linux-only crates.
+#   checks   REUSE and SPDX headers and the translation checks, on every change.
+#   linux    an Arch Linux container (Qt 6.12, current FFmpeg and PipeWire): the Rust workspace, cargo-deny, the Qt app and its
+#            offscreen smoke test, the Linux-only crates.
 #   windows  the mingw-w64 cross build of the engine and the Qt app, then the "no msvcrt" gate. Heavy: FFmpeg, ICU and Qt are
 #            built once and cached by the hash of their build scripts.
 #   macos    manual only.
+# On a pull request, linux, windows and arch-package run only when its changes can affect them (tools/ci-changes.sh); on main
+# and manual runs they always run.
 # Actions are pinned to full commit SHAs; the version is in the comment.
 name: CI
 
@@ -28,8 +31,54 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.areas.outputs.linux }}
+      windows: ${{ steps.areas.outputs.windows }}
+      arch: ${{ steps.areas.outputs.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The jobs these changes can affect
+        id: areas
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$BASE" ]; then tools/ci-changes.sh "$BASE" "$HEAD"; else printf 'linux=true\nwindows=true\narch=true\n'; fi \
+            | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks (REUSE, SPDX, translations)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - name: Install the tools
+        run: pacman -Syu --noconfirm --needed git python reuse qt6-tools
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: REUSE
+        run: reuse lint
+      - name: SPDX headers
+        run: python3 tools/spdx-headers.py --check
+      - name: Translations
+        run: |
+          i18n/i18n.sh check --strict
+          i18n/i18n.sh release --strict
+
   linux:
     name: Linux (Arch)
+    needs: changes
+    if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 60
@@ -39,7 +88,7 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel git rustup cmake ninja pkgconf python \
             ffmpeg ffnvcodec-headers openh264 opus pipewire wayland libglvnd libxkbcommon icu \
             qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools qt6-wayland \
-            cage dbus mesa fcitx5 reuse cargo-deny
+            cage dbus mesa fcitx5 cargo-deny
           rustup default stable
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,14 +123,6 @@ jobs:
 
       - name: Licenses and advisories (cargo-deny)
         run: cargo deny --locked check
-      - name: REUSE
-        run: reuse lint
-      - name: SPDX headers
-        run: python3 tools/spdx-headers.py --check
-      - name: Translations
-        run: |
-          i18n/i18n.sh check --strict
-          i18n/i18n.sh release --strict
 
       - name: Build the Qt app
         run: |
@@ -107,6 +148,8 @@ jobs:
 
   windows:
     name: Windows (mingw-w64 cross build)
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 360
@@ -206,6 +249,8 @@ jobs:
   # FFmpeg and the rest, the app's tests in check(), the three packages split out. Nothing is installed or uploaded.
   arch-package:
     name: Arch package
+    needs: changes
+    if: needs.changes.outputs.arch == 'true'
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 60
@@ -258,7 +303,7 @@ jobs:
       - name: Rust target
         run: |
           rustup default stable
-          rustup target add aarch64-apple-darwin
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Every string in all ten languages
         run: python3 client-mac/Tools/check-xcstrings-languages.py client-mac/App/Localizable.xcstrings
       # build-app.sh: host-desktop/build-swift.sh mac (libremote_ffi.a and the UniFFI Swift bindings), swift build, the app

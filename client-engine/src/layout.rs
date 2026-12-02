@@ -47,6 +47,13 @@ pub fn to_stream(p: Placement, stream: (u32, u32), bx: f64, by: f64) -> (f64, f6
     (x, y)
 }
 
+/// A point in stream pixels as buffer pixels (where the host's cursor is drawn, and where the
+/// local pointer goes back to when a lock ends).
+pub fn from_stream(p: Placement, stream: (u32, u32), sx: f64, sy: f64) -> (f64, f64) {
+    let (sw, sh) = (stream.0.max(1) as f64, stream.1.max(1) as f64);
+    (p.x + sx * (p.w / sw), p.y + sy * (p.h / sh))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,6 +69,8 @@ mod tests {
         assert_eq!(to_stream(p, (2232, 1344), 0.0, 1.0), (0.0, 0.0));
         assert_eq!(to_stream(p, (2232, 1344), 2236.0, 700.0), (2231.0, 698.0));
         assert_eq!(to_stream(p, (2232, 1344), 1000.0, 1348.0), (998.0, 1343.0));
+        // And back.
+        assert_eq!(from_stream(p, (2232, 1344), 100.5, 50.0), (102.5, 52.0));
         // The band limit: 64 px is still 1:1, 65 is fitted.
         assert_eq!(place((2296, 1408), (2232, 1344)).w, 2232.0);
         assert!(place((2297, 1409), (2232, 1344)).w > 2232.0);

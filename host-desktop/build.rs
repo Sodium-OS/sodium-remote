@@ -10,7 +10,8 @@
 // - macOS: only csrc/hd_opus.c. The encoder is VideoToolbox (src/mac/vt.rs), so there is
 //   no FFmpeg or OpenH264, and the Mac has no pkg-config: Opus is the static library that
 //   `host-desktop/build-opus-mac.sh` installs under `$SODIUM_REMOTE_OPUS` (default
-//   remote/build/mac-deps/opus). Off the Mac (`cargo check --target
+//   remote/build/mac-deps/opus) for Apple silicon and `$SODIUM_REMOTE_OPUS_X86_64` (default
+//   remote/build/mac-deps/opus-x86_64) for Intel. Off the Mac (`cargo check --target
 //   aarch64-apple-darwin` on Linux, see build-swift.sh) the library is absent and
 //   nothing is linked: a check never links.
 use std::path::PathBuf;
@@ -77,13 +78,18 @@ fn main() {
     }
 }
 
-/// macOS: Opus only, static, from `$SODIUM_REMOTE_OPUS` (build-opus-mac.sh's prefix).
+/// macOS: Opus only, static, from build-opus-mac.sh's prefix for the target's architecture
+/// (`$SODIUM_REMOTE_OPUS` for Apple silicon, `$SODIUM_REMOTE_OPUS_X86_64` for Intel).
 fn mac() {
-    println!("cargo:rerun-if-env-changed=SODIUM_REMOTE_OPUS");
+    let intel = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "x86_64");
+    let (var, dir) = if intel {
+        ("SODIUM_REMOTE_OPUS_X86_64", "../build/mac-deps/opus-x86_64")
+    } else {
+        ("SODIUM_REMOTE_OPUS", "../build/mac-deps/opus")
+    };
+    println!("cargo:rerun-if-env-changed={var}");
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let prefix = std::env::var_os("SODIUM_REMOTE_OPUS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("../build/mac-deps/opus"));
+    let prefix = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| manifest.join(dir));
     let mut b = cc::Build::new();
     b.file("csrc/hd_opus.c").include(prefix.join("include")).include(prefix.join("include/opus"));
     b.compile("hd_opus");

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- The app's colours, dark: the same tokens' dark values. -->
+<resources>
+    <color name="text">#F2F3F6</color>
+    <color name="text2">#B8BDC9</color>
+    <color name="text3">#9EA4B2</color>
+    <color name="icon">#E4E7EE</color>
+    <color name="ground">#0E1018</color>
+    <color name="hair">#12FFFFFF</color>
+    <color name="hair2">#0FFFFFFF</color>
+    <color name="raised">#12FFFFFF</color>
+    <color name="raised2">#0DFFFFFF</color>
+    <color name="pressed">#33FFFFFF</color>
+    <color name="input">#12FFFFFF</color>
+    <color name="btn2">#1AFFFFFF</color>
+    <color name="sheet_glass">#CC1A1C26</color>
+    <color name="toast_glass">#D61A1C26</color>
+    <color name="hud_glass">#BD0E0F16</color>
+    <color name="dialog_bg">#F720222E</color>
+    <color name="glass_border">#1AFFFFFF</color>
+    <color name="scrim">#80080910</color>
+    <color name="stream_dim">#9E080910</color>
+    <color name="letterbox">#07080C</color>
+    <color name="shadow">#73000000</color>
+    <color name="success">#8EE0B6</color>
+    <color name="success_bg">#248EE0B6</color>
+    <color name="warning">#FFC79E</color>
+    <color name="warning_bg">#24FFC79E</color>
+    <color name="danger">#F28F8F</color>
+    <color name="danger_bg">#29F28F8F</color>
+    <color name="danger_fg">#F7A8A8</color>
+    <color name="accent">#9AA8FF</color>
+    <color name="accent_ink">#9AA8FF</color>
+    <color name="accent_soft">#2E9AA8FF</color>
+    <color name="on_accent">#121420</color>
+</resources>

@@ -109,6 +109,7 @@ QtObject {
     }
 
     readonly property string leaveChord: "Ctrl+Alt+Shift+Esc"
+    readonly property string gameMouseChord: "Ctrl+Alt+Shift+M"
     /// What the app is called on a Windows or a Mac computer: a product name, never translated (copy about that host).
     readonly property string otherHostAppName: "Sodium Remote"
 }

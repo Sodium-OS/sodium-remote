@@ -23,6 +23,7 @@ pub mod capture;
 pub mod clipboard;
 pub mod input;
 pub mod lock;
+pub mod pads;
 pub mod portal;
 
 use std::path::PathBuf;
@@ -221,6 +222,9 @@ impl Backend for PortalBackend {
     }
     fn forget_consent(&self) {
         self.portal.forget_consent();
+    }
+    fn pads(&self, rumble: RumbleSink) -> Result<Box<dyn Pads>> {
+        Ok(Box::new(pads::UinputPads::open(rumble)?))
     }
 }
 

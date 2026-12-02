@@ -111,6 +111,8 @@ All through Hyprland's command socket (`display::hypr`: `j/monitors all`, `j/wor
 - scroll: source, axis, `value`, `value120`, `stop`, `more`; gestures: kind 1–3, phase 0–3;
 - `ReleaseAll`, a lost connection and every session end → INPUT_RESET.
 
+Game controllers don't go through the plugin: `input::pads` makes a uinput Xbox 360 pad per `InputEvent::Pad` id (`remote_linux_media::pad`, as the generic Linux host does, `host-linux.md`), which games read through evdev. `ReleaseAll`, a lost connection and a new connection put them at rest; the end of a session unplugs them. Rumble goes back as `Msg::PadRumble`. remoted needs write access to `/dev/uinput`.
+
 Times: `t_ns` is the client's event time mapped to this host's `CLOCK_MONOTONIC` (0 = now). Core's `InputEvent` carries no time and no `more` flag yet (open question 6).
 
 ## 5. The IME bridge

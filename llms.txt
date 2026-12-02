@@ -1,6 +1,6 @@
 # Sodium Remote
 
-> Sodium Remote is an open-source (AGPL-3.0-only) remote desktop for Windows 11, macOS 14 or later and Linux. Each computer can control the others and be controlled, over its own end-to-end encrypted protocol, with no port forwarding: on a local network or by address it needs no server, and across the internet it uses Sodium SmartRoute, our hosted solution (in the Windows and Mac downloads), or a rendezvous and relay server you run yourself.
+> Sodium Remote is an open-source (AGPL-3.0-only) remote desktop for Windows 11, macOS 13 or later and Linux. Each computer can control the others and be controlled, over its own end-to-end encrypted protocol, with no port forwarding: on a local network or by address it needs no server, and across the internet it uses Sodium SmartRoute, our hosted solution (in the Windows and Mac downloads), or a rendezvous and relay server you run yourself.
 
 Version 0.2.4 is a preview. Windows has been tested on one real PC and in virtual machines; hosting from Linux desktops other than SodiumOS (GNOME and KDE Plasma 6 on Wayland) in virtual machines only. The Windows build is not code-signed and the Mac disk image is neither signed nor notarized.
 

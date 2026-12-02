@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<resources>
+    <!-- Dark icons in the status and navigation bars over the light ground. -->
+    <bool name="light_bars">true</bool>
+</resources>

@@ -20,6 +20,9 @@ pub struct EmbedState {
     /// A menu of the app is open over the picture: no pointer or key input reaches the computer (key-ups and
     /// button-ups still do, so nothing stays held there), and a click in the video is reported instead.
     pub blocked: bool,
+    /// Game mouse: the pointer stays locked to the picture and sends relative motion whatever the host's
+    /// cursor does (the menu, or Ctrl+Alt+Shift+M).
+    pub game_mouse: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -30,6 +33,8 @@ pub enum EmbedEvent {
     VideoClick,
     /// A key pressed while `blocked` (virtual-key code): the app's menu has no keyboard focus of its own.
     MenuKey(u32),
+    /// Ctrl+Alt+Shift+M turned the game mouse on or off.
+    GameMouse(bool),
 }
 
 pub struct Embed {

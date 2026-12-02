@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
+<!-- The app's colours, light: the Mac's Graphite Glass tokens (client-mac RemoteUI/Theme.swift), as the Mac and the desktop app use them. -->
+<resources>
+    <color name="text">#1A1D27</color>
+    <color name="text2">#3D4251</color>
+    <color name="text3">#575D6C</color>
+    <color name="icon">#2B2F3C</color>
+    <color name="ground">#EEF0F5</color>
+    <color name="hair">#14141828</color>
+    <color name="hair2">#12141828</color>
+    <color name="raised">#0D141828</color>
+    <color name="raised2">#0A141828</color>
+    <color name="pressed">#24141828</color>
+    <color name="input">#0D141828</color>
+    <color name="btn2">#12141828</color>
+    <color name="sheet_glass">#DBFAFBFE</color>
+    <color name="toast_glass">#E0FAFBFE</color>
+    <color name="hud_glass">#D6FAFBFE</color>
+    <color name="dialog_bg">#F7FCFCFE</color>
+    <color name="glass_border">#14141828</color>
+    <color name="scrim">#38141828</color>
+    <color name="stream_dim">#A8E8ECF6</color>
+    <color name="letterbox">#1A1D27</color>
+    <color name="shadow">#381E243C</color>
+    <color name="success">#1E6D45</color>
+    <color name="success_bg">#1F1E6D45</color>
+    <color name="warning">#8F5124</color>
+    <color name="warning_bg">#1A8F5124</color>
+    <color name="danger">#B32D2D</color>
+    <color name="danger_bg">#1AB32D2D</color>
+    <color name="danger_fg">#B32D2D</color>
+    <color name="accent">#9AA8FF</color>
+    <color name="accent_ink">#344BDB</color>
+    <color name="accent_soft">#2E9AA8FF</color>
+    <color name="on_accent">#121420</color>
+</resources>

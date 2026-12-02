@@ -1,6 +1,6 @@
 # Hosting on macOS
 
-A Mac with macOS 14 or later can be controlled by any paired Sodium Remote client, and it controls others from the same app. There is no signed build for 0.1.0: [build it](../building/macos.md).
+A Mac with macOS 13 or later can be controlled by any paired Sodium Remote client, and it controls others from the same app. There is no signed build for 0.1.0: [build it](../building/macos.md).
 
 ## Permissions
 

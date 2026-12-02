@@ -2,7 +2,7 @@
 
 The macOS backend of `remote/host-desktop`, and its UniFFI surface for Sodium Remote.app's "This computer" pane. The session, media policy and protocol are the shared ones in [host-desktop.md](host-desktop.md); this file covers what is Mac-only.
 
-**Checking:** `host-desktop/build-swift.sh check-mac` type-checks the backend for `aarch64-apple-darwin` from Linux, with and without `ffi`. The checklist at the end is for running it on a Mac.
+**Checking:** `host-desktop/build-swift.sh check-mac` type-checks the backend for `aarch64-apple-darwin` and `x86_64-apple-darwin` from Linux, with and without `ffi`. The checklist at the end is for running it on a Mac.
 
 - **Pure Rust.** The backend is built on the objc2 framework crates (0.3), with no Objective-C or Swift sources. The backend uses objc2 bindings rather than an Objective-C shim, so it type-checks off the Mac.
 - **No FFmpeg.** The only C is Opus (`csrc/hd_opus.c`, built against a static libopus).
@@ -284,13 +284,13 @@ The app's Swift sources and `client-mac/` scripts were not changed in this step.
 
 ## Opus
 
-- **Source:** `build-opus-mac.sh` downloads opus 1.6.1 (pinned SHA-256) and builds a static `libopus.a` for arm64 (`MACOSX_DEPLOYMENT_TARGET` 14.0) into `remote/build/mac-deps/opus`.
+- **Source:** `build-opus-mac.sh` downloads opus 1.6.1 (pinned SHA-256) and builds a static `libopus.a` for arm64 into `remote/build/mac-deps/opus` and, with `ARCH=x86_64`, for Intel into `remote/build/mac-deps/opus-x86_64` (`MACOSX_DEPLOYMENT_TARGET` 13.0). `build-swift.sh mac` builds the library for both and joins them with `lipo`.
 - **Linking:** `build.rs` compiles `hd_opus.c` against it and links it statically. `SODIUM_REMOTE_OPUS` points elsewhere.
 - **Off the Mac,** the C is compiled by a stub, so it only type-checks.
 
 ## Building
 
-- **Off the Mac:** `host-desktop/build-swift.sh check-mac` checks the bins, examples and the library with `ffi`, for `aarch64-apple-darwin`.
+- **Off the Mac:** `host-desktop/build-swift.sh check-mac` checks the bins, examples and the library with `ffi`, for `aarch64-apple-darwin` and `x86_64-apple-darwin`.
   - A stub C compiler stands in for the missing SDK, so this is a check, never a build.
   - It doesn't check framework symbols that exist only in newer SDKs (the crates declare them all), the Opus link, or anything at run time.
 - **On the Mac:**
@@ -303,7 +303,7 @@ The user has to be at the Mac for the Allow clicks. Everything else can go over 
 
 1. **Separate checkout:** `git clone` the repository into a fresh folder just for testing.
    - Never replace or rebuild an installed Sodium Remote from it; the host runs as `sodium-remote-host` from the checkout's `target/release`.
-   - `rustup target add aarch64-apple-darwin` if needed.
+   - `rustup target add aarch64-apple-darwin x86_64-apple-darwin` if needed.
 2. **Signing identity** (once, at the Mac): Keychain Access › Certificate Assistant › Create a Certificate…, named "Sodium Remote Dev", type Code Signing. Without it, every build needs the permissions granted again.
 3. **Build:** `remote/host-desktop/tests/mac/host.sh build`. Check it links (the Opus and framework paths are untested until now).
 4. **Permissions and displays:**

@@ -66,6 +66,8 @@ An engine-drawn HUD as a fallback was not needed.
 
 ## Languages
 
+The app's language is `appLanguages["org.sodiumos.Remote"]` in Sodium UI's `settings.json`, set from Settings › Language (`LanguageMenu.qml`) or the first-launch picker (`LanguageDialog.qml`); removing the key follows the system. `I18n.reload()` switches at once. The picker shows once (`languageAsked` in `app.json`) and never when `SODIUMOS_UI_LANGUAGE` or `--script` sets the language, or when a language is already set.
+
 All ten (en_US source; en_GB, en_AU, zh_CN, zh_TW, ja, ko, es, fr, de): catalog `remote` (`i18n/ts/remote_*.ts`, from `scripts/i18n.sh update remote`; `.qm` from `release`), launcher names in `desktop-entries` and the glossary term `app_remote` (ja リモート, de Fernzugriff, zh_CN 远程控制, zh_TW 遠端控制, ko 원격 제어, es Acceso remoto, fr Accès à distance, English Remote). Review state is `machine` (machine-translated, to be reviewed); en_GB and en_AU equal the source. OS names (SodiumOS, macOS, Windows), codec names and the route words LAN, VPN and Relay are not translated. The page glossary entry `page_remote` (Settings › Remote) equals `app_remote` in every language), so no label is Microsoft's product name; the old term (リモートデスクトップ, Remotedesktop, 远程桌面, 遠端桌面, 원격 데스크톱, Escritorio remoto, Bureau à distance) stays only as a search keyword on the page and in the launcher.
 
 ## Testing

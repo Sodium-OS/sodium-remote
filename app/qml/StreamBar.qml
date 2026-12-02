@@ -477,6 +477,9 @@ Rectangle {
     // its own menu without the item (a hidden item would leave a gap).
     Menu {
         id: kbMenu
+        // Game mode, kept for this computer: the host sends fresh frames only, with no sharpening of a still picture.
+        MenuItem { objectName: "game-mode"; text: qsTr("Game mode"); checkable: true; checked: Remote.gameMode; onTriggered: { Remote.gameMode = checked; checked = Qt.binding(() => Remote.gameMode) } }
+        MenuSeparator { }
         MenuSection { text: qsTr("Key mapping") }
         MenuItem { text: qsTr("Automatic"); radio: true; checked: Remote.keyMapping === "auto"; onTriggered: Remote.keyMapping = "auto" }
         MenuItem { text: qsTr("Pass through"); radio: true; checked: Remote.keyMapping === "pass"; onTriggered: Remote.keyMapping = "pass" }
@@ -485,13 +488,24 @@ Rectangle {
         MenuSeparator { visible: Remote.hostOs === "sodiumos" }
         MenuItem { objectName: "send-cad"; visible: Remote.hostOs === "sodiumos"; text: qsTr("Send Ctrl+Alt+Del"); onTriggered: Remote.sendCtrlAltDel() }
         MenuSeparator { }
+        // Game mouse: locked to the picture with relative motion, for games that the host's own hiding of the cursor
+        // doesn't switch on by itself.
+        MenuItem { objectName: "game-mouse"; text: qsTr("Game mouse"); checkable: true; checked: Remote.gameMouse; shortcut: Fmt.gameMouseChord; onTriggered: { Remote.gameMouse = checked; checked = Qt.binding(() => Remote.gameMouse) } }
+        MenuSeparator { }
         MenuSection { text: qsTr("Give the keyboard back with %1").arg(Fmt.leaveChord) }
     }
     Menu {
         id: kbMenuMac
+        // Game mode, kept for this computer: the host sends fresh frames only, with no sharpening of a still picture.
+        MenuItem { objectName: "game-mode"; text: qsTr("Game mode"); checkable: true; checked: Remote.gameMode; onTriggered: { Remote.gameMode = checked; checked = Qt.binding(() => Remote.gameMode) } }
+        MenuSeparator { }
         MenuSection { text: qsTr("Key mapping") }
         MenuItem { text: qsTr("Automatic"); radio: true; checked: Remote.keyMapping === "auto"; onTriggered: Remote.keyMapping = "auto" }
         MenuItem { text: qsTr("Pass through"); radio: true; checked: Remote.keyMapping === "pass"; onTriggered: Remote.keyMapping = "pass" }
+        MenuSeparator { }
+        // Game mouse: locked to the picture with relative motion, for games that the host's own hiding of the cursor
+        // doesn't switch on by itself.
+        MenuItem { objectName: "game-mouse"; text: qsTr("Game mouse"); checkable: true; checked: Remote.gameMouse; shortcut: Fmt.gameMouseChord; onTriggered: { Remote.gameMouse = checked; checked = Qt.binding(() => Remote.gameMouse) } }
         MenuSeparator { }
         MenuSection { text: qsTr("Give the keyboard back with %1").arg(Fmt.leaveChord) }
     }

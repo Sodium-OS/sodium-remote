@@ -23,6 +23,8 @@
 #   REMOTE_SIGN_IDENTITY   a code-signing identity (default "-": ad-hoc). A
 #                          self-signed identity keeps macOS permissions and the
 #                          Keychain's "Always Allow" across rebuilds (BUILD.md).
+#   REMOTE_MAC_ARCHS       the architectures to build (default "arm64 x86_64": one app for Apple silicon and
+#                          Intel Macs). "arm64" alone is quicker for a test on an Apple silicon Mac.
 #   REMOTE_NOTICES         the cargo-about output for this app's library, bundled as part of the notices file
 #                          (default build/THIRD-PARTY-NOTICES-mac.md; made by the line in BUILD.md). A release
 #                          build needs it; a build without it warns and ships the acknowledgements only.
@@ -70,16 +72,16 @@ say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { echo "build-app.sh: $*" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] || die "run this on the Mac (it needs the macOS SDK)"
-[ "$(uname -m)" = arm64 ] || die "this builds for Apple silicon (arm64) only"
+ARCHS=${REMOTE_MAC_ARCHS:-arm64 x86_64}
+export REMOTE_MAC_ARCHS=$ARCHS
 command -v swift >/dev/null || die "no swift: install the Command Line Tools (xcode-select --install)"
 command -v cargo >/dev/null || die "no cargo: install Rust with rustup (BUILD.md)"
 
 # Link against the same macOS as the Swift package's minimum.
-export MACOSX_DEPLOYMENT_TARGET=14.0
+export MACOSX_DEPLOYMENT_TARGET=13.0
 
 if [ "$SKIP_RUST" = 0 ]; then
-  say "libremote_ffi for aarch64-apple-darwin (host-desktop + remote-core), and the Swift bindings of both"
-  rustup target list --installed 2>/dev/null | grep -qx aarch64-apple-darwin || rustup target add aarch64-apple-darwin
+  say "libremote_ffi for $ARCHS (host-desktop + remote-core), and the Swift bindings of both"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   # host-desktop's script: libremote_ffi.a, both crates' Swift
@@ -98,9 +100,20 @@ fi
 
 say "swift build ($CONFIG)"
 cd "$HERE"
-swift build -c "$CONFIG" --product Remote
-swift build -c "$CONFIG" --product s6-probe
-BIN=$(swift build -c "$CONFIG" --show-bin-path)
+# One build per architecture (several --arch at once needs full Xcode), joined with lipo below.
+remotes=()
+probes=()
+for a in $ARCHS; do
+  swift build -c "$CONFIG" --arch "$a" --product Remote
+  swift build -c "$CONFIG" --arch "$a" --product s6-probe
+  bin=$(swift build -c "$CONFIG" --arch "$a" --show-bin-path)
+  remotes+=("$bin/Remote")
+  probes+=("$bin/s6-probe")
+done
+BIN="$HERE/.build/universal-$CONFIG"
+mkdir -p "$BIN"
+lipo -create "${remotes[@]}" -output "$BIN/Remote"
+lipo -create "${probes[@]}" -output "$BIN/s6-probe"
 
 if [ "$RUN_TESTS" = 1 ]; then
   say "swift test"
