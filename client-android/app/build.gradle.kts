@@ -86,7 +86,7 @@ val rustlsVerifierVersion = providers.of(RustlsVersion::class.java) {
 
 configurations.configureEach {
     resolutionStrategy.eachDependency {
-        if (requested.group == "rustls" && requested.name == "rustls-platform-verifier") {
+        if (requested.group == "org.rustls" && requested.name == "rustls-platform-verifier") {
             useVersion(rustlsVerifierVersion.get())
         }
     }
@@ -95,5 +95,5 @@ configurations.configureEach {
 dependencies {
     implementation("net.java.dev.jna:jna:5.15.0@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("rustls:rustls-platform-verifier:latest.release")
+    implementation("org.rustls:rustls-platform-verifier:latest.release")
 }
