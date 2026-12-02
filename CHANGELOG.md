@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the app's language.** Settings › Language switches Sodium Remote to any of its ten languages, or back to the system's, and the first launch asks which language to use, with the system's preselected. Until now the app always followed the system language. The Windows and Linux app switches at once; the Mac app reopens in the new language.
+
 ### Fixed
 
 - **29 more of the Windows and Linux app's words are translated.** Buttons and messages such as Connect by address, Cancel, Paired, the resolution settings and some connection errors were missing from the translations, so they showed in English whatever the language.

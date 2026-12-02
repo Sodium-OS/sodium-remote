@@ -57,6 +57,7 @@ class RemoteController : public QObject
     Q_PROPERTY(QString fixedSize READ fixedSize WRITE setFixedSize NOTIFY settingsChanged)      // "1920x1200": the stream's size while fixedResolution
     Q_PROPERTY(int refreshHz READ refreshHz WRITE setRefreshHz NOTIFY settingsChanged)                // 0 is the display's rate
     Q_PROPERTY(bool showPreviews READ showPreviews WRITE setShowPreviews NOTIFY settingsChanged)     // the computers' pictures; off deletes them
+    Q_PROPERTY(bool languageAsked READ languageAsked WRITE setLanguageAsked NOTIFY settingsChanged)  // the first-launch language picker was shown
 
     // Settings › Server: {configured, url, host, label, official, pinnedCa, token, error}; serverState none|checking|online|offline;
     // serverProblem is "" or the apps' own reading of the server's refusal: tokenInvalid tokenExpired tokenNeeded rateLimited quotaExceeded paymentRequired
@@ -114,6 +115,8 @@ public:
     void setRefreshHz(int hz);
     bool showPreviews() const { return m_previews; }
     void setShowPreviews(bool on);
+    bool languageAsked() const { return m_languageAsked; }
+    void setLanguageAsked(bool asked);
     QVariantMap server() const { return m_server; }
     bool serverConfigured() const { return m_server.value(QStringLiteral("configured")).toBool(); }
     QString serverState() const { return m_serverState; }
@@ -172,6 +175,10 @@ public Q_SLOTS:
     Q_INVOKABLE QVariantMap fittedWindowRect(QWindow *anchor, int width, int height) const;
     /// Places the stream window (logical pixels); on Windows its frame follows.
     Q_INVOKABLE void placeStreamWindow(QWindow *window, int x, int y, int width, int height);
+    /// Settings › Language: sets this app's entry in Sodium UI's `appLanguages` map ("system" removes it) through
+    /// `store` (Theme.store), which writes settings.json. QML can't hand ThemeStore::setSetting a map: a JS object
+    /// arrives as a QJSValue and is saved as null, so the map is built here.
+    Q_INVOKABLE bool setAppLanguage(QObject *store, const QString &appId, const QString &code);
 
     /// Starts a session whose picture goes under `window` (the stream window).
     /// `videoY`: where the picture starts in the window (below the title bar; 0 in full screen).
@@ -263,6 +270,7 @@ private:
     QString m_fixedSize = QStringLiteral("1920x1200");
     int m_refresh = 0;
     bool m_previews = true;
+    bool m_languageAsked = false;
     /// Per computer, learned: own name, os, last route and round trip. (app.json)
     QVariantMap m_hosts;
     QJsonObject m_lastHosts;

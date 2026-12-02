@@ -1,6 +1,6 @@
 # Translating and writing UI for ten languages
 
-Every screen of Sodium Remote supports all ten interface languages, and each app can run in its own language, whatever the system's:
+Every screen of Sodium Remote supports all ten interface languages, and each app can run in its own language, whatever the system's (Settings › Language, which the first launch also asks):
 
 - English: US (the source language), UK and Australia (`en_US`, `en_GB`, `en_AU`);
 - Chinese, Simplified (`zh_CN`) and Traditional (`zh_TW`);

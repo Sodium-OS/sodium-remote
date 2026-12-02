@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Ning Bao
-# Screenshots at the window's 480 px minimum width of Settings' six tabs and of "This computer" (Linux) in each state, in the
+# Screenshots at the window's 480 px minimum width of Settings' seven tabs and of "This computer" (Linux) in each state, in the
 # tightest languages: offscreen in a private headless cage, no input method, private bus, software rendering.
 #   tests/shots-480.sh BUILD_DIR OUT_DIR [LANG...]     BUILD_DIR holds bin/sodium-remote (a build with the Linux host); default de_DE ja_JP
 #   Set SODIUMOS_I18N_DIR to the folder of i18n/i18n.sh release --out when the build has no translations of its own.
@@ -36,7 +36,7 @@ for L in $langs; do
     echo "1200 grab $out/pane-forget-dialog-$L.png"
     echo "700 maintab 0"
     echo "700 settings"
-    for t in 0 1 2 3 4 5; do echo "700 tab $t"; echo "1200 grab $out/settings-$t-$L.png"; done
+    for t in 0 1 2 3 4 5 6; do echo "700 tab $t"; echo "1200 grab $out/settings-$t-$L.png"; done
     echo "700 server add"
     echo "1200 grab $out/server-add-$L.png"
     echo "500 quit"

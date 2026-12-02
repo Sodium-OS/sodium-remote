@@ -973,6 +973,37 @@
     </message>
 </context>
 <context>
+    <name>LanguageDialog</name>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="20"/>
+        <source>Choose a language</source>
+        <translation>選擇語言</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="21"/>
+        <source>You can change it later in Settings › Language.</source>
+        <translation>之後也可以在「設定 › 語言」中變更。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="24"/>
+        <source>Continue</source>
+        <translation>繼續</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
+    <name>LanguageMenu</name>
+    <message>
+        <location filename="../../app/qml/LanguageMenu.qml" line="16"/>
+        <source>System language (%1)</source>
+        <extracomment>Settings › Language: follow this computer's own language. %1 is that language's own name, for example “简体中文”</extracomment>
+        <translation>系統語言（%1）</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../../app/qml/Main.qml" line="12"/>
@@ -1926,6 +1957,31 @@
         <source>%1 × %2</source>
         <comment>a resolution, width × height in pixels</comment>
         <translation>%1 × %2</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="105"/>
+        <source>Language</source>
+        <translation>語言</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="368"/>
+        <source>Sodium Remote switches at once. System language follows this computer’s language.</source>
+        <translation>變更後立即生效。選擇「系統語言」時，Sodium Remote 會跟隨這台電腦的語言。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="371"/>
+        <source>App language</source>
+        <translation>應用程式語言</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="373"/>
+        <source>The language Sodium Remote uses on this computer</source>
+        <extracomment>Settings › Language, under App language</extracomment>
+        <translation>Sodium Remote 在這台電腦上使用的語言</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>

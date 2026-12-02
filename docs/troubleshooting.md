@@ -85,7 +85,7 @@ For servers you run: `deploy.sh status`, the checks in `relay/deploy/verify.sh`,
 
 **Can a server read my screen?** No. Sessions are encrypted end to end between the two computers. A rendezvous server or a relay sees metadata, such as which of your devices talk to each other and when, but not the picture, keyboard, sound or clipboard, and never the pairing code ([security](security.md#what-a-server-sees)).
 
-**Is there a Chinese interface?** Yes. The app is in Simplified and Traditional Chinese, as well as English (US, UK and Australia), Japanese, Korean, Spanish, French and German, and it can run in a language other than the system's ([translating](translating.md)).
+**Is there a Chinese interface?** Yes. The app is in Simplified and Traditional Chinese, as well as English (US, UK and Australia), Japanese, Korean, Spanish, French and German, and the first launch asks which one to use. To change it later, open Settings › Language ([translating](translating.md)).
 
 **Can I send files?** Not yet. The clipboard carries text, HTML and images both ways, but there is no file transfer.
 
