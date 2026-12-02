@@ -11,7 +11,9 @@ import VideoToolbox
 /// One stream, full screen: the Mac's pipeline as is (Shared/: VideoToolbox → Metal, paced to the display, with the
 /// stats, the receiver reports and the phase lock's vsync reports), the picture fitted to the safe area (clear of the
 /// notch and the Dynamic Island) and above the on-screen keyboard, and touch and keys to the computer. The Mac's cards
-/// (StreamOverlay.swift) say what is happening when there is no picture. Closing it disconnects.
+/// (StreamOverlay.swift) say what is happening when there is no picture. Closing it disconnects. The joystick for games
+/// (off unless chosen for this computer) is a view of its own above the picture, so one thumb walks with it while the
+/// other uses the stream.
 @MainActor
 final class StreamViewController: UIViewController {
     private let target: StreamTarget
@@ -19,6 +21,7 @@ final class StreamViewController: UIViewController {
     private let close: () -> Void
 
     private var streamView: StreamView!
+    private var joystick: JoystickView!
     private let menuButton = UIButton(type: .system)
     private let keyField = KeyField()
     private let overlay: StreamOverlayModel
@@ -68,6 +71,12 @@ final class StreamViewController: UIViewController {
 
         keyField.send = { [weak self] e in self?.send(e) }
         view.addSubview(keyField)
+
+        // Placed by layoutChanged, in the bottom-left corner of what's clear of the notch and the keyboard.
+        let js = JoystickView { [weak self] e in self?.send(e) }
+        js.isHidden = true
+        joystick = js
+        view.addSubview(js)
 
         overlay.close = { [weak self] in self?.leave() }
         overlay.retry = { [weak self] in self?.retry(takeover: false) }
@@ -176,6 +185,8 @@ final class StreamViewController: UIViewController {
     /// Stops the pipeline and disconnects; a card's Try now or Reconnect can start again.
     private func stopSession() {
         guard !ended || pipeline != nil else { return }
+        // Nothing the stick holds stays down on the computer.
+        joystick?.release()
         ended = true
         connected = false
         timer?.invalidate()
@@ -202,6 +213,7 @@ final class StreamViewController: UIViewController {
         overlay.card = card
         overlayHost.view.isHidden = card == nil
         menuButton.isHidden = card != nil
+        updateJoystick()
     }
 
     /// A card's Try now, Reconnect or Take over: a new session on the same screen.
@@ -306,6 +318,7 @@ final class StreamViewController: UIViewController {
             if let stats = stats, let clock = clock { stats.onConnected(nowUs: clock.recorderUs(host: hostNow())) }
             connected = true
             everConnected = true
+            updateJoystick()
         case .control(let m):
             onControl(m)
         case .reconnecting:
@@ -406,9 +419,27 @@ final class StreamViewController: UIViewController {
                 CGPoint(x: min(max((Double(p.x) * s - x0) / k, 0), sw - 1), y: min(max((Double(p.y) * s - y0) / k, 0), sh - 1))
             }
         }
+        placeJoystick()
         if connected && liveResize, let d = sentDisplay, d != display() {
             sendResize()
         }
+    }
+
+    /// The joystick's zone: the bottom left of the stream view's area (the safe area above the keyboard), not of the
+    /// picture inside it, so the stick sits over the bars when there are some.
+    private func placeJoystick() {
+        guard let js = joystick, let sv = streamView, sv.frame.width > 0, sv.frame.height > 0 else { return }
+        js.frame = js.zone(in: sv.frame, shortSide: min(view.bounds.width, view.bounds.height))
+        updateJoystick()
+    }
+
+    /// Shown when chosen for this computer, over the picture only: not under a card or over the on-screen keyboard.
+    private func updateJoystick() {
+        guard let js = joystick else { return }
+        let keys = model.prefs.joystick(host: target.id)
+        if let k = keys { js.keys = k }
+        let keyboardUp = view.keyboardLayoutGuide.layoutFrame.minY < view.safeAreaLayoutGuide.layoutFrame.maxY - 1
+        js.isHidden = keys == nil || !connected || overlay.card != nil || keyboardUp
     }
 
     private func sendResize() {
@@ -441,14 +472,34 @@ final class StreamViewController: UIViewController {
         let direct = UIAction(title: String(localized: "Touch"), state: mode == .direct ? .on : .off) { [weak self] _ in
             self?.setMode(.direct)
         }
+        // Games: the joystick for this computer, or none.
+        let stick = model.prefs.joystick(host: target.id)
+        let stickOff = UIAction(title: String(localized: "Off"), state: stick == nil ? .on : .off) { [weak self] _ in
+            self?.setJoystick(nil)
+        }
+        let stickWasd = UIAction(title: String(localized: "WASD"), state: stick == .wasd ? .on : .off) { [weak self] _ in
+            self?.setJoystick(.wasd)
+        }
+        let stickArrows = UIAction(title: String(localized: "Arrow keys"), state: stick == .arrows ? .on : .off) { [weak self] _ in
+            self?.setJoystick(.arrows)
+        }
+        let joystickMenu = UIMenu(title: String(localized: "Joystick"), image: UIImage(systemName: "gamecontroller"),
+                                  options: .singleSelection, children: [stickOff, stickWasd, stickArrows])
         let disconnect = UIAction(title: String(localized: "Disconnect"), image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
             self?.leave()
         }
         menuButton.menu = UIMenu(children: [
             keyboard,
+            joystickMenu,
             UIMenu(options: .displayInline, children: [trackpad, direct]),
             UIMenu(options: .displayInline, children: [disconnect]),
         ])
+    }
+
+    private func setJoystick(_ keys: JoystickView.Keys?) {
+        model.prefs.setJoystick(keys, host: target.id)
+        updateJoystick()
+        updateMenu()
     }
 
     private func setMode(_ m: TouchInput.Mode) {
@@ -461,6 +512,7 @@ final class StreamViewController: UIViewController {
     @objc private func resignedActive() {
         // Nothing stays held on the computer while this app is away.
         streamView.touch.reset()
+        joystick.release()
         send(.releaseAll)
     }
 

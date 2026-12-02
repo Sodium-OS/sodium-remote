@@ -4,7 +4,7 @@ import Foundation
 import Security
 
 /// What the app remembers besides the core's own files: the server (its address and pinned CA in the preferences,
-/// its enrolment token in the Keychain, as on the Mac) and how touch drives the pointer.
+/// its enrolment token in the Keychain, as on the Mac), how touch drives the pointer, and each computer's joystick.
 final class Prefs {
     struct Server: Equatable {
         var url: String
@@ -29,6 +29,15 @@ final class Prefs {
     var touchMode: TouchInput.Mode {
         get { TouchInput.Mode(rawValue: defaults.string(forKey: "RemoteTouchMode") ?? "") ?? .trackpad }
         set { defaults.set(newValue.rawValue, forKey: "RemoteTouchMode") }
+    }
+
+    /// The joystick for one computer: none (the default, so office use sees nothing) or the keys it holds.
+    func joystick(host: String) -> JoystickView.Keys? {
+        defaults.string(forKey: "RemoteJoystick.\(host)").flatMap(JoystickView.Keys.init(rawValue:))
+    }
+
+    func setJoystick(_ keys: JoystickView.Keys?, host: String) {
+        defaults.set(keys?.rawValue, forKey: "RemoteJoystick.\(host)")
     }
 
     // MARK: The token in the Keychain
