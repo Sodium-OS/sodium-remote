@@ -47,7 +47,7 @@ public enum Theme {
 
     static func color(_ c: PlatformColor) -> Color {
         #if os(macOS)
-        color(c)
+        Color(nsColor: c)
         #else
         Color(uiColor: c)
         #endif
