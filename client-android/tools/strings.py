@@ -201,9 +201,11 @@ def value(key, lang):
 
 out = f"{root}/client-android/app/src/main/res"
 for lang, d in LANGS.items():
+    # REUSE-IgnoreStart
     lines = ['<?xml version="1.0" encoding="utf-8"?>',
              "<!-- SPDX-License-Identifier: AGPL-3.0-only -->",
              "<!-- SPDX-FileCopyrightText: 2026 Ning Bao -->"]
+    # REUSE-IgnoreEnd
     if lang == "en":
         lines.append("<!-- US English, the source. Most strings are the Mac app's, with its translations. -->")
     lines.append("<resources>")
