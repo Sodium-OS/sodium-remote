@@ -121,6 +121,18 @@ final class ClockMap {
     }
 }
 
+extension Codec {
+    /// The codec as the stats and the log name it (never translated).
+    var label: String {
+        switch self {
+        case .hevc420: return "HEVC 4:2:0"
+        case .hevc444: return "HEVC 4:4:4"
+        case .av1: return "AV1 4:2:0"
+        case .h264: return "H.264 4:2:0"
+        }
+    }
+}
+
 /// Where video frames go without a hop to the main thread (the decoder).
 protocol VideoSink: AnyObject {
     func videoFrame(_ f: VideoFrame)

@@ -82,17 +82,6 @@ extension UISizeChoice {
     }
 }
 
-extension Codec {
-    var label: String {
-        switch self {
-        case .hevc420: return "HEVC 4:2:0"
-        case .hevc444: return "HEVC 4:4:4"
-        case .av1: return "AV1 4:2:0"
-        case .h264: return "H.264 4:2:0"
-        }
-    }
-}
-
 /// A disconnect reason as the Disconnected card's title and text. `os` is what the computer runs when this Mac
 /// knows (a remembered `Welcome.host_os`): it names the place to act in the control-switched-off card.
 func disconnectedCard(_ r: DisconnectReason, host: String, os: HostOS? = nil) -> StreamCard {
