@@ -160,6 +160,7 @@ pub fn start(r: &Arc<Rq>, o: &Value, wl_display: *mut c_void, wl_surface: *mut c
         thumb: o.get("thumb").and_then(|v| v.as_str()).map(std::path::PathBuf::from),
         signals: false,
         frame_csv: false,
+        game_mode: o.get("game_mode").and_then(|v| v.as_bool()).unwrap_or(false),
     };
     if r.running.swap(true, Ordering::SeqCst) {
         return -1;

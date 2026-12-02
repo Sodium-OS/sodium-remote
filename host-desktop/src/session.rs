@@ -159,6 +159,8 @@ struct Live {
     /// The codec the stream fell back to when no encoder of the chosen one would open
     /// (`MediaEvent::CodecFallback`): kept for the session, so a resize doesn't try the other again.
     codec_fallback: Option<msg::Codec>,
+    /// The client's game mode (`Msg::GameMode`): off at each connection until the client says so again.
+    game: bool,
 }
 
 /// The client's game controllers on this computer.
@@ -765,6 +767,7 @@ impl Shared {
             l.held = false;
             l.serving = false;
             l.codec_fallback = None;
+            l.game = false;
         }
         // A new connection is a new session: its table comes after Hello.
         self.keys.lock().unwrap().set_table(vec![]);
@@ -854,7 +857,12 @@ impl Shared {
             }
         });
         match Media::start(self.backend.clone(), self.host.clone(), setup, events) {
-            Ok(m) => *self.media.lock().unwrap() = Some(m),
+            Ok(m) => {
+                if self.live.lock().unwrap().game {
+                    m.set_game(true);
+                }
+                *self.media.lock().unwrap() = Some(m)
+            }
             Err(e) => {
                 eprintln!("sodium-remote-host: media didn't start: {e:#}");
                 self.host.disconnect(msg::DisconnectReason::Error(format!("the host's video couldn't start: {e}")));
@@ -1099,6 +1107,15 @@ impl Shared {
             }
             // A physical display: no UI size or home monitor mode (Welcome says so).
             Msg::Vsync(r) => self.align_phase(&r),
+            Msg::GameMode(on) => {
+                let was = std::mem::replace(&mut self.live.lock().unwrap().game, on);
+                if was != on {
+                    eprintln!("sodium-remote-host: game mode {}", if on { "on: no refresh of a still picture" } else { "off" });
+                }
+                if let Some(m) = self.media.lock().unwrap().as_ref() {
+                    m.set_game(on);
+                }
+            }
             Msg::HomeMonitor(_) | Msg::Stats(_) | Msg::Hello(_) => {}
             other => eprintln!("sodium-remote-host: ignoring {}", format!("{other:?}").split(['(', ' ', '{']).next().unwrap_or("")),
         }
