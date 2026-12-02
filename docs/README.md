@@ -54,5 +54,6 @@ These are the technical documents for people reading or changing the code.
 - [Capture IPC](reference/capture-ipc.md): the SodiumOS compositor's contract with its host
 - [SodiumOS host session](reference/host-session.md): the session lifecycle, displays, input and the D-Bus API
 - [Input method and drag and drop](reference/ime-and-dnd.md)
+- [USB redirection](reference/usb.md) (in progress)
 - [Desktop host](reference/host-desktop.md) and [macOS host](reference/host-mac.md)
 - [Qt client app](reference/client-app.md), [Linux client](reference/client-linux.md), [Windows client](reference/client-windows.md) and [Mac app](reference/mac-app.md)

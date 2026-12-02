@@ -2273,6 +2273,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "remote-usb"
+version = "0.2.4"
+dependencies = [
+ "postcard",
+ "serde",
+]
+
+[[package]]
 name = "remote-wlclip"
 version = "0.2.4"
 dependencies = [
