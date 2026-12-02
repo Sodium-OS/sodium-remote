@@ -452,11 +452,12 @@ async fn session(
                     if !rules.is_empty() {
                         app.send_msg(Msg::KeyTable(rules));
                     }
+                    app.on_welcome(&w);
                     // Game mode is said again on every connection (the host forgets it); off needs no word.
                     if app.game() {
                         app.send_msg(Msg::GameMode(true));
+                        app.check_feature(msg::feature::GAME_MODE);
                     }
-                    *app.host.lock().unwrap() = Some(w.clone());
                     platform.on_status(crate::SessionStatus::Welcome(Box::new(w.clone())));
                     let s = StreamInfo::from(&w.format);
                     let _ = dec.send(DecMsg::Stream(s));

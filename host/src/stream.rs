@@ -935,6 +935,9 @@ impl ClientLink for CoreLink {
                     current_display: DISPLAY_ID,
                     view_only: false,
                     host_os_flavor: remote_core::os_release::flavor(),
+                    features: msg::feature::LISTED
+                        | msg::feature::GAME_MODE
+                        | if remote_linux_media::pad::uinput_writable() { msg::feature::PADS } else { 0 },
                 }));
                 eprintln!(
                     "remoted: welcome: {}x{}@{} scale {:.3} {:?}",

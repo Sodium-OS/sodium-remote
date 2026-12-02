@@ -2139,6 +2139,30 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="170"/>
+        <source>Game controllers need a newer Sodium Remote on %1. Update it there to use them.</source>
+        <translation>要使用手柄，%1 上需要较新版本的 Sodium Remote。请在那台电脑上更新。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="171"/>
+        <source>%1 can’t take game controllers.</source>
+        <translation>%1 不支持手柄。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="173"/>
+        <source>Game mode needs a newer Sodium Remote on %1. Update it there to use it.</source>
+        <translation>要使用游戏模式，%1 上需要较新版本的 Sodium Remote。请在那台电脑上更新。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="174"/>
+        <source>%1 doesn’t have game mode.</source>
+        <translation>%1 不支持游戏模式。</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamWindow.qml" line="207"/>
         <source>Connection lost · retrying</source>
         <translation>连接已断开 · 正在重试</translation>

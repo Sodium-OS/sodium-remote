@@ -35490,6 +35490,266 @@
           }
         }
       }
+    },
+    "Game controllers need a newer Sodium Remote on %@. Update it there to use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game controllers need a newer Sodium Remote on %@. Update it there to use them."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game controllers need a newer Sodium Remote on %@. Update it there to use them."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game controllers need a newer Sodium Remote on %@. Update it there to use them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用手柄，%@ 上需要较新版本的 Sodium Remote。请在那台电脑上更新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用手把，%@ 上需要較新版本的 Sodium Remote。請在那台電腦上更新。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントローラを使うには、%@ の Sodium Remote を新しいバージョンにする必要があります。そのコンピューターで更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컨트롤러를 사용하려면 %@에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usar mandos, %@ necesita una versión más reciente de Sodium Remote. Actualízalo en ese equipo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour utiliser des manettes, %@ a besoin d’une version plus récente de Sodium Remote. Mettez-le à jour sur cet ordinateur."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Controller braucht %@ eine neuere Version von Sodium Remote. Aktualisieren Sie es auf diesem Computer."
+          }
+        }
+      }
+    },
+    "%@ can’t take game controllers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can’t take game controllers."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can’t take game controllers."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ can’t take game controllers."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不支持手柄。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不支援手把。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ はコントローラに対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@은(는) 컨트롤러를 지원하지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no admite mandos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne prend pas en charge les manettes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ unterstützt keine Controller."
+          }
+        }
+      }
+    },
+    "Game mode needs a newer Sodium Remote on %@. Update it there to use it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game mode needs a newer Sodium Remote on %@. Update it there to use it."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game mode needs a newer Sodium Remote on %@. Update it there to use it."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Game mode needs a newer Sodium Remote on %@. Update it there to use it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用游戏模式，%@ 上需要较新版本的 Sodium Remote。请在那台电脑上更新。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用遊戲模式，%@ 上需要較新版本的 Sodium Remote。請在那台電腦上更新。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲームモードを使うには、%@ の Sodium Remote を新しいバージョンにする必要があります。そのコンピューターで更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 모드를 사용하려면 %@에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usar el modo juego, %@ necesita una versión más reciente de Sodium Remote. Actualízalo en ese equipo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour utiliser le mode jeu, %@ a besoin d’une version plus récente de Sodium Remote. Mettez-le à jour sur cet ordinateur."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den Spielmodus braucht %@ eine neuere Version von Sodium Remote. Aktualisieren Sie es auf diesem Computer."
+          }
+        }
+      }
+    },
+    "%@ doesn’t have game mode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn’t have game mode."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn’t have game mode."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ doesn’t have game mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不支持游戏模式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不支援遊戲模式。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ はゲームモードに対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@은(는) 게임 모드를 지원하지 않습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no tiene modo juego."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne dispose pas du mode jeu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat keinen Spielmodus."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -42,6 +42,9 @@ final class StreamViewController: UIViewController {
     private var liveResize = false
     /// The computer's system, from its Welcome: the key table depends on it.
     private var hostOS: Os?
+    /// `Welcome.features` (nil before the first `Welcome`), and whether the controller was checked against it.
+    private var hostFeatures: UInt32?
+    private var padsChecked = false
     private var connected = false
     private var everConnected = false
     private var started = false
@@ -81,7 +84,10 @@ final class StreamViewController: UIViewController {
         view.addSubview(keyField)
 
         // Placed by layoutChanged, in the bottom-left corner of what's clear of the notch and the keyboard.
-        let js = JoystickView { [weak self] e in self?.send(e) }
+        let js = JoystickView { [weak self] e in
+            self?.send(e)
+            if case .pad = e { self?.checkPads() }
+        }
         js.isHidden = true
         joystick = js
         view.addSubview(js)
@@ -358,6 +364,8 @@ final class StreamViewController: UIViewController {
             Log.info("welcome from \(w.name): \(w.format.width)×\(w.format.height) \(w.format.codec.label), live resize \(w.liveResize)")
             liveResize = w.liveResize
             hostOS = w.hostOs
+            if hostFeatures != w.features { padsChecked = false }
+            hostFeatures = w.features
             sendKeyTable()
             if gameMode { core?.sendControl(msg: .gameMode(true)) }
             updateMenu()
@@ -494,6 +502,17 @@ final class StreamViewController: UIViewController {
     private func send(_ e: InputEvent) {
         guard connected, let c = core else { return }
         _ = c.sendInput(event: e)
+    }
+
+    /// The joystick's controller is in use: if the computer can't take it, a note says why, once.
+    private func checkPads() {
+        guard let have = hostFeatures, !padsChecked else { return }
+        padsChecked = true
+        guard have & HostFeature.pads == 0 else { return }
+        let name = target.name
+        overlay.showNote(have & HostFeature.listed == 0
+            ? String(localized: "Game controllers need a newer Sodium Remote on \(name). Update it there to use them.")
+            : String(localized: "\(name) can’t take game controllers."))
     }
 
     /// An iPad's keyboard has ⌘ and Option, as a Mac's: on a Windows or Linux computer the Mac's key table makes ⌘

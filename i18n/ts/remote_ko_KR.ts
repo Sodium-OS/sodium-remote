@@ -2139,6 +2139,30 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="170"/>
+        <source>Game controllers need a newer Sodium Remote on %1. Update it there to use them.</source>
+        <translation>컨트롤러를 사용하려면 %1에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="171"/>
+        <source>%1 can’t take game controllers.</source>
+        <translation>%1은(는) 컨트롤러를 지원하지 않습니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="173"/>
+        <source>Game mode needs a newer Sodium Remote on %1. Update it there to use it.</source>
+        <translation>게임 모드를 사용하려면 %1에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="174"/>
+        <source>%1 doesn’t have game mode.</source>
+        <translation>%1은(는) 게임 모드를 지원하지 않습니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamWindow.qml" line="207"/>
         <source>Connection lost · retrying</source>
         <translation>연결이 끊어졌습니다 · 다시 시도하는 중</translation>

@@ -210,9 +210,10 @@ impl Msg {
     pub fn encode(&self) -> Vec<u8> {
         encode(self)
     }
-    /// Decode a control message. A `Hello` or `Welcome` from a build before `os_flavor`
-    /// ends one field early: postcard has no field defaults, so it is read again
-    /// with the empty string that field would have been.
+    /// Decode a control message. A `Welcome` from a host before `features` (0.2.4 and
+    /// older) ends one field early: postcard has no field defaults, so it is read again
+    /// with the 0 that field would have been. (A `Hello` gets the same retry; it has
+    /// ended with `client_os_flavor` since 0.1.0.)
     pub fn decode(b: &[u8]) -> Option<Msg> {
         decode(b).or_else(|| {
             let mut longer = b.to_vec();
@@ -403,10 +404,53 @@ pub struct Welcome {
     /// chip and need not send input. False for hosts that can always inject.
     pub view_only: bool,
     /// The host's os-release `ID`, lowercase; empty on Windows and macOS and from older
-    /// builds. Last, so an older `Welcome` still decodes ([`Msg::decode`]).
+    /// builds. An older `Welcome` still decodes ([`Msg::decode`]).
     #[serde(default)]
     #[cfg_attr(feature = "ffi", uniffi(default = ""))]
     pub host_os_flavor: String,
+    /// What this host can do beyond the protocol ([`feature`] bits; [`Welcome::support`]). 0 from a host
+    /// that came before the list (0.2.4 and older): it can do none of them. Last, so an older client
+    /// reads this `Welcome` without it (postcard ignores trailing bytes) and an older host's `Welcome`
+    /// still decodes here, as 0 ([`Msg::decode`]).
+    #[serde(default)]
+    #[cfg_attr(feature = "ffi", uniffi(default = 0))]
+    pub features: u32,
+}
+
+/// `Welcome::features`, the bits. Adding one needs no version bump: an older client ignores the field,
+/// and an older host sends none.
+pub mod feature {
+    /// The host lists its features: every host from the release after 0.2.4 on sets it, so a client
+    /// can tell a host that can't do something from one that is too old to say.
+    pub const LISTED: u32 = 1;
+    /// Game controllers: `InputEvent::Pad` plugs in a virtual pad here (the platform can, and its driver
+    /// or `/dev/uinput` access is there).
+    pub const PADS: u32 = 1 << 1;
+    /// `Msg::GameMode` changes how this host streams.
+    pub const GAME_MODE: u32 = 1 << 2;
+}
+
+/// Whether the host does a [`feature`], as the client words it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Support {
+    Yes,
+    /// This host can't (its OS, a missing driver, or it doesn't use it).
+    NotHere,
+    /// The host's Sodium Remote is too old to have it: update it there.
+    OlderHost,
+}
+
+impl Welcome {
+    /// Whether this host does `feature` (one [`feature`] bit).
+    pub fn support(&self, feature: u32) -> Support {
+        if self.features & feature != 0 {
+            Support::Yes
+        } else if self.features & feature::LISTED == 0 {
+            Support::OlderHost
+        } else {
+            Support::NotHere
+        }
+    }
 }
 
 /// Whether the host streams a display it made for the session, or a real one.
@@ -1376,8 +1420,16 @@ mod tests {
             current_display: 7,
             view_only: true,
             host_os_flavor: String::new(),
+            features: feature::LISTED | feature::PADS,
         });
-        assert_eq!(Msg::decode(&w.encode()), Some(w));
+        assert_eq!(Msg::decode(&w.encode()), Some(w.clone()));
+        let Msg::Welcome(new) = &w else { unreachable!() };
+        assert_eq!((new.support(feature::PADS), new.support(feature::GAME_MODE)), (Support::Yes, Support::NotHere));
+        // An older host's Welcome is this one without its last field (one byte): no features, an older host.
+        let mut old = w.encode();
+        assert_eq!(old.pop(), Some((feature::LISTED | feature::PADS) as u8));
+        let Some(Msg::Welcome(old)) = Msg::decode(&old) else { panic!("an older Welcome decodes") };
+        assert_eq!((old.features, old.support(feature::PADS)), (0, Support::OlderHost));
         for m in [Msg::SelectDisplay(7), Msg::SecureScreen(true)] {
             assert_eq!(Msg::decode(&m.encode()), Some(m));
         }

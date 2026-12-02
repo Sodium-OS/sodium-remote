@@ -2139,6 +2139,30 @@
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
     <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="170"/>
+        <source>Game controllers need a newer Sodium Remote on %1. Update it there to use them.</source>
+        <translation>Para usar mandos, %1 necesita una versión más reciente de Sodium Remote. Actualízalo en ese equipo.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="171"/>
+        <source>%1 can’t take game controllers.</source>
+        <translation>%1 no admite mandos.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="173"/>
+        <source>Game mode needs a newer Sodium Remote on %1. Update it there to use it.</source>
+        <translation>Para usar el modo juego, %1 necesita una versión más reciente de Sodium Remote. Actualízalo en ese equipo.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/StreamWindow.qml" line="174"/>
+        <source>%1 doesn’t have game mode.</source>
+        <translation>%1 no tiene modo juego.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
         <location filename="../../app/qml/StreamWindow.qml" line="207"/>
         <source>Connection lost · retrying</source>
         <translation>Conexión perdida · reintentando</translation>

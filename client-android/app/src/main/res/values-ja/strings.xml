@@ -106,6 +106,8 @@
     <string name="off">オフ</string>
     <string name="game_mode">ゲームモード</string>
     <string name="game_mode_sub">コンピュータは新しいフレームだけを送り、静止した画面を鮮明化しません。ストリーミング中に変更すると、そのコンピュータの設定になります。</string>
+    <string name="pads_need_update">コントローラを使うには、%1$s の Sodium Remote を新しいバージョンにする必要があります。そのコンピューターで更新してください。</string>
+    <string name="pads_not_here">%1$s はコントローラに対応していません。</string>
     <string name="touch_trackpad">トラックパッド</string>
     <string name="touch_direct">タッチ</string>
     <string name="joystick">ジョイスティック</string>

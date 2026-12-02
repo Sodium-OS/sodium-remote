@@ -226,6 +226,9 @@ impl Backend for PortalBackend {
     fn pads(&self, rumble: RumbleSink) -> Result<Box<dyn Pads>> {
         Ok(Box::new(pads::UinputPads::open(rumble)?))
     }
+    fn takes_pads(&self) -> bool {
+        remote_linux_media::pad::uinput_writable()
+    }
 }
 
 /// The default output's monitor, 10 ms at a time.

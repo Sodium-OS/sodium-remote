@@ -86,7 +86,7 @@ Window {
         } else if (bar.menuOpen || Remote.secureScreen || !showsPicture)
             rects.push({ x: 0, y: 0, w: width, h: height })
         // Windows: this window's region is these rectangles, so the toasts and the pill need theirs too.
-        if (Qt.platform.os === "windows" && (backToast.visible || hint.visible || state === "reconnecting"))
+        if (Qt.platform.os === "windows" && (backToast.visible || hint.visible || featureToast.visible || state === "reconnecting"))
             rects.push({ x: 0, y: videoY, w: width, h: 110 })
         Remote.setHudRects(rects)
     }
@@ -164,6 +164,14 @@ Window {
             win.pushView()
             if (!Remote.secureScreen && win.showsPicture)
                 backToast.show()
+        }
+        function onUnsupported(what, older) {
+            if (what === "pads")
+                featureToast.show(older ? qsTr("Game controllers need a newer Sodium Remote on %1. Update it there to use them.").arg(Remote.hostName)
+                                        : qsTr("%1 can’t take game controllers.").arg(Remote.hostName))
+            else if (what === "game_mode")
+                featureToast.show(older ? qsTr("Game mode needs a newer Sodium Remote on %1. Update it there to use it.").arg(Remote.hostName)
+                                        : qsTr("%1 doesn’t have game mode.").arg(Remote.hostName))
         }
         function onLeaveChord() {
             // Leave full screen with the bar shown; a click in the video takes the keyboard back.
@@ -280,6 +288,21 @@ Window {
             dismissable: true
             onDismissed: visible = false
             Timer { id: backTimer; interval: 3000; onTriggered: backToast.visible = false }
+        }
+        // The computer can't do something in use here (an older Sodium Remote there, or no way to make pads).
+        StatusToast {
+            id: featureToast
+            objectName: "feature-toast"
+            onVisibleChanged: win.pushView()
+            function show(t) { backToast.visible = false; text = t; visible = true; featureTimer.restart() }
+            visible: false
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: win.videoY + 14
+            iconName: "dialog-warning-symbolic"
+            iconColor: Theme.warning
+            dismissable: true
+            onDismissed: visible = false
+            Timer { id: featureTimer; interval: 8000; onTriggered: featureToast.visible = false }
         }
         StatusToast {
             id: hint

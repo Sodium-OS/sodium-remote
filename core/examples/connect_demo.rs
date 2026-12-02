@@ -176,6 +176,7 @@ async fn host(a: Args, store: Arc<FileStore>) {
                     current_display: 0,
                     view_only: false,
                     host_os_flavor: String::new(),
+                    features: 0,
                 }));
                 host.send(&Msg::Caret(Caret { visible: true, rect: Rect { x: 100, y: 200, w: 2, h: 30 } }));
                 host.send_cursor_shape(42, CursorImage { width: 2, height: 2, hot_x: 0, hot_y: 0, scale: 1.6, pixels: vec![255; 16] });

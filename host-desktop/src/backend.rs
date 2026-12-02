@@ -348,4 +348,9 @@ pub trait Backend: Send + Sync {
     fn pads(&self, _rumble: RumbleSink) -> anyhow::Result<Box<dyn Pads>> {
         anyhow::bail!("this host can't take game controllers")
     }
+    /// Whether [`Backend::pads`] would open now (the driver or `/dev/uinput` access is there), for
+    /// `Welcome.features`: the client says so when a controller can't reach this computer.
+    fn takes_pads(&self) -> bool {
+        false
+    }
 }

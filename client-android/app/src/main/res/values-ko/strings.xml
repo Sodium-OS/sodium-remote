@@ -106,6 +106,8 @@
     <string name="off">끔</string>
     <string name="game_mode">게임 모드</string>
     <string name="game_mode_sub">컴퓨터가 새 프레임만 보내고 정지된 화면을 선명하게 다듬지 않습니다. 스트리밍 중에 바꾸면 그 컴퓨터에 적용됩니다.</string>
+    <string name="pads_need_update">컨트롤러를 사용하려면 %1$s에 최신 Sodium Remote가 필요합니다. 해당 컴퓨터에서 업데이트하세요.</string>
+    <string name="pads_not_here">%1$s은(는) 컨트롤러를 지원하지 않습니다.</string>
     <string name="touch_trackpad">트랙패드</string>
     <string name="touch_direct">터치</string>
     <string name="joystick">조이스틱</string>

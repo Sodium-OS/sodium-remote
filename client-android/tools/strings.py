@@ -118,6 +118,9 @@ REUSE = [
     # Game mode: the stream menu (each computer) and Settings (computers with no choice of their own)
     ("game_mode", "Game mode"),
     ("game_mode_sub", "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer."),
+    # The on-screen controller with a computer that can't take it
+    ("pads_need_update", "Game controllers need a newer Sodium Remote on %@. Update it there to use them."),
+    ("pads_not_here", "%@ can’t take game controllers."),
 ]
 # New strings, not in the Mac app (the Mac's say "this Mac"); the same as the iOS app's (client-ios App/iOS.xcstrings).
 # Translations to be reviewed by native speakers.

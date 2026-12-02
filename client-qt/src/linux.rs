@@ -65,6 +65,7 @@ impl Platform for QtLinux {
     }
     fn start_services(&self, app: &Arc<App>) {
         *self.slot.lock().unwrap() = Some(Session { app: app.clone(), surface: self.surface.clone() });
+        crate::tell_unsupported(app, &self.sink);
         audio::start(app, &AudioOptions { enabled: true, log: std::env::var_os("REMOTE_AUDIO_LOG").map(PathBuf::from) });
         remote_engine::pad::start(app, Box::new(remote_client::pads::EvdevPads::default()));
     }

@@ -15,6 +15,11 @@ pub struct VigemPads {
     rumble: RumbleSink,
 }
 
+/// ViGEmBus is installed and answers.
+pub fn bus_installed() -> bool {
+    Client::connect().is_ok()
+}
+
 impl VigemPads {
     pub fn open(rumble: RumbleSink) -> Result<VigemPads> {
         let client = Client::connect().map_err(|e| match e {

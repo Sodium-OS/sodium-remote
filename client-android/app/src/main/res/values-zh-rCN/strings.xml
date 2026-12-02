@@ -106,6 +106,8 @@
     <string name="off">关</string>
     <string name="game_mode">游戏模式</string>
     <string name="game_mode_sub">电脑只发送新画面，不再锐化静止的画面。串流时更改，则只对那台电脑生效。</string>
+    <string name="pads_need_update">要使用手柄，%1$s 上需要较新版本的 Sodium Remote。请在那台电脑上更新。</string>
+    <string name="pads_not_here">%1$s 不支持手柄。</string>
     <string name="touch_trackpad">触控板</string>
     <string name="touch_direct">触摸</string>
     <string name="joystick">摇杆</string>

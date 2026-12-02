@@ -153,6 +153,11 @@ fn write_events(f: &File, evs: &[(u16, u16, i32)]) -> io::Result<()> {
     }
 }
 
+/// `/dev/uinput` can be written here (a udev rule gives this user access), so pads can be made.
+pub fn uinput_writable() -> bool {
+    OpenOptions::new().write(true).custom_flags(libc::O_CLOEXEC).open("/dev/uinput").is_ok()
+}
+
 impl Pad {
     /// Plugs in controller `index` (0-based, in its name for a person to tell them apart).
     pub fn open(index: u8, rumble: Rumble) -> io::Result<Pad> {

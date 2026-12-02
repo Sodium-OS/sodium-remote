@@ -106,6 +106,8 @@
     <string name="off">Aus</string>
     <string name="game_mode">Spielmodus</string>
     <string name="game_mode_sub">Der Computer sendet nur neue Bilder und schärft ein Standbild nicht nach. Eine Änderung beim Streamen gilt für diesen Computer.</string>
+    <string name="pads_need_update">Für Controller braucht %1$s eine neuere Version von Sodium Remote. Aktualisieren Sie es auf diesem Computer.</string>
+    <string name="pads_not_here">%1$s unterstützt keine Controller.</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Touch</string>
     <string name="joystick">Joystick</string>
