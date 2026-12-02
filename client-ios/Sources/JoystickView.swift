@@ -12,21 +12,23 @@ import UIKit
 /// - Eight directions: the angle picks one of eight 45° sectors, so diagonals hold two keys (W and D). A sector changes
 ///   only once the thumb is 8° past its edge, and the dead zone is wider to leave than to enter, so a thumb resting on
 ///   a boundary doesn't make the keys flicker.
-/// - Keys, not a gamepad: the protocol has no gamepad event yet, so a stick can only hold keys; most PC games walk
-///   with WASD. It sends only the downs and ups of the keys it changes, as HID usages (positions, so WASD is the same
-///   keys on an AZERTY computer).
+/// - Keys: most PC games walk with WASD. It sends only the downs and ups of the keys it changes, as HID usages
+///   (positions, so WASD is the same keys on an AZERTY computer).
+/// - Controller: the left stick of a virtual Xbox pad the computer plugs in (`InputEvent.pad`), analog, for games
+///   that take a controller: how far the thumb goes is how fast the character walks, in any direction. A small
+///   round dead zone, then the full range; the knob's own throw, not the screen, is full tilt.
 ///
 /// It's a sibling above the stream view, sized to its zone: a finger outside the zone goes to the stream as usual, so
 /// one thumb walks while the other aims.
 final class JoystickView: UIView {
-    /// What the stick holds: up, left, down, right, as HID usages (keyboard page).
+    /// What the stick drives: keys (up, left, down, right, as HID usages on the keyboard page) or a pad's left stick.
     enum Keys: String {
-        case wasd, arrows
+        case wasd, arrows, controller
 
         var usages: (up: UInt16, left: UInt16, down: UInt16, right: UInt16) {
             switch self {
             case .wasd: return (0x1A, 0x04, 0x16, 0x07)
-            case .arrows: return (0x52, 0x50, 0x51, 0x4F)
+            case .arrows, .controller: return (0x52, 0x50, 0x51, 0x4F)
             }
         }
 
@@ -35,12 +37,22 @@ final class JoystickView: UIView {
             switch self {
             case .wasd: return ["W", "A", "S", "D"] // i18n:ok
             case .arrows: return ["↑", "←", "↓", "→"] // i18n:ok
+            case .controller: return []
             }
         }
     }
 
     var keys = Keys.wasd {
-        didSet { if keys != oldValue { release() } }
+        didSet {
+            guard keys != oldValue else { return }
+            if oldValue == .controller {
+                // The pad is centred and unplugged: nothing is left on the computer for this stick.
+                stick(0, 0)
+                send(.padRemoved(id: Self.padId))
+                lastStick = nil
+            }
+            release()
+        }
     }
 
     private let send: (InputEvent) -> Void
@@ -54,7 +66,15 @@ final class JoystickView: UIView {
     /// The sector held (0 = right, counter-clockwise in 45° steps), or -1 in the dead zone.
     private var sector = -1
     private var held: Set<UInt16> = []
+    /// Controller: the stick last sent, and its direction for the drawing (radians, UIKit's, or nil when centred).
+    private var lastStick: (x: Int16, y: Int16)?
+    private var stickAngle: Double?
 
+    /// The pad this stick is on the computer: the last of the four ids, so a controller paired to the phone later can
+    /// take the first ones. The computer's games see pads in the order they were plugged in, not by id.
+    private static let padId: UInt8 = 3
+    /// Controller: the round dead zone, as a share of the knob's throw.
+    private static let padDead = 0.12
     /// The dead zone, as a share of the radius: entered above deadIn, left below deadOut.
     private static let deadIn: CGFloat = 0.25
     private static let deadOut: CGFloat = 0.18
@@ -140,6 +160,11 @@ final class JoystickView: UIView {
             dy *= radius / d
         }
         knob = CGPoint(x: center0.x + dx, y: center0.y + dy)
+        if keys == .controller {
+            drive(dx: Double(dx), dy: Double(dy), distance: Double(d))
+            setNeedsDisplay()
+            return
+        }
         let m = d / radius
         let s: Int
         if m < Self.deadOut || (m < Self.deadIn && sector < 0) {
@@ -156,6 +181,29 @@ final class JoystickView: UIView {
             }
         }
         setNeedsDisplay()
+    }
+
+    /// Controller: the left stick from the thumb's offset, up and right positive, the dead zone taken out so a
+    /// thumb just past it walks slowly rather than jumping to a third of full speed.
+    private func drive(dx: Double, dy: Double, distance d: Double) {
+        let m = min(d / Double(radius), 1)
+        guard m > Self.padDead, d > 0 else {
+            stickAngle = nil
+            stick(0, 0)
+            return
+        }
+        let mag = (m - Self.padDead) / (1 - Self.padDead)
+        let x = dx / d * mag
+        let y = -dy / d * mag
+        stickAngle = atan2(dy, dx)
+        stick(Int16((x * 32767).rounded()), Int16((y * 32767).rounded()))
+    }
+
+    /// Sends the left stick when it changed (the newest state wins on the computer).
+    private func stick(_ x: Int16, _ y: Int16) {
+        if let l = lastStick, l.x == x, l.y == y { return }
+        lastStick = (x, y)
+        send(.pad(PadState(id: Self.padId, buttons: 0, leftTrigger: 0, rightTrigger: 0, leftX: x, leftY: y, rightX: 0, rightY: 0)))
     }
 
     /// The sector for an angle (degrees, counter-clockwise from right), staying in the current one near its edges.
@@ -196,6 +244,10 @@ final class JoystickView: UIView {
         finger = nil
         sector = -1
         hold([])
+        if keys == .controller {
+            stickAngle = nil
+            stick(0, 0)
+        }
         center0 = home
         knob = home
         setNeedsDisplay()
@@ -225,12 +277,20 @@ final class JoystickView: UIView {
         base.lineWidth = 1
         base.stroke()
 
-        // The direction held: a band on the rim, 45° wide.
-        if sector >= 0 {
+        // The direction held: a band on the rim, 45° wide for keys, narrower and exact for the controller's stick.
+        let mid: Double?
+        let half: Double
+        if keys == .controller {
+            mid = stickAngle
+            half = 12 * .pi / 180
+        } else {
             // UIKit's y grows down, so the counter-clockwise sector angle is negated.
-            let mid = -Double(sector) * 45 * .pi / 180
-            let band = UIBezierPath(arcCenter: center0, radius: r - 3, startAngle: CGFloat(mid - 18 * .pi / 180),
-                                    endAngle: CGFloat(mid + 18 * .pi / 180), clockwise: true)
+            mid = sector >= 0 ? -Double(sector) * 45 * .pi / 180 : nil
+            half = 18 * .pi / 180
+        }
+        if let mid = mid {
+            let band = UIBezierPath(arcCenter: center0, radius: r - 3, startAngle: CGFloat(mid - half),
+                                    endAngle: CGFloat(mid + half), clockwise: true)
             band.lineWidth = 4
             band.lineCapStyle = .round
             c(Theme.accentUI).setStroke()
@@ -243,7 +303,7 @@ final class JoystickView: UIView {
         let lr = r * 0.68
         let spots = [CGPoint(x: 0, y: -lr), CGPoint(x: -lr, y: 0), CGPoint(x: 0, y: lr), CGPoint(x: lr, y: 0)]
         let font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        for i in 0..<4 {
+        for i in 0..<keys.labels.count {
             let on = held.contains(codes[i])
             let s = NSAttributedString(string: keys.labels[i],
                                        attributes: [.font: font, .foregroundColor: c(on ? Theme.accentInkUI : Theme.text3UI, a)])

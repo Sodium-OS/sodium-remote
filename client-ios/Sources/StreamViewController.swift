@@ -437,7 +437,12 @@ final class StreamViewController: UIViewController {
     private func updateJoystick() {
         guard let js = joystick else { return }
         let keys = model.prefs.joystick(host: target.id)
-        if let k = keys { js.keys = k }
+        if let k = keys {
+            js.keys = k
+        } else if js.keys == .controller {
+            // Off after Controller: the stick unplugs its pad from the computer.
+            js.keys = .wasd
+        }
         let keyboardUp = view.keyboardLayoutGuide.layoutFrame.minY < view.safeAreaLayoutGuide.layoutFrame.maxY - 1
         js.isHidden = keys == nil || !connected || overlay.card != nil || keyboardUp
     }
@@ -483,8 +488,11 @@ final class StreamViewController: UIViewController {
         let stickArrows = UIAction(title: String(localized: "Arrow keys"), state: stick == .arrows ? .on : .off) { [weak self] _ in
             self?.setJoystick(.arrows)
         }
+        let stickPad = UIAction(title: String(localized: "Controller"), state: stick == .controller ? .on : .off) { [weak self] _ in
+            self?.setJoystick(.controller)
+        }
         let joystickMenu = UIMenu(title: String(localized: "Joystick"), image: UIImage(systemName: "gamecontroller"),
-                                  options: .singleSelection, children: [stickOff, stickWasd, stickArrows])
+                                  options: .singleSelection, children: [stickOff, stickWasd, stickArrows, stickPad])
         let disconnect = UIAction(title: String(localized: "Disconnect"), image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
             self?.leave()
         }
