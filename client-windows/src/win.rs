@@ -139,7 +139,12 @@ struct Win {
     display: Option<ClientDisplay>,
     keys_down: HashSet<u16>,
     buttons: u32,
-    lock: msg::PointerLock,
+    /// The lock the host asked for (`Msg::PointerLock`).
+    host_lock: msg::PointerLock,
+    /// Game mouse: locked whatever the host asks (`EmbedState::game_mouse`, Ctrl+Alt+Shift+M).
+    game: bool,
+    /// The host's cursor drawn into the picture while the pointer is locked and the host shows it.
+    sprite: Option<(u64, Overlay)>,
     focused: bool,
     mouse_in: bool,
     hook: Option<HHOOK>,
@@ -281,7 +286,9 @@ pub fn run_with(app: Arc<App>, rx: Receiver<WinMsg>, opts: WindowOptions, wake: 
             display: None,
             keys_down: HashSet::new(),
             buttons: 0,
-            lock: msg::PointerLock::None,
+            host_lock: msg::PointerLock::None,
+            game: embed.as_ref().is_some_and(|e| e.get().game_mouse),
+            sprite: None,
             focused: false,
             mouse_in: false,
             hook: None,
@@ -407,6 +414,9 @@ impl Win {
         }
         if st.capture != self.capture {
             self.set_capture(st.capture, false);
+        }
+        if st.game_mouse != self.game {
+            self.set_game(st.game_mouse, false);
         }
         self.opts.fullscreen = st.fullscreen;
         self.on_size();
@@ -583,15 +593,18 @@ impl Win {
             }
             WinMsg::CursorPos { x, y, visible, hash } => {
                 let changed = self.remote.3 != hash || self.remote.2 != visible;
+                if self.lock() == msg::PointerLock::Locked && (visible || self.remote.2) && (changed || (x, y) != (self.remote.0, self.remote.1)) {
+                    self.dirty = true; // the sprite moves
+                }
                 self.remote = (x, y, visible, hash);
                 if changed {
                     self.apply_cursor();
                 }
             }
             WinMsg::PointerLock(l) => {
-                self.lock = l;
-                self.apply_lock();
-                self.apply_cursor();
+                let was = self.lock();
+                self.host_lock = l;
+                self.lock_changed(was);
             }
             WinMsg::SecureScreen(on) => {
                 self.secure = on && self.embed.is_none();
@@ -614,6 +627,49 @@ impl Win {
 
     // ---- cursor and lock ------------------------------------------------------
 
+    /// The lock in effect: the game mouse's, else the host's.
+    fn lock(&self) -> msg::PointerLock {
+        if self.game { msg::PointerLock::Locked } else { self.host_lock }
+    }
+
+    fn set_game(&mut self, on: bool, tell: bool) {
+        if self.game == on {
+            return;
+        }
+        let was = self.lock();
+        self.game = on;
+        eprintln!("remote-client: game mouse {}", if on { "on" } else { "off" });
+        self.lock_changed(was);
+        if tell && let Some(e) = &self.embed {
+            e.update(|s| s.game_mouse = on);
+            self.embed_rev = e.rev();
+            (e.on_event)(EmbedEvent::GameMouse(on));
+        }
+    }
+
+    fn lock_changed(&mut self, was: msg::PointerLock) {
+        self.apply_lock();
+        self.apply_cursor();
+        if was == msg::PointerLock::Locked && self.lock() != msg::PointerLock::Locked {
+            self.warp_to_remote();
+        }
+        self.dirty = true;
+    }
+
+    /// The local pointer goes to where the host's cursor is, so leaving a lock doesn't jump it back.
+    fn warp_to_remote(&self) {
+        let v = self.video_size();
+        if v.0 == 0 || !self.focused || !self.capture {
+            return;
+        }
+        let (x, y) = layout::from_stream(self.placement(), v, self.remote.0 as f64, self.remote.1 as f64);
+        unsafe {
+            let mut p = POINT { x: x.round() as i32, y: y.round() as i32 };
+            let _ = ClientToScreen(self.hwnd, &mut p);
+            let _ = SetCursorPos(p.x, p.y);
+        }
+    }
+
     fn apply_lock(&mut self) {
         unsafe {
             let mut r = RECT::default();
@@ -622,7 +678,7 @@ impl Win {
             let mut br = POINT { x: r.right, y: r.bottom };
             let _ = ClientToScreen(self.hwnd, &mut tl);
             let _ = ClientToScreen(self.hwnd, &mut br);
-            match self.lock {
+            match self.lock() {
                 msg::PointerLock::Locked if self.focused && self.capture => {
                     let (cx, cy) = ((tl.x + br.x) / 2, (tl.y + br.y) / 2);
                     let _ = SetCursorPos(cx, cy);
@@ -654,7 +710,7 @@ impl Win {
 
     /// The host's cursor as the local one, scaled like the video.
     fn apply_cursor(&mut self) {
-        if self.lock == msg::PointerLock::Locked || !self.remote.2 {
+        if self.lock() == msg::PointerLock::Locked || !self.remote.2 {
             self.cursor = 0;
         } else {
             let hash = self.remote.3;
@@ -700,6 +756,13 @@ impl Win {
             }
             return;
         }
+        if down && usage == 0x10 && self.chord_held() {
+            // Ctrl+Alt+Shift+M: the game mouse on or off; the M never reaches the host.
+            self.keys_down.remove(&usage);
+            let on = !self.game;
+            self.set_game(on, true);
+            return;
+        }
         self.send(Input::Key { usage, down });
     }
 
@@ -736,7 +799,7 @@ impl Win {
     }
 
     fn pointer_abs(&self, x: i32, y: i32) {
-        if self.lock == msg::PointerLock::Locked {
+        if self.lock() == msg::PointerLock::Locked {
             return;
         }
         let v = self.video_size();
@@ -754,7 +817,7 @@ impl Win {
     }
 
     fn raw_mouse(&self, lp: isize) {
-        if self.lock != msg::PointerLock::Locked {
+        if self.lock() != msg::PointerLock::Locked {
             return;
         }
         unsafe {
@@ -833,7 +896,29 @@ impl Win {
             self.hud = self.gfx.overlay(w0, h0, &px).ok();
             self.next_hud = Instant::now() + Duration::from_millis(500);
         }
+        // Locked, the local cursor is hidden: the host's, when it shows one, is drawn into the picture.
+        let sprite_rect = match place {
+            Some(p) if self.lock() == msg::PointerLock::Locked && self.remote.2 => {
+                let hash = self.remote.3;
+                if self.sprite.as_ref().is_none_or(|(h, _)| *h != hash) {
+                    self.sprite = self.shapes.get(&hash).and_then(|img| {
+                        let ok = img.width > 0 && img.height > 0 && img.pixels.len() == img.width as usize * img.height as usize * 4;
+                        ok.then(|| self.gfx.overlay(img.width, img.height, &img.pixels).ok()).flatten().map(|o| (hash, o))
+                    });
+                }
+                self.shapes.get(&hash).filter(|_| self.sprite.is_some()).map(|img| {
+                    let k = p.w / v.0 as f64;
+                    let x = p.x + (self.remote.0 as f64 - img.hot_x as f64) * k;
+                    let y = p.y + (self.remote.1 as f64 - img.hot_y as f64) * k;
+                    (x as f32, y as f32, (img.width as f64 * k) as f32, (img.height as f64 * k) as f32)
+                })
+            }
+            _ => None,
+        };
         let mut overlays: Vec<(&Overlay, (f32, f32, f32, f32))> = Vec::new();
+        if let (Some(r), Some((_, o))) = (sprite_rect, &self.sprite) {
+            overlays.push((o, r));
+        }
         if self.opts.hud {
             if let Some(h) = &self.hud {
                 let m = 12.0;
@@ -975,12 +1060,14 @@ impl Win {
                 }
                 WM_SETFOCUS => {
                     self.focused = true;
+                    self.app.pads.set_active(true);
                     self.apply_lock();
                     LRESULT(0)
                 }
                 WM_KILLFOCUS => {
                     self.release_all();
                     self.focused = false;
+                    self.app.pads.set_active(false);
                     self.apply_lock();
                     LRESULT(0)
                 }

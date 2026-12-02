@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Ning Bao
+package org.sodiumos.remote
+
+import android.content.Context
+
+/**
+ * What the app remembers besides the core's own files: the server, how touch works, each computer's joystick, and the
+ * app's language.
+ */
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("remote", Context.MODE_PRIVATE)
+
+    data class Server(val url: String, val caPem: String, val token: String)
+
+    /** The rendezvous server (Settings › Server). None: this network and addresses only. */
+    var server: Server?
+        get() = p.getString("server_url", null)?.let { Server(it, p.getString("server_ca", "")!!, p.getString("server_token", "")!!) }
+        set(s) {
+            p.edit().apply {
+                if (s == null) {
+                    remove("server_url"); remove("server_ca"); remove("server_token")
+                } else {
+                    putString("server_url", s.url); putString("server_ca", s.caPem); putString("server_token", s.token)
+                }
+            }.apply()
+        }
+
+    /** Trackpad (relative, like a laptop's) or touch (the finger is the pointer). */
+    var touchMode: TouchInput.Mode
+        get() = if (p.getString("touch_mode", "trackpad") == "direct") TouchInput.Mode.Direct else TouchInput.Mode.Trackpad
+        set(m) = p.edit().putString("touch_mode", if (m == TouchInput.Mode.Direct) "direct" else "trackpad").apply()
+
+    /** The joystick for one computer: none (the default, so office use sees nothing) or the keys it holds. */
+    fun joystick(host: String): Joystick.Keys? =
+        p.getString("joystick_$host", null)?.let { v -> Joystick.Keys.entries.firstOrNull { it.pref == v } }
+
+    fun setJoystick(host: String, keys: Joystick.Keys?) =
+        p.edit().apply { if (keys == null) remove("joystick_$host") else putString("joystick_$host", keys.pref) }.apply()
+
+    /** The app's language on Android 12 and earlier (13 and later keep it themselves): a code of `Language`, or none. */
+    var language: String?
+        get() = p.getString("language", null)
+        set(code) = p.edit().apply { if (code == null) remove("language") else putString("language", code) }.apply()
+
+    /** The first launch asked which language to use (asked once, existing installs included). */
+    var languageAsked: Boolean
+        get() = p.getBoolean("language_asked", false)
+        set(v) = p.edit().putBoolean("language_asked", v).apply()
+}

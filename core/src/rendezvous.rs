@@ -340,7 +340,7 @@ impl TurnCredentials {
 }
 
 /// The platform's root certificates, read once (Linux and the others without an OS verifier below).
-#[cfg(not(any(windows, target_vendor = "apple")))]
+#[cfg(not(any(windows, target_vendor = "apple", target_os = "android")))]
 fn platform_roots() -> Result<rustls::RootCertStore, String> {
     use std::sync::OnceLock;
     static ROOTS: OnceLock<Result<rustls::RootCertStore, String>> = OnceLock::new();
@@ -358,8 +358,9 @@ fn platform_roots() -> Result<rustls::RootCertStore, String> {
 }
 
 /// A rustls client config for the rendezvous, TURN over TLS and the downloads: only `ca_pem` when given (a pinned
-/// CA), else Web PKI. On Windows and macOS the OS verifies the chain (a Windows that has not installed ISRG Root X1
-/// yet fetches it); elsewhere the roots come from the system's certificate files.
+/// CA), else Web PKI. On Windows, Apple platforms and Android the OS verifies the chain (a Windows that has not installed
+/// ISRG Root X1 yet fetches it; Android needs `rustls_platform_verifier::android::init_with_env` first, which the Android
+/// app's library calls); elsewhere the roots come from the system's certificate files.
 pub fn tls_config(ca_pem: Option<&[u8]>, alpn_http: bool) -> Result<Arc<rustls::ClientConfig>, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
@@ -376,12 +377,12 @@ pub fn tls_config(ca_pem: Option<&[u8]>, alpn_http: bool) -> Result<Arc<rustls::
             }
             builder.with_root_certificates(roots)
         }
-        #[cfg(any(windows, target_vendor = "apple"))]
+        #[cfg(any(windows, target_vendor = "apple", target_os = "android"))]
         None => {
             use rustls_platform_verifier::BuilderVerifierExt;
             builder.with_platform_verifier().map_err(|e| format!("the system certificate verifier: {e}"))?
         }
-        #[cfg(not(any(windows, target_vendor = "apple")))]
+        #[cfg(not(any(windows, target_vendor = "apple", target_os = "android")))]
         None => builder.with_root_certificates(platform_roots()?),
     };
     let mut cfg = builder.with_no_client_auth();

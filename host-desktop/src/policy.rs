@@ -288,6 +288,85 @@ pub fn png_reader(data: &[u8], max: usize) -> Option<png::Reader<std::io::Cursor
     fits.then_some(reader)
 }
 
+/// How long the pointer must move with the host's cursor hidden before the stream locks it.
+pub const LOCK_AFTER: Duration = Duration::from_millis(200);
+
+/// The automatic game mouse: when a program on this computer hides the cursor while the mouse
+/// moves (a game, a 3D view), the client should lock its pointer and send relative motion
+/// (`Msg::PointerLock`); when the cursor comes back, it should let go.
+///
+/// A cursor that the OS hides while the person types, or after the mouse rests, comes back with
+/// the first movement, so only a cursor that stays hidden for `LOCK_AFTER` of movement locks.
+/// The lock lasts while a button is held (a drag in the game isn't cut short by a menu that shows
+/// the cursor), and never covers a secure screen.
+#[derive(Clone, Copy, Debug)]
+pub struct AutoLock {
+    visible: bool,
+    /// When movement began with the cursor hidden.
+    moving: Option<Instant>,
+    buttons: u32,
+    secure: bool,
+    locked: bool,
+}
+
+impl Default for AutoLock {
+    fn default() -> Self {
+        AutoLock { visible: true, moving: None, buttons: 0, secure: false, locked: false }
+    }
+}
+
+impl AutoLock {
+    pub fn locked(&self) -> bool {
+        self.locked
+    }
+
+    /// The host's cursor was shown or hidden.
+    pub fn visible(&mut self, visible: bool) {
+        if visible != self.visible {
+            self.visible = visible;
+            self.moving = None;
+        }
+        self.settle();
+    }
+
+    /// The client moved the pointer (absolute or relative) at `now`.
+    pub fn moved(&mut self, now: Instant) {
+        if self.visible || self.secure {
+            return;
+        }
+        let since = *self.moving.get_or_insert(now);
+        if now.duration_since(since) >= LOCK_AFTER {
+            self.locked = true;
+        }
+    }
+
+    /// A mouse button went down or up.
+    pub fn button(&mut self, down: bool) {
+        self.buttons = if down { self.buttons + 1 } else { self.buttons.saturating_sub(1) };
+        self.settle();
+    }
+
+    /// Everything was released (the client lost focus, or the connection came back).
+    pub fn release_all(&mut self) {
+        self.buttons = 0;
+        self.settle();
+    }
+
+    pub fn secure(&mut self, on: bool) {
+        self.secure = on;
+        if on {
+            self.locked = false;
+            self.moving = None;
+        }
+    }
+
+    fn settle(&mut self) {
+        if self.locked && self.visible && self.buttons == 0 {
+            self.locked = false;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -535,5 +614,53 @@ mod tests {
         assert!(bomb.len() < 100);
         assert!(png_reader(&bomb, usize::MAX).is_some());
         assert!(png_reader(&bomb, remote_core::msg::CLIPBOARD_MAX).is_none());
+    }
+
+    #[test]
+    fn the_game_mouse_locks_only_for_a_cursor_hidden_while_moving() {
+        let t0 = Instant::now();
+        let ms = |n| t0 + Duration::from_millis(n);
+        let mut a = AutoLock::default();
+        // Moving with the cursor shown never locks.
+        a.moved(ms(0));
+        a.moved(ms(500));
+        assert!(!a.locked());
+        // Hidden while typing: the first movement shows it again before the lock.
+        a.visible(false);
+        a.moved(ms(1000));
+        a.moved(ms(1100));
+        a.visible(true);
+        a.moved(ms(1300));
+        assert!(!a.locked());
+        // A game hides it and keeps it hidden: locked after 200 ms of movement.
+        a.visible(false);
+        a.moved(ms(2000));
+        a.moved(ms(2150));
+        assert!(!a.locked());
+        a.moved(ms(2200));
+        assert!(a.locked());
+        // A menu shows the cursor during a drag: the lock lasts until the button is up.
+        a.button(true);
+        a.visible(true);
+        assert!(a.locked());
+        a.button(false);
+        assert!(!a.locked());
+        // A secure screen lets go at once, and nothing locks there.
+        a.visible(false);
+        a.moved(ms(3000));
+        a.moved(ms(3300));
+        assert!(a.locked());
+        a.secure(true);
+        assert!(!a.locked());
+        a.moved(ms(3400));
+        a.moved(ms(3800));
+        assert!(!a.locked());
+        a.secure(false);
+        a.moved(ms(3900));
+        a.moved(ms(4100));
+        assert!(a.locked());
+        a.release_all();
+        a.visible(true);
+        assert!(!a.locked());
     }
 }

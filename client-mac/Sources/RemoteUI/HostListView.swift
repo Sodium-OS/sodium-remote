@@ -142,6 +142,8 @@ private struct HostListContent: View {
     var body: some View {
         if model.page == .thisComputer {
             HostPaneView(model: model.hostPane)
+        } else if model.showLanguageStep {
+            LanguageStepView(model: model)
         } else if model.showWelcome {
             WelcomeView(model: model)
         } else if model.hosts.isEmpty {

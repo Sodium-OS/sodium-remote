@@ -237,6 +237,25 @@ AppWindow {
         }
     }
 
+    // The first launch: the language before anything else, the system's chosen to begin with. Asked once; a test run
+    // (SODIUMOS_UI_LANGUAGE, --script) is never asked, and a language already set for this app (SodiumOS's Settings)
+    // counts as the answer.
+    LanguageDialog {
+        id: languageDialog
+        onClosed: Remote.languageAsked = true
+    }
+    function askLanguageOnce() {
+        if (Remote.languageAsked)
+            return
+        if (I18n.languageSource === "app" || I18n.appId === "") {
+            Remote.languageAsked = true
+            return
+        }
+        if (I18n.languageSource === "environment" || I18n.languageSource === "override" || (typeof testScript === "string" && testScript !== ""))
+            return
+        languageDialog.open()
+    }
+
     StreamWindow {
         id: stream
         anchor: win
@@ -268,11 +287,11 @@ AppWindow {
         }
     }
     /// add, settings, tab N, server add|change|remove|link TEXT|manual ADDRESS, pair HOSTID, code DIGITS, address TEXT, connect HOSTID, connect-fs HOSTID, fullscreen,
-    /// leave, disconnect, close, size WxH, menu HOSTID, menu-stream NAME, stream-settings, address-menu, notices, previews on|off, grab FILE (screenshots from an offscreen run), grab-page FILE (This computer, the whole page), codec-dialog, event JSON (as if the engine sent it), host-event JSON (the same for "This computer"), maintab N, allow on|off, forget-consent, log TEXT, quit
+    /// leave, disconnect, close, language-dialog, language CODE|system, size WxH, menu HOSTID, menu-stream NAME, stream-settings, address-menu, notices, previews on|off, grab FILE (screenshots from an offscreen run), grab-page FILE (This computer, the whole page), codec-dialog, event JSON (as if the engine sent it), host-event JSON (the same for "This computer"), maintab N, allow on|off, forget-consent, log TEXT, quit
     function runStep(cmd, arg) {
         switch (cmd) {
         case "add": add.begin(); break
-        case "close": add.close(); settings.close(); break
+        case "close": add.close(); settings.close(); languageDialog.close(); break
         case "maintab": if (win.hasHost) win.setTab(Number(arg)); break
         case "allow": if (win.hasHost) Host.setEnabled(arg !== "off"); break
         case "forget-consent": if (win.hasHost) Host.forgetConsent(); break
@@ -281,6 +300,8 @@ AppWindow {
         case "server": { const sp = arg.indexOf(" "); settings.serverAction(sp < 0 ? arg : arg.slice(0, sp), sp < 0 ? "" : arg.slice(sp + 1)) } break
         case "previews": Remote.showPreviews = arg !== "off"; break
         case "codec-dialog": codecDialog.open(); break
+        case "language-dialog": languageDialog.open(); break
+        case "language": languageDialog.choice.choose(arg); break
         case "tab": settings.tab = Number(arg); break
         case "pair": { const n = Remote.nearby.get(arg); add.startPairing(arg, n.name ?? "", "") } break
         case "code": Remote.pair(add.targetId, arg, add.targetAddr); break
@@ -317,5 +338,6 @@ AppWindow {
         const pending = Remote.takePendingServerLink()
         if (pending !== "")
             settings.openServerLink(pending)
+        askLanguageOnce()
     }
 }
