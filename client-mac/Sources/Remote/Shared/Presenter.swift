@@ -342,10 +342,17 @@ final class Presenter: NSObject {
         guard let cb = encode(f, into: drawable.texture, fit: fit, background: bg) else { return }
         let due = fresh == nil ? 0 : paced?.due ?? deadline(after: f.readyHost)
         if fresh != nil {
+            #if targetEnvironment(simulator)
+            // The Simulator's Metal has no presented handler: the command buffer's end stands in for it.
+            cb.addCompletedHandler { [weak self] _ in
+                self?.delegate?.presented(f, deadlineHost: due, presentedHost: CACurrentMediaTime())
+            }
+            #else
             drawable.addPresentedHandler { [weak self] d in
                 let t = d.presentedTime
                 self?.delegate?.presented(f, deadlineHost: due, presentedHost: t > 0 ? t : nil)
             }
+            #endif
         }
         cb.present(drawable)
         cb.addCompletedHandler { _ in
@@ -417,10 +424,17 @@ extension Presenter: CAMetalDisplayLinkDelegate {
         let vsync = update.targetPresentationTimestamp
         let isFresh = fresh != nil
         if isFresh {
+            #if targetEnvironment(simulator)
+            // The Simulator's Metal has no presented handler: the command buffer's end stands in for it.
+            cb.addCompletedHandler { [weak self] _ in
+                self?.delegate?.presented(f, deadlineHost: deadline, presentedHost: CACurrentMediaTime())
+            }
+            #else
             drawable.addPresentedHandler { [weak self] d in
                 let t = d.presentedTime
                 self?.delegate?.presented(f, deadlineHost: deadline, presentedHost: t > 0 ? t : nil)
             }
+            #endif
         }
         cb.present(drawable)
         // Keep the CVMetalTextures alive until the GPU has read them.
