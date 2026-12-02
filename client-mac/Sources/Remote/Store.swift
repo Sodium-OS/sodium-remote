@@ -19,6 +19,8 @@ struct HostMeta: Codable {
     var busyBy: String?
     /// What it runs, from its last `Welcome` (the OS pill on its card). Stored as a case, never as text.
     var hostOS: HostOS?
+    /// Game mode for this computer (`Msg.gameMode`): nil until the user first turns it on.
+    var gameMode: Bool?
 }
 
 /// UserDefaults-backed settings and host metadata.

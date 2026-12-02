@@ -50,6 +50,7 @@ remote-client --data DIR [connect] [--host ID] [network options] [stream options
   connect (exit 0 when the user ends it, 3 when the session ends otherwise, 4 when it never connects):
   --headless             decode and stamp, no window
   --takeover             when the host is in use, take over
+  --game-mode            game mode: the host sends fresh frames only (no sharpening of a still picture)
   --decoder auto|d3d11|sw   default auto (Direct3D 11 video decode, then software)
   --codec auto|hevc|h264 a forced codec (default auto)
   --stats-dir DIR        where the session's stats files go (default .)
@@ -137,6 +138,7 @@ remote-client --data DIR [connect] [--host ID] [network options] [stream options
             thumb: None,
             signals: true,
             frame_csv: true,
+            game_mode: false,
             window: WindowOptions { title: "Sodium Remote".into(), fullscreen: false, hud: true, fixed: false, size: None, ppp: None },
         };
         let mut audio = client_windows::platform::AudioOptions { enabled: true, log: None };
@@ -166,6 +168,7 @@ remote-client --data DIR [connect] [--host ID] [network options] [stream options
                 "--lan-hint" => net.lan_hints.push(parse_lan_hint(&val()?)?),
                 "--headless" => o.headless = true,
                 "--takeover" => o.takeover = true,
+                "--game-mode" => o.game_mode = true,
                 "--decoder" => o.decoder = HwPref::parse(&val()?).context("--decoder auto|d3d11|sw")?,
                 "--codec" => o.codec = CodecChoice::parse(&val()?).context("--codec auto|hevc|h264")?,
                 "--stats-dir" => o.stats_dir = val()?.into(),

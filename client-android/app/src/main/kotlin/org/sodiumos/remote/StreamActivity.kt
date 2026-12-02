@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -148,6 +149,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun onDestroy() {
+        KeyCapture.set(this, false)
         app.unlisten(onEvent)
         main.removeCallbacks(showConnecting)
         stopVideo()
@@ -399,6 +401,7 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
                 if (everConnected) video?.reconnected()
                 connected = true
                 everConnected = true
+                KeyCapture.set(this, true)
                 updateMenu()
             }
             is RemoteEvent.Control -> if (!ended) onControl(e.msg)
@@ -514,7 +517,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         when (e.keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
+            // A mouse's right or back button, which some phones also send as Back: the button already went
+            // to the computer, and it isn't a way out of the stream.
+            KeyEvent.KEYCODE_BACK -> return connected && e.isFromSource(InputDevice.SOURCE_MOUSE) || super.dispatchKeyEvent(e)
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE ->
                 return super.dispatchKeyEvent(e)
         }
         if (connected && keys.key(e)) return true

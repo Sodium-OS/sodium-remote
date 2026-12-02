@@ -267,6 +267,9 @@ void RemoteController::handleEvent(const QJsonObject &ev)
     } else if (kind == QLatin1String("capture")) {
         m_capture = ev.value(QStringLiteral("on")).toBool();
         Q_EMIT captureChanged();
+    } else if (kind == QLatin1String("game_mouse")) {
+        m_gameMouse = ev.value(QStringLiteral("on")).toBool();
+        Q_EMIT gameMouseChanged();
     } else if (kind == QLatin1String("video_click")) {
         Q_EMIT menuCloseRequested();
     } else if (kind == QLatin1String("menu_key")) {
@@ -554,6 +557,8 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
     m_sessionHost = hostId;
     m_secure = false;
     m_capture = true;
+    m_gameMouse = false;
+    Q_EMIT gameMouseChanged();
     m_route.clear();
     m_displays.setRows({});
     // Until Welcome says: what we learned last time (an enum, never text).
@@ -566,6 +571,8 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
     Q_EMIT secureChanged();
     Q_EMIT captureChanged();
     Q_EMIT hostChanged();
+    m_gameMode = hostInfo(hostId).value(QStringLiteral("gameMode")).toBool();
+    Q_EMIT gameModeChanged();
     // The window's video area is set by the stream window as soon as it lays out (updateView); start with the window.
     const qreal dpr = window->devicePixelRatio();
     QJsonObject o{{QStringLiteral("host"), hostId},
@@ -573,6 +580,7 @@ bool RemoteController::connectTo(const QString &hostId, QWindow *window, bool ta
                   {QStringLiteral("codec"), m_codec},
                   {QStringLiteral("max_mbps"), m_bandwidth},
                   {QStringLiteral("key_passthrough"), m_keyMapping == QLatin1String("pass")},
+                  {QStringLiteral("game_mode"), m_gameMode},
                   {QStringLiteral("ppp"), dpr},
                   {QStringLiteral("scale"), int(std::ceil(dpr))},
                   {QStringLiteral("x"), 0},
@@ -650,6 +658,16 @@ void RemoteController::setCapture(bool on)
     }
 }
 
+void RemoteController::setGameMouse(bool on)
+{
+    if (m_rq)
+        rq_game_mouse(m_rq, on ? 1 : 0);
+    if (m_gameMouse != on) {
+        m_gameMouse = on;
+        Q_EMIT gameMouseChanged();
+    }
+}
+
 void RemoteController::setMenuBlock(bool on)
 {
     if (m_rq)
@@ -673,6 +691,19 @@ void RemoteController::sendCtrlAltDel()
 {
     if (m_rq)
         rq_send_cad(m_rq);
+}
+
+void RemoteController::setGameMode(bool on)
+{
+    if (m_gameMode == on)
+        return;
+    m_gameMode = on;
+    if (m_rq)
+        rq_game_mode(m_rq, on ? 1 : 0);
+    // Kept per computer: a gaming PC keeps it, a work computer doesn't.
+    if (!m_sessionHost.isEmpty())
+        setHostInfo(m_sessionHost, QStringLiteral("gameMode"), on);
+    Q_EMIT gameModeChanged();
 }
 
 void RemoteController::pollStats()

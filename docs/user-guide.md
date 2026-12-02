@@ -31,7 +31,7 @@ Double-click a computer (or select it and press Return, or choose **Connect**). 
 
 While connected:
 
-- The **bar** at the top of the stream shows how you're connected (LAN, Direct or Relay), the round-trip time and the frame rate. Its menus are **Displays**, **Keyboard** (key mapping and Send Ctrl+Alt+Del) and **Stats**, and it has buttons for **Settings**, **Full screen** and **Disconnect**.
+- The **bar** at the top of the stream shows how you're connected (LAN, Direct or Relay), the round-trip time and the frame rate. Its menus are **Displays**, **Keyboard** (key mapping, Send Ctrl+Alt+Del and Game mouse) and **Stats**, and it has buttons for **Settings**, **Full screen** and **Disconnect**.
 - The **cursor** is drawn by your computer, so pointing doesn't wait for video.
 - **Sound** from the other computer plays on yours.
 - The **clipboard** is shared both ways: text and images.
@@ -44,6 +44,13 @@ Choose **Full screen** (or **Connect in full screen**).
 
 - **Leave the stream:** press Ctrl+Alt+Shift+Esc. The keyboard goes back to your computer and the window leaves full screen.
 - **Send Ctrl+Alt+Del** is in the keyboard menu, for a Windows computer's sign-in.
+
+### Games and the mouse
+
+Games and 3D programs that take the mouse to themselves (they hide the cursor and turn the view as you move) need the mouse locked to the stream, so it sends movement instead of a position and never runs into the edge of your screen.
+
+- **Automatic.** When a Windows or Mac computer's cursor stays hidden while you move the mouse, the stream locks the mouse after a moment, and lets go when the cursor comes back (once no button is held). A cursor hidden only while you type, or after the mouse rests, comes back as you move, so it never locks.
+- **Game mouse.** For games that keep showing a cursor, or to lock the mouse yourself: choose **Game mouse** in the Keyboard menu, or press Ctrl+Alt+Shift+M (⌃⌥⌘G in the Mac app, in its Input menu). The other computer's cursor is drawn into the picture while it shows one. Press the same keys to let go; when the lock ends, your pointer goes to where the other computer's cursor was.
 - **Key mapping** (in the Keyboard menu and in Settings): with **Automatic**, ⌘ on a Mac acts as Ctrl on a PC (and the other way round), so copying and pasting feel the same. With **Pass through**, every key goes unchanged. Set it in Settings › Input (it applies at the next connection).
 - **On a Mac client**, shortcuts that macOS would otherwise keep (⌘Tab, ⌘Space and others) reach the other computer only when you've allowed Accessibility. With a Mac input method active, you can type Chinese, Japanese and Korean with your own input method, and the text lands in the other computer's app. See [the macOS page](hosts/macos.md).
 
@@ -56,6 +63,7 @@ Settings › Display and Quality affect every computer, at the next connection.
 - **Refresh rate.** Automatic follows your display.
 - **Video codec.** Automatic uses HEVC when both computers support it and H.264 otherwise. You can force one.
 - **Bandwidth limit.** The stream never goes above it. Automatic adapts to the network.
+- **Game mode** is kept for each computer and applies at once: choose **Game mode** in the keyboard menu of the stream bar (on a Mac, **View › Game Mode**). The other computer then sends only fresh frames and skips the pass that sharpens a still picture, which keeps the link free for the next moving frame. Windows, macOS and Linux computers running Sodium Remote follow it; a SodiumOS computer ignores it for now.
 
 ### Game controllers
 

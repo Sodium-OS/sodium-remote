@@ -10,7 +10,7 @@
 //!   on a lasting change (`policy::RateFollower`).
 //! - **One high-quality refresh** 150 ms after the last change (`policy::Refresh`): the
 //!   same picture again, with the rest of the frame interval's budget when the encoder
-//!   takes per-frame rates.
+//!   takes per-frame rates. None in game mode (`Msg::GameMode`).
 //! - **Keyframes** on the client's request and core's reference hints (none of the
 //!   encoders can predict from an older frame, so a hint is a keyframe), coalesced by
 //!   `policy::KeyframeGate`: at most one per gap (the RTT plus 4 frames, 250 ms at most), stale losses dropped (
@@ -85,6 +85,8 @@ pub enum MediaEvent {
     /// No encoder of the stream's codec would open, so the stream went on in this one
     /// (software H.264); the client has the new `Format`.
     CodecFallback(Codec),
+    /// The host's cursor was shown (true) or hidden (false), for the game mouse (`policy::AutoLock`).
+    PointerVisible(bool),
 }
 
 enum In {
@@ -106,6 +108,8 @@ enum In {
     Barrier(mpsc::Sender<()>),
     /// Phase alignment (`Media::postpone`): the next frame goes this much later, and the ones after keep the shift.
     Postpone(Duration),
+    /// Game mode (`Msg::GameMode`): no refresh of a still picture.
+    Game(bool),
     Stop,
 }
 
@@ -161,6 +165,12 @@ impl Media {
     /// phase alignment, from the client's vsync reports.
     pub fn postpone(&self, d: Duration) {
         let _ = self.tx.send(In::Postpone(d));
+    }
+
+    /// Game mode on or off (`Msg::GameMode`): while on, no high-quality refresh after the picture stops changing, so
+    /// the link carries only fresh frames.
+    pub fn set_game(&self, on: bool) {
+        let _ = self.tx.send(In::Game(on));
     }
 
     /// Encode at another size, on the same capture: a new encoder, a new `Format` and a keyframe.
@@ -257,6 +267,8 @@ struct Loop {
     gate: KeyframeGate,
     secure: bool,
     refresh: Refresh,
+    /// Game mode: the refresh is skipped.
+    game: bool,
     last_sent: Option<Instant>,
     /// When the last frame sent was captured: the cadence counts from captures, not sends, so a capture display
     /// faster than the stream gives every n-th capture whatever the encode took (`due`).
@@ -298,6 +310,7 @@ impl Loop {
             want_key: true,
             gate: KeyframeGate::default(),
             secure: false,
+            game: false,
             refresh: Refresh::default(),
             last_sent: None,
             last_cap_sent: None,
@@ -455,7 +468,8 @@ impl Loop {
             } else {
                 // A requested keyframe waits for the gate (and the frame clock).
                 let key = self.gate.due().map(|d| d.max(next_frame));
-                [key, self.refresh.due()].into_iter().flatten().min()
+                let refresh = if self.game { None } else { self.refresh.due() };
+                [key, refresh].into_iter().flatten().min()
             };
             let wait = deadline.map_or(Duration::from_millis(100), |d| d.saturating_duration_since(now));
             let first = match rx.recv_timeout(wait) {
@@ -488,6 +502,7 @@ impl Loop {
                         let _ = done.send(());
                     }
                     In::Postpone(d) => self.last_cap_sent = self.last_cap_sent.map(|t| t + d),
+                    In::Game(on) => self.game = on,
                     In::Update(u) => self.merge(u),
                 }
             }
@@ -499,7 +514,7 @@ impl Loop {
             if (self.dirty || self.want_key || self.gate.ready(now)) && due {
                 let critical = self.host.link_status().is_some_and(|l| l.budget.latency_critical);
                 self.send(if critical { Class::Interactive } else { Class::Passive })?;
-            } else if !self.dirty && self.refresh.take(now) {
+            } else if !self.game && !self.dirty && self.refresh.take(now) {
                 self.send(Class::Refine)?;
             }
         }
@@ -553,6 +568,9 @@ impl Loop {
             self.dirty = true;
         }
         if let Some(p) = u.pointer {
+            if self.pointer.is_none_or(|old| old.visible != p.visible) {
+                (self.events)(MediaEvent::PointerVisible(p.visible));
+            }
             self.pointer = Some(p);
         }
         match u.shape {
