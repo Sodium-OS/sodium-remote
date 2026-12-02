@@ -81,7 +81,7 @@ case "${1:-}" in
   mac)
     out=${2:?out dir}
     [ "$(uname)" = Darwin ] || { echo "build-swift.sh mac: run this on the Mac" >&2; exit 1; }
-    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-14.0}
+    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
     "$HERE/build-opus-mac.sh"
     mkdir -p "$out"
     # The frameworks and libraries the app must link with it (rustc prints them when it

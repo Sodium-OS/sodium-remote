@@ -285,12 +285,11 @@ private struct HostCard: View {
             if model.renamingID != card.id { connect() }
         }
         .focusable()
-        .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(.return) {
-            if model.renamingID == card.id { return .ignored }
+        .returnKey(active: focused && model.renamingID != card.id) {
+            if model.renamingID == card.id { return false }
             connect()
-            return .handled
+            return true
         }
         .contextMenu {
             HostMenuItems(card: card, model: model)

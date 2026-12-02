@@ -63,7 +63,7 @@ agent() { # ProgramArguments..., as a LaunchAgent in the GUI session
 
 case "${1:-}" in
   build)
-    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-14.0}
+    export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
     "$WS/host-desktop/build-opus-mac.sh"
     cargo build --manifest-path "$WS/Cargo.toml" --release -p host-desktop --bin sodium-remote-host
     sign

@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **The mouse locks for games.** When a Windows or Mac computer's cursor stays hidden while the mouse moves (a game, a 3D view), the stream locks the mouse and sends relative movement, and lets go when the cursor comes back. **Game mouse** in the Keyboard menu, or Ctrl+Alt+Shift+M (⌃⌥⌘G on a Mac), locks it by hand; the other computer's cursor is then drawn into the picture (Windows and Linux apps), and your pointer goes back to where it was when the lock ends.
 - **Choose the app's language.** Settings › Language switches Sodium Remote to any of its ten languages, or back to the system's, and the first launch asks which language to use, with the system's preselected. Until now the app always followed the system language. The Windows and Linux app switches at once; the Mac app reopens in the new language.
 
+### Changed
+
+- **The Mac app runs on macOS 13 Ventura.** It needed macOS 14 before. On 13 frames are timed with a `CVDisplayLink` (14 and later keep the screen's display link, so nothing changes there), and the `link` present mode falls back to `paced`.
+
 ### Fixed
 
 - **29 more of the Windows and Linux app's words are translated.** Buttons and messages such as Connect by address, Cancel, Paired, the resolution settings and some connection errors were missing from the translations, so they showed in English whatever the language.

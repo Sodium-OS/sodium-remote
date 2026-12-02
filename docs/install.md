@@ -9,7 +9,7 @@ Install it on every computer you want to use, whether you'll control it, control
 | Platform | Needs |
 |---|---|
 | Windows | Windows 11. The network you use must be set to **Private** in Windows network settings for the computer to be controlled (the app tells you when it isn't) |
-| macOS | macOS 14 or later. Apple silicon is what the build scripts target |
+| macOS | macOS 13 or later. Apple silicon is what the build scripts target |
 | SodiumOS | Hosting needs an NVIDIA graphics card (the host encodes with NVENC) and SodiumOS's window manager, `sodiumwm`. Controlling other computers has no such need |
 | Other Linux | A Wayland session for the client |
 

@@ -75,7 +75,7 @@ command -v swift >/dev/null || die "no swift: install the Command Line Tools (xc
 command -v cargo >/dev/null || die "no cargo: install Rust with rustup (BUILD.md)"
 
 # Link against the same macOS as the Swift package's minimum.
-export MACOSX_DEPLOYMENT_TARGET=14.0
+export MACOSX_DEPLOYMENT_TARGET=13.0
 
 if [ "$SKIP_RUST" = 0 ]; then
   say "libremote_ffi for aarch64-apple-darwin (host-desktop + remote-core), and the Swift bindings of both"

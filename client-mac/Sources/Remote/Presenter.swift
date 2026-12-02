@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
 import AppKit
+import CoreVideo
 import Foundation
 import Metal
 import QuartzCore
@@ -149,7 +150,13 @@ final class Presenter: NSObject {
     init?(layer: CAMetalLayer) {
         guard let dev = layer.device ?? MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { return nil }
         self.layer = layer
-        mode = Mode(rawValue: UserDefaults.standard.string(forKey: "RemotePresentMode") ?? "") ?? .paced
+        let asked = Mode(rawValue: UserDefaults.standard.string(forKey: "RemotePresentMode") ?? "") ?? .paced
+        // `link` needs CAMetalDisplayLink (macOS 14): on 13 it is `paced`.
+        if #available(macOS 14.0, *) {
+            mode = asked
+        } else {
+            mode = asked == .link ? .paced : asked
+        }
         let paceMs = UserDefaults.standard.double(forKey: "RemotePaceMs")
         paceOffset = (paceMs > 0 ? paceMs : mode == .tearing ? 10 : 5) / 1000
         device = dev
@@ -204,8 +211,25 @@ final class Presenter: NSObject {
     }
 
     private func runLoop() {
-        var metalLink: CAMetalDisplayLink?
-        var screenLink: CADisplayLink?
+        let stopLink: () -> Void
+        if #available(macOS 14.0, *) {
+            stopLink = startDisplayLink()
+        } else {
+            stopLink = startCVDisplayLink()
+        }
+        while true {
+            lock.lock()
+            let done = stopped
+            lock.unlock()
+            if done { break }
+            _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.25))
+        }
+        stopLink()
+    }
+
+    /// macOS 14: CAMetalDisplayLink for `link`, the screen's CADisplayLink for the others. Returns its stop.
+    @available(macOS 14.0, *)
+    private func startDisplayLink() -> () -> Void {
         if mode == .link {
             let link = CAMetalDisplayLink(metalLayer: layer)
             link.delegate = self
@@ -215,33 +239,52 @@ final class Presenter: NSObject {
             lock.unlock()
             link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, hz), maximum: max(hz, 60), preferred: hz)
             link.add(to: RunLoop.current, forMode: .default)
-            metalLink = link
-        } else {
-            // Timing only: the frames are drawn on decode (drawNow).
-            screenLink = NSScreen.main?.displayLink(target: self, selector: #selector(vsyncTick(_:)))
-            screenLink?.add(to: RunLoop.current, forMode: .default)
+            return { link.invalidate() }
         }
-        while true {
-            lock.lock()
-            let done = stopped
-            lock.unlock()
-            if done { break }
-            _ = RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.25))
-        }
-        metalLink?.invalidate()
-        screenLink?.invalidate()
+        // Timing only: the frames are drawn on decode (drawNow).
+        let screenLink = NSScreen.main?.displayLink(target: self, selector: #selector(vsyncTick(_:)))
+        screenLink?.add(to: RunLoop.current, forMode: .default)
+        return { screenLink?.invalidate() }
     }
 
+    /// macOS 13: the same vsync timing from a CVDisplayLink on the main screen (its own thread). Returns its stop.
+    private func startCVDisplayLink() -> () -> Void {
+        var made: CVDisplayLink?
+        guard CVDisplayLinkCreateWithActiveCGDisplays(&made) == kCVReturnSuccess, let link = made else {
+            Log.error("presenter: no CVDisplayLink")
+            return {}
+        }
+        let key = NSDeviceDescriptionKey("NSScreenNumber") // i18n:ok
+        if let id = (NSScreen.main?.deviceDescription[key] as? NSNumber)?.uint32Value {
+            CVDisplayLinkSetCurrentCGDisplay(link, id)
+        }
+        // Host time ticks → seconds, the clock of CACurrentMediaTime.
+        let hz = CVGetHostClockFrequency()
+        CVDisplayLinkSetOutputHandler(link) { [weak self] _, _, out, _, _ in
+            let o = out.pointee
+            let p = o.videoTimeScale > 0 ? Double(o.videoRefreshPeriod) / Double(o.videoTimeScale) : 0
+            self?.tick(vsync: Double(o.hostTime) / hz, period: p)
+            return kCVReturnSuccess
+        }
+        CVDisplayLinkStart(link)
+        return { CVDisplayLinkStop(link) }
+    }
+
+    @available(macOS 14.0, *)
     @objc private func vsyncTick(_ link: CADisplayLink) {
+        tick(vsync: link.targetTimestamp, period: link.targetTimestamp - link.timestamp)
+    }
+
+    /// The next vsync (`target`, host seconds) and the refresh period, from either display link.
+    private func tick(vsync target: Double, period p: Double) {
         lock.lock()
-        nextVsync = link.targetTimestamp
-        let p = link.targetTimestamp - link.timestamp
+        nextVsync = target
         if p > 0.002 && p < 0.05 { period = p }
         lock.unlock()
         guard mode == .paced || mode == .tearing else { return }
         // Draw the newest frame `offset` before the next vsync; a fire time already past goes at once.
         let now = CACurrentMediaTime()
-        let vsync = link.targetTimestamp
+        let vsync = target
         let due = vsync - currentOffset(now: now)
         drawQueue.asyncAfter(deadline: .now() + max(0, due - now), qos: .userInteractive) { [weak self] in
             self?.drawNow(paced: (due: due, vsync: vsync))
@@ -373,6 +416,7 @@ final class Presenter: NSObject {
 
 // The conformance lives in an extension, so an SDK that ever isolates the
 // protocol can't make the whole presenter main-actor.
+@available(macOS 14.0, *)
 extension Presenter: CAMetalDisplayLinkDelegate {
     // The render thread.
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {

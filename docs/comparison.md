@@ -4,7 +4,7 @@ What Sodium Remote is and isn't, and when another program may suit you better. F
 
 ## What Sodium Remote is
 
-- **Your own computers, controlling each other.** Windows 11, macOS 14 or later, SodiumOS, and GNOME or KDE Plasma 6 on Wayland. One app controls other computers and lets this one be controlled ([platforms](../README.md#platforms)).
+- **Your own computers, controlling each other.** Windows 11, macOS 13 or later, SodiumOS, and GNOME or KDE Plasma 6 on Wayland. One app controls other computers and lets this one be controlled ([platforms](../README.md#platforms)).
 - **Its own protocol.** Hardware-encoded video over UDP with error correction, a cursor drawn by the computer you sit at, and bitrate and error correction that follow the network frame by frame. HEVC 4:4:4 where the client decodes it in hardware ([architecture](architecture.md), [design decisions](design-decisions.md)).
 - **Encrypted end to end.** Pairing with a six-digit code through SPAKE2, so a server never learns the code; sessions with Noise IK and ChaCha20-Poly1305; a host accepts only keys it pinned at pairing ([security](security.md)).
 - **No server needed on your network or by address.** Away from it, a rendezvous and relay server that you run yourself connects your computers, and it can't read the stream ([networking](networking.md), [self-hosting](self-hosting.md)).

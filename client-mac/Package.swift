@@ -13,7 +13,7 @@ let rustLib = Context.packageDirectory + "/Generated/lib"
 
 let package = Package(
     name: "RemoteMac",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v13)],
     products: [
         .executable(name: "Remote", targets: ["Remote"]),
         .executable(name: "s6-probe", targets: ["S6Probe"]),
