@@ -331,6 +331,9 @@ public final class AppModel: ObservableObject {
     @Published public var serverHost: String?
     /// "Show previews" (Settings › Advanced › Computers): the pictures on the computers' cards.
     @Published public var showPreviews = true
+    /// "Game mode" (Settings › Quality): game mode for computers with no choice of their own; the stream menu's
+    /// choice for a computer wins.
+    @Published public var gameMode = false
     /// A short note over the list ("Previews are off. The saved pictures were deleted."), cleared by its owner.
     @Published public var listToast: String?
     /// Open the settings sheet on this tab (the next time it opens), then cleared.

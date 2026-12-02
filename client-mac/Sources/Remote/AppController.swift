@@ -77,6 +77,7 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
         }
         model.showLanguageStep = !store.languageAsked
         model.showPreviews = store.showPreviews
+        model.gameMode = store.gameMode
         model.accessibility = Permissions.accessibilityAllowed ? .allowed : .unknown
         listener.handler = { [weak self] e in self?.handle(e) }
         network.onChange = { [weak self] in
@@ -94,6 +95,8 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
         startPresence()
         model.$settings.dropFirst().sink { [weak self] s in self?.settingsChanged(s) }.store(in: &subs)
         model.$showPreviews.dropFirst().removeDuplicates().sink { [weak self] on in self?.previewsChanged(on) }.store(in: &subs)
+        // Settings' game mode: read at each connection by a computer with no choice of its own.
+        model.$gameMode.dropFirst().removeDuplicates().sink { [weak self] on in self?.store.gameMode = on }.store(in: &subs)
         model.$hosts.sink { [weak self] h in
             // The empty state lists computers with an open pairing window.
             if h.isEmpty { self?.discoverLoop() }

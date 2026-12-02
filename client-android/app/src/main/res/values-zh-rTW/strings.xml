@@ -105,6 +105,7 @@
     <string name="reconnecting">正在重新連線…</string>
     <string name="off">關</string>
     <string name="game_mode">遊戲模式</string>
+    <string name="game_mode_sub">電腦只傳送新畫面，不再銳化靜止的畫面。串流時變更，則只對那台電腦生效。</string>
     <string name="pads_need_update">要使用手把，%1$s 上需要較新版本的 Sodium Remote。請在那台電腦上更新。</string>
     <string name="pads_not_here">%1$s 不支援手把。</string>
     <string name="touch_trackpad">觸控板</string>

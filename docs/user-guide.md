@@ -64,7 +64,7 @@ Settings › Display and Quality affect every computer, at the next connection.
 - **Refresh rate.** Automatic follows your display.
 - **Video codec.** Automatic uses HEVC when both computers support it and H.264 otherwise. You can force one.
 - **Bandwidth limit.** The stream never goes above it. Automatic adapts to the network.
-- **Game mode** is kept for each computer and applies at once: choose **Game mode** in the keyboard menu of the stream bar (on a Mac, **View › Game Mode**; on Android, iPhone and iPad, the stream menu). The other computer then sends only fresh frames and skips the pass that sharpens a still picture, which keeps the link free for the next moving frame. Windows, macOS, Linux and SodiumOS computers follow it.
+- **Game mode** is kept for each computer and applies at once: choose **Game mode** in the keyboard menu of the stream bar (on a Mac, **View › Game Mode**; on Android, iPhone and iPad, the stream menu). The other computer then sends only fresh frames and skips the pass that sharpens a still picture, which keeps the link free for the next moving frame. **Game mode** in Settings (Quality on a computer, the Settings sheet on a phone or tablet) turns it on for every computer you haven't set from the stream; it applies from the next connection. Windows, macOS, Linux and SodiumOS computers follow it.
 
 ### Game controllers
 

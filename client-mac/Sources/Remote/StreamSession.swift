@@ -141,7 +141,8 @@ final class StreamSession: NSObject, StreamActions, StreamInputSink, StreamWindo
             if case .pad = e { self?.checkFeature(HostFeature.pads) }
         }
         pads.start()
-        gameMode = app.store.hostMeta(hostID).gameMode ?? false
+        // This computer's own choice, or Settings' game mode when it has none.
+        gameMode = app.store.hostMeta(hostID).gameMode ?? app.store.gameMode
         Log.info("stats in \(stats.path("*").path)")
     }
 

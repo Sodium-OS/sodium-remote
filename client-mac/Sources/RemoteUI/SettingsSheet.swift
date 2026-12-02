@@ -524,6 +524,11 @@ private struct QualityTab: View {
                     KitSwitch("Remote-optimized look", isOn: $model.settings.optimisedLook)
                 }
             }
+            KitGroup {
+                KitRow("Game mode", sub: "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.") {
+                    KitSwitch("Game mode", isOn: $model.gameMode)
+                }
+            }
         }
     }
 }

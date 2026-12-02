@@ -7,7 +7,8 @@ import UIKit
 
 // RemoteCore has its own Button: SwiftUI's is named in full in this file.
 //
-// The settings, in one sheet: the app's language, then the Mac's Settings › Server and its Add a server sheet
+// The settings, in one sheet: the app's language, game mode for computers with no choice of their own, then the Mac's
+// Settings › Server and its Add a server sheet
 // (client-mac RemoteUI/SettingsAbout.swift, ServerSheets.swift): what is set, the link, then what a server someone
 // else runs can see before it is kept.
 
@@ -18,6 +19,8 @@ struct ServerSheet: View {
     @State private var stage = Stage.overview
     @State private var link = ""
     @State private var notALink = false
+    /// Game mode for computers with no choice of their own (Prefs reads the same key at each connection).
+    @AppStorage(Prefs.gameModeKey) private var gameMode = false
 
     enum Stage: Equatable {
         case overview
@@ -66,6 +69,12 @@ struct ServerSheet: View {
         KitGroup("Language", foot: "The language Sodium Remote uses on this device") {
             KitRow("App language") {
                 LanguageMenu()
+            }
+        }
+        .padding(.bottom, 20)
+        KitGroup {
+            KitRow("Game mode", sub: "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.") {
+                KitSwitch("Game mode", isOn: $gameMode)
             }
         }
         .padding(.bottom, 20)

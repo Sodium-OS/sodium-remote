@@ -35361,6 +35361,71 @@
         }
       }
     },
+    "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer."
+          }
+        },
+        "en-AU": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer sends only new frames, without sharpening a still picture. Changing it while streaming sets it for that computer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Computer sendet nur neue Bilder und schärft ein Standbild nicht nach. Eine Änderung beim Streamen gilt für diesen Computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’ordinateur n’envoie que des images nouvelles, sans affiner une image fixe. Un changement pendant la diffusion vaut pour cet ordinateur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El ordenador solo envía fotogramas nuevos, sin afinar una imagen fija. Si lo cambias mientras transmites, se aplica a ese ordenador."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピュータは新しいフレームだけを送り、静止した画面を鮮明化しません。ストリーミング中に変更すると、そのコンピュータの設定になります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터가 새 프레임만 보내고 정지된 화면을 선명하게 다듬지 않습니다. 스트리밍 중에 바꾸면 그 컴퓨터에 적용됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑只发送新画面，不再锐化静止的画面。串流时更改，则只对那台电脑生效。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦只傳送新畫面，不再銳化靜止的畫面。串流時變更，則只對那台電腦生效。"
+          }
+        }
+      }
+    },
     "Game Mouse": {
       "extractionState": "manual",
       "localizations": {
