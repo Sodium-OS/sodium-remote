@@ -109,7 +109,12 @@ case "${1:-}" in
     cp "$gen/RemoteCore.swift" "$out/RemoteCore/"
     args=()
     for t in "${IOS_TARGETS[@]}"; do
-      cargo rustc --manifest-path "$MANIFEST" -p remote-core --lib --features ffi --release --crate-type staticlib --target "$t"
+      # rustc names the system libraries the archive needs; project.yml links them (native-static-libs.txt to compare).
+      cargo rustc --manifest-path "$MANIFEST" -p remote-core --lib --features ffi --release --crate-type staticlib --target "$t" \
+        -- --print native-static-libs 2>&1 | tee "$gen/rustc-$t.log"
+      if grep -q 'native-static-libs:' "$gen/rustc-$t.log"; then
+        grep -h 'native-static-libs:' "$gen/rustc-$t.log" | sed 's/.*native-static-libs: //' > "$out/native-static-libs.txt"
+      fi
       args+=(-library "$WS/target/$t/release/libremote_core.a" -headers "$out/headers")
     done
     xcodebuild -create-xcframework "${args[@]}" -output "$out/RemoteCoreFFI.xcframework"
