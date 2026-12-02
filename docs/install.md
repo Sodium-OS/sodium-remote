@@ -1,6 +1,6 @@
 # Install
 
-Sodium Remote 0.2.4 is a preview. This page covers installing it on each platform and keeping it up to date.
+Sodium Remote 0.2.5 is a preview. This page covers installing it on each platform and keeping it up to date.
 
 Install it on every computer you want to use, whether you'll control it, control others from it, or both: one app does both.
 
@@ -12,15 +12,16 @@ Install it on every computer you want to use, whether you'll control it, control
 | macOS | macOS 13 or later, on Apple silicon or Intel (one universal app) |
 | SodiumOS | Hosting needs an NVIDIA graphics card (the host encodes with NVENC) and SodiumOS's window manager, `sodiumwm`. Controlling other computers has no such need |
 | Other Linux | A Wayland session for the client |
+| Android | Android 10 or later, phone or tablet. It controls other computers; it can't be controlled |
 
 ## Windows 11
 
-1. Download `SodiumRemote-0.2.4-win64.zip` from the [Releases](https://github.com/sodium-os/sodium-remote/releases) page.
-2. Check it against the SHA-256 checksum published with the release. In PowerShell: `Get-FileHash SodiumRemote-0.2.4-win64.zip`.
+1. Download `SodiumRemote-0.2.5-win64.zip` from the [Releases](https://github.com/sodium-os/sodium-remote/releases) page.
+2. Check it against the SHA-256 checksum published with the release. In PowerShell: `Get-FileHash SodiumRemote-0.2.5-win64.zip`.
 3. Unzip it anywhere you like. It is portable: there is no installer.
 4. Run `SodiumRemote.exe`.
 
-**SmartScreen.** The 0.2.4 build is not signed, so Windows SmartScreen shows "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**. This is expected for an unsigned preview; checking the checksum first is how you know the file is the one we published. A signed build is planned.
+**SmartScreen.** The 0.2.5 build is not signed, so Windows SmartScreen shows "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**. This is expected for an unsigned preview; checking the checksum first is how you know the file is the one we published. A signed build is planned.
 
 **Allowing control.** In the app, open **This computer** and turn on **Allow remote control**. If Windows asks to allow the program through the firewall, allow it on private networks. The app can start when you sign in (**Start at login**) so the computer stays available.
 
@@ -28,7 +29,7 @@ The app keeps its files under `%LOCALAPPDATA%\SodiumRemote` and its configuratio
 
 ## macOS
 
-Download `Sodium-Remote-0.2.4.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. The build is **not signed or notarized yet**, so macOS blocks it the first time: open it once, then choose **Open Anyway** in System Settings › Privacy & Security. You can also build the app yourself; [the build guide](building/macos.md) goes from a fresh clone to `build/Sodium Remote.app`.
+Download `Sodium-Remote-0.2.5.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. The build is **not signed or notarized yet**, so macOS blocks it the first time: open it once, then choose **Open Anyway** in System Settings › Privacy & Security. You can also build the app yourself; [the build guide](building/macos.md) goes from a fresh clone to `build/Sodium Remote.app`.
 
 On first launch macOS asks for permissions, in the app's welcome screen:
 
@@ -60,6 +61,10 @@ The standalone host program `sodium-remote-host` is not in a package; [build it 
 ## Other Linux
 
 Build it from source: [the Linux build guide](building/linux.md). You need a Wayland session. A Linux desktop other than SodiumOS can be controlled too, on GNOME or KDE Plasma 6 (Wayland); see [the Linux host page](hosts/linux.md).
+
+## Android
+
+Download `SodiumRemote-0.2.5-android.apk` from the [Releases](https://github.com/sodium-os/sodium-remote/releases) page on your phone or tablet and open it. The first time, Android asks you to allow installs from your browser or file manager. The app doesn't need Google services.
 
 ## SodiumOS
 

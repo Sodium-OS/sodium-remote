@@ -24,7 +24,7 @@
 <p align="center">
   <a href="https://github.com/sodium-os/sodium-remote/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sodium-os/sodium-remote/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151229"></a>
   <a href="LICENSE"><img alt="许可证：AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-ffb84d?style=flat-square&labelColor=151229"></a>
-  <a href="CHANGELOG.md"><img alt="版本 0.2.4 预览版" src="https://img.shields.io/badge/version-0.2.4_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
+  <a href="CHANGELOG.md"><img alt="版本 0.2.5 预览版" src="https://img.shields.io/badge/version-0.2.5_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="#支持的平台"><img alt="Windows、macOS 和 Linux" src="https://img.shields.io/badge/platforms-Windows_·_macOS_·_Linux-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="docs/translating.md"><img alt="十种界面语言" src="https://img.shields.io/badge/languages-10-9aa8ff?style=flat-square&labelColor=151229"></a>
 </p>
@@ -42,7 +42,7 @@
 Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 11、macOS 13 及以上版本和 Linux，可以完全自建服务器，可作为 RustDesk、TeamViewer、AnyDesk、Parsec、Chrome 远程桌面以及 Moonlight + Sunshine 的替代方案。两台电脑用六位配对码配对，会话端到端加密（Noise IK + ChaCha20-Poly1305）；局域网内或知道地址时直接连接，跨网络时先打洞直连，打不通再走你自己服务器上的中继。软件不发送任何遥测数据。
 
 > [!NOTE]
-> **0.2.4 是预览版。** Windows 已在一台实体 PC 和虚拟机中测试过，其他 Linux 桌面上的被控端只在虚拟机中测试过。详见[现状与已知限制](#现状与已知限制)。
+> **0.2.5 是预览版。** Windows 已在一台实体 PC 和虚拟机中测试过，其他 Linux 桌面上的被控端只在虚拟机中测试过。详见[现状与已知限制](#现状与已知限制)。
 
 ## 它能做什么
 
@@ -132,20 +132,22 @@ Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 1
 | Windows 11 | 支持 | 支持 | 预览版。已在一台实体 PC（RTX 5070 Ti）和虚拟机中测试 |
 | macOS 13 及以上（Apple 芯片或 Intel） | 支持 | 支持 | 预览版。提供未签名的磁盘映像，也可以从源码构建 |
 | SodiumOS | 支持 | 支持 | 预览版。作为被控端需要 NVIDIA 显卡和 SodiumOS 的窗口管理器（`sodiumwm`） |
+| Android 10 及以上 | 支持 | 不支持 | 预览版。用手机或平板控制你的电脑 |
 | 其他 Linux 桌面 | 支持（Wayland 会话） | GNOME 和 KDE Plasma 6（Wayland）上支持，通过桌面自带的屏幕共享门户（portal） | 预览版。目前只在虚拟机中测试过 |
 
 各平台被控端的详细说明见 [docs/hosts/](docs/hosts/)（英文）。
 
 ## 下载与安装
 
-0.2.4 是预览版。
+0.2.5 是预览版。
 
 | 平台 | 方式 |
 |---|---|
-| Windows 11 | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.4-win64.zip`，解压后运行 `SodiumRemote.exe`。程序**还没有代码签名**，第一次运行时 Windows SmartScreen 会弹出警告：点“更多信息”，再点“仍要运行”。运行前请先用发布页上的校验和核对文件 |
-| macOS | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `Sodium-Remote-0.2.4.dmg`，把应用拖进“应用程序”。程序**还没有签名和公证**，第一次打开会被 macOS 拦下：先打开一次，再到“系统设置 › 隐私与安全性”里点“仍要打开”。也可以[从源码构建](docs/building/macos.md) |
+| Windows 11 | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.5-win64.zip`，解压后运行 `SodiumRemote.exe`。程序**还没有代码签名**，第一次运行时 Windows SmartScreen 会弹出警告：点“更多信息”，再点“仍要运行”。运行前请先用发布页上的校验和核对文件 |
+| macOS | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `Sodium-Remote-0.2.5.dmg`，把应用拖进“应用程序”。程序**还没有签名和公证**，第一次打开会被 macOS 拦下：先打开一次，再到“系统设置 › 隐私与安全性”里点“仍要打开”。也可以[从源码构建](docs/building/macos.md) |
 | Arch Linux | 用 `packaging/arch/` 中的 `PKGBUILD` 构建软件包：应用本体、服务器，以及 SodiumOS 被控端 |
 | 其他 Linux | [从源码构建](docs/building/linux.md) |
+| Android | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.5-android.apk` 并打开。第一次安装时，Android 会请你允许浏览器或文件管理器安装应用 |
 
 没有自动更新，也不会为了检查更新而向任何地方发送数据。请关注 [Releases](https://github.com/sodium-os/sodium-remote/releases) 页面（或订阅本仓库的发布通知），自行更新。完整步骤见 [docs/install.md](docs/install.md)。
 
@@ -243,7 +245,7 @@ Rust 工作区在仓库根目录，Linux 和 Windows 的 Qt 应用在 `app/`，M
 
 ## 现状与已知限制
 
-0.2.4 是预览版。
+0.2.5 是预览版。
 
 - Windows 已在一台实体 PC（RTX 5070 Ti，由一台 MacBook Air 控制）和虚拟机中测试过。
 - 以 SodiumOS 作为被控端需要 NVIDIA 显卡。
