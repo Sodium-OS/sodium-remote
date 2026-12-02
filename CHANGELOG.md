@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+
+- **The Noise handshake uses snow 0.10.3**, which fixes RUSTSEC-2026-0626: a failed handshake message no longer leaves the cipher state changed, so tampered packets can't break a handshake in progress.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
