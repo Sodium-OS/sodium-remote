@@ -218,6 +218,56 @@
         <translation>지금 연결</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="195"/>
+        <source>%1 · Found nearby · not paired yet</source>
+        <translation>%1 · 근처에서 발견됨 · 아직 페어링 안 됨</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="196"/>
+        <source>Found nearby · not paired yet</source>
+        <translation>근처에서 발견됨 · 아직 페어링 안 됨</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="219"/>
+        <source>Paired</source>
+        <translation>페어링됨</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="295"/>
+        <source>For a computer on another network, use the address shown on its This computer page.</source>
+        <translation>다른 네트워크에 있는 컴퓨터라면 해당 컴퓨터의 ‘이 컴퓨터’ 페이지에 표시된 주소를 사용하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="324"/>
+        <location filename="../../app/qml/AddSheet.qml" line="397"/>
+        <source>Cancel</source>
+        <translation>취소</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="379"/>
+        <source>Paste works too. It checks by itself at the sixth digit.</source>
+        <translation>붙여넣기도 가능합니다. 여섯 번째 숫자에서 자동으로 확인합니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="380"/>
+        <source>The code is on that computer, under This computer › Pair a device.</source>
+        <translation>코드는 해당 컴퓨터의 ‘이 컴퓨터 › 기기 페어링’에 있습니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="467"/>
+        <location filename="../../app/qml/AddSheet.qml" line="476"/>
+        <source>Name here</source>
+        <translation>여기서 사용할 이름</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>CodeField</name>
@@ -323,6 +373,26 @@
         <translation>이 컴퓨터 삭제…</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="178"/>
+        <source>%1 · Found nearby · not paired yet</source>
+        <extracomment>A computer found on this network. %1 is its system, for example &quot;Windows&quot;</extracomment>
+        <translation>%1 · 근처에서 발견됨 · 아직 페어링 안 됨</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="145"/>
+        <source>Connect by address</source>
+        <translation>주소로 연결</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="211"/>
+        <source>Return</source>
+        <comment>the Return key, shown beside Connect</comment>
+        <translation>Enter</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>ConnectingCard</name>
@@ -360,6 +430,13 @@
         <location filename="../../app/qml/ConnectingCard.qml" line="69"/>
         <source>Cancel</source>
         <translation>취소</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ConnectingCard.qml" line="71"/>
+        <source>From %1 · usually under 2 s</source>
+        <extracomment>Under &quot;Connecting to …&quot;: the network this computer is on, for example &quot;From Office Wi-Fi · usually under 2 s&quot;</extracomment>
+        <translation>%1에서 · 보통 2초 미만</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>
@@ -706,6 +783,37 @@
         <translation>서버 설정…</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="45"/>
+        <source>%1 connected at %2, so this computer was disconnected. Only one device streams at a time.</source>
+        <extracomment>%1 is the other device, %2 the time it connected (&quot;10:31&quot;)</extracomment>
+        <translation>%1이(가) %2에 연결되어 이 컴퓨터의 연결이 끊어졌습니다. 한 번에 한 기기만 스트리밍할 수 있습니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="60"/>
+        <source>It runs an older version of %1 that can’t talk to this one. Update it, then try again.</source>
+        <translation>이 버전과 통신할 수 없는 이전 버전의 %1을(를) 사용 중입니다. 업데이트한 뒤 다시 시도하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="64"/>
+        <source>%1 doesn’t allow remote control</source>
+        <translation>%1에서 원격 제어를 허용하지 않습니다</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="67"/>
+        <source>On that computer, turn on Allow remote control of this computer, then try again.</source>
+        <translation>해당 컴퓨터에서 ‘이 컴퓨터의 원격 제어 허용’을 켠 뒤 다시 시도하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="83"/>
+        <source>On that Mac, allow Screen Recording for %1 in System Settings, then try again.</source>
+        <translation>해당 Mac의 시스템 설정에서 %1의 화면 기록을 허용한 다음 다시 시도하세요.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>Fmt</name>
@@ -970,6 +1078,33 @@
         <location filename="../../app/qml/Main.qml" line="69"/>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="129"/>
+        <source>Sodium Remote service</source>
+        <translation>Sodium Remote 서비스</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="135"/>
+        <source>%1 reachable</source>
+        <extracomment>The status strip: the remote server answers. %1 is its name, for example &quot;sg.example.org&quot;</extracomment>
+        <translation>%1 연결 가능</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="137"/>
+        <source>%1 unreachable</source>
+        <extracomment>The status strip: the remote server doesn&apos;t answer. %1 is its name</extracomment>
+        <translation>%1 연결 불가</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="220"/>
+        <source>This computer stops trusting its key and can’t connect until you pair again. %1 still lists this computer until you remove it there.</source>
+        <extracomment>%1 is the computer&apos;s name</extracomment>
+        <translation>이 컴퓨터는 해당 키를 더 이상 신뢰하지 않으며, 다시 페어링할 때까지 연결할 수 없습니다. 그쪽에서 제거하기 전까지 %1에는 이 컴퓨터가 계속 표시됩니다.</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>
@@ -1756,6 +1891,52 @@
         <translation>제거</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="189"/>
+        <source>Settings sections</source>
+        <translation>설정 섹션</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="225"/>
+        <source>SodiumOS computers, and Windows computers with Sodium Remote’s display, change their resolution to match. Others keep their own, and the picture is scaled to fit this window.</source>
+        <translation>SodiumOS 컴퓨터와 Sodium Remote 디스플레이가 있는 Windows 컴퓨터는 해상도를 맞춰 바꿉니다. 다른 컴퓨터는 자체 해상도를 유지하고, 화면이 이 창에 맞게 확대/축소됩니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="230"/>
+        <source>Now %1 × %2 px; follows every resize</source>
+        <translation>현재 %1 × %2px. 크기를 바꿀 때마다 따라갑니다</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="231"/>
+        <source>Follows every resize</source>
+        <translation>크기를 바꿀 때마다 따라갑니다</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="237"/>
+        <source>A fixed size</source>
+        <translation>고정 크기</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="245"/>
+        <source>%1 × %2</source>
+        <comment>a resolution, width × height in pixels</comment>
+        <translation>%1 × %2</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
+    <name>StatusToast</name>
+    <message>
+        <location filename="../../app/qml/StatusToast.qml" line="55"/>
+        <source>Dismiss</source>
+        <translation>닫기</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>StreamBar</name>
@@ -2498,6 +2679,12 @@
         <location filename="../../app/qml/ThisComputerPage.qml" line="573"/>
         <source>It can’t connect to this computer again until you pair it again. If it’s connected now, it’s disconnected.</source>
         <translation>다시 페어링하기 전에는 이 컴퓨터에 다시 연결할 수 없습니다. 지금 연결되어 있다면 연결이 끊깁니다.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ThisComputerPage.qml" line="328"/>
+        <source>Pairing code %1</source>
+        <translation>페어링 코드 %1</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>

@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **29 more of the Windows and Linux app's words are translated.** Buttons and messages such as Connect by address, Cancel, Paired, the resolution settings and some connection errors were missing from the translations, so they showed in English whatever the language.
+
 ## [0.2.4] - 2026-12-01
 
 The Mac app is on the release for the first time, as a disk image that is **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
