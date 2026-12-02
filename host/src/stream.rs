@@ -81,6 +81,8 @@ struct Live {
     stats: Option<SessionStats>,
     /// The route demand last sent to core (0: none yet).
     demand_bps: u64,
+    /// The client's game mode (`Msg::GameMode`): off at each connection until the client says so again.
+    game: bool,
 }
 
 struct Running {
@@ -251,6 +253,7 @@ impl Stream {
                     l.settings = hello.settings;
                     l.display = Some(hello.display);
                     l.hello = Some(hello);
+                    l.game = false;
                     (request_of(&l), l.route.as_ref().map(|r| (path_words(r), r.rtt_ms.round() as u32)))
                 };
                 // A new connection is a new session: frame ids start at 0, the
@@ -261,6 +264,8 @@ impl Stream {
                 self.pads.lock().unwrap().at_rest();
                 if let Some(m) = self.media() {
                     m.request_keyframe();
+                    // Game mode is the client's, said again after its Welcome.
+                    m.set_game(false);
                 }
                 let link = Arc::new(CoreLink { stream: self.clone(), resumed });
                 self.send_actor(Cmd::Connect(ConnectRequest {
@@ -386,6 +391,15 @@ impl Stream {
                     if let Err(e) = m.frame_clock(fc.phase_offset_ns, fc.refresh_mhz, fc.grace_ns) {
                         eprintln!("remoted: frame clock: {e:#}");
                     }
+                }
+            }
+            Msg::GameMode(on) => {
+                let was = std::mem::replace(&mut self.live.lock().unwrap().game, on);
+                if was != on {
+                    eprintln!("remoted: game mode {}", if on { "on: no refinement" } else { "off" });
+                }
+                if let Some(m) = self.media() {
+                    m.set_game(on);
                 }
             }
             Msg::Stats(_) | Msg::Hello(_) => {}
@@ -603,7 +617,10 @@ impl Stream {
                     let m = Arc::new(m);
                     eprintln!("remoted: media {codec:?} at {fps} fps up in {} ms", t.elapsed().as_millis());
                     apply_local_input(&m, me.local_mode.load(Ordering::Relaxed));
-                    *me.media.lock().unwrap() = Some(Running { media: m, codec, fps });
+                    *me.media.lock().unwrap() = Some(Running { media: m.clone(), codec, fps });
+                    // A new media (a mode change) keeps the session's game mode: read after it is in place, so a
+                    // GameMode that comes meanwhile reaches it one way or the other.
+                    m.set_game(me.live.lock().unwrap().game);
                     me.send_actor(Cmd::Media { capture: "plugin".into(), encoder_ready: true });
                     if let Some(fc) = me.phase.lock().unwrap().current() {
                         let _ = me.media().map(|m| m.frame_clock(fc.phase_offset_ns, fc.refresh_mhz, fc.grace_ns));

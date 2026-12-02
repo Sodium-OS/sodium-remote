@@ -373,6 +373,12 @@ impl Media {
         let _ = self.tx.send(encode::ToEnc::Keyframe);
     }
 
+    /// Game mode on or off (`Msg::GameMode`): while on, no refinement frames and no refinement folded into captures,
+    /// so the link carries only fresh frames and a still picture stays as it was first coded.
+    pub fn set_game(&self, on: bool) {
+        let _ = self.tx.send(encode::ToEnc::Game(on));
+    }
+
     /// One input event to the plugin, now, on this thread.
     pub fn input(&self, ev: InputEvent) -> Result<()> {
         self.shared.last_input_ns.store(monotonic_ns(), Ordering::Relaxed);
