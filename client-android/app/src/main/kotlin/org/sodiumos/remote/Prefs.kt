@@ -4,7 +4,10 @@ package org.sodiumos.remote
 
 import android.content.Context
 
-/** What the app remembers besides the core's own files: the server, how touch works, and each computer's joystick. */
+/**
+ * What the app remembers besides the core's own files: the server, how touch works, each computer's joystick, and the
+ * app's language.
+ */
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("remote", Context.MODE_PRIVATE)
 
@@ -34,4 +37,14 @@ class Prefs(context: Context) {
 
     fun setJoystick(host: String, keys: Joystick.Keys?) =
         p.edit().apply { if (keys == null) remove("joystick_$host") else putString("joystick_$host", keys.pref) }.apply()
+
+    /** The app's language on Android 12 and earlier (13 and later keep it themselves): a code of `Language`, or none. */
+    var language: String?
+        get() = p.getString("language", null)
+        set(code) = p.edit().apply { if (code == null) remove("language") else putString("language", code) }.apply()
+
+    /** The first launch asked which language to use (asked once, existing installs included). */
+    var languageAsked: Boolean
+        get() = p.getBoolean("language_asked", false)
+        set(v) = p.edit().putBoolean("language_asked", v).apply()
 }

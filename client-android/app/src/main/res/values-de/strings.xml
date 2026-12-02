@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">de</string>
     <string name="computers">Computer</string>
     <string name="no_computers">Noch keine Computer</string>
     <string name="step_open_settings">Öffnen Sie auf dem Computer „<b>Einstellungen › Fernzugriff</b>“.</string>
@@ -114,5 +115,11 @@
     <string name="offline_body">Er ist vielleicht ausgeschaltet oder ohne Internet.</string>
     <string name="key_saved">Sein Schlüssel ist auf diesem Gerät gespeichert: %1$s</string>
     <string name="remove_server_body">Dieses Gerät nutzt den Server nicht mehr. Gekoppelte Computer bleiben gekoppelt, und Computer in diesem Netzwerk und per Adresse funktionieren weiter.</string>
+    <string name="language">Sprache</string>
+    <string name="app_language">App-Sprache</string>
+    <string name="system_language">Systemsprache (%1$s)</string>
+    <string name="language_foot">Die Änderung gilt sofort. Mit „Systemsprache“ folgt Sodium Remote der Sprache dieses Geräts.</string>
+    <string name="choose_language">Sprache wählen</string>
+    <string name="change_later">Das lässt sich später unter „Einstellungen › Sprache“ ändern.</string>
     <string name="copied">Kopiert</string>
 </resources>

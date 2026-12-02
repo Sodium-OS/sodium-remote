@@ -37,6 +37,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        Language.migrate(this)
         NativeBridge.init(this)
         // The core's start reads the key and opens sockets: off the main thread.
         Thread({
