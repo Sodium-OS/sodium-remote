@@ -7,8 +7,9 @@ import UIKit
 
 // RemoteCore has its own Button: SwiftUI's is named in full in this file.
 //
-// The Mac's Settings › Server and its Add a server sheet (client-mac RemoteUI/SettingsAbout.swift, ServerSheets.swift)
-// in one sheet: what is set, the link, then what a server someone else runs can see before it is kept.
+// The settings, in one sheet: the app's language, then the Mac's Settings › Server and its Add a server sheet
+// (client-mac RemoteUI/SettingsAbout.swift, ServerSheets.swift): what is set, the link, then what a server someone
+// else runs can see before it is kept.
 
 @MainActor
 struct ServerSheet: View {
@@ -43,6 +44,8 @@ struct ServerSheet: View {
         .presentationBackground(Theme.dialogBg)
         .presentationDragIndicator(.visible)
         .tint(Theme.accentInk)
+        // A language chosen here shows in the sheet at once.
+        .environment(\.locale, model.locale)
         .onAppear {
             if let p = model.pendingServer { stage = .confirm(p) }
         }
@@ -56,12 +59,18 @@ struct ServerSheet: View {
     // MARK: What is set
 
     @ViewBuilder private var overview: some View {
-        Text("Server")
+        Text("Settings")
             .font(.title3.weight(.semibold))
             .foregroundColor(Theme.text)
             .padding(.bottom, 16)
+        KitGroup("Language", foot: "The language Sodium Remote uses on this device") {
+            KitRow("App language") {
+                LanguageMenu()
+            }
+        }
+        .padding(.bottom, 20)
         if let s = model.prefs.server {
-            KitGroup {
+            KitGroup("Server") {
                 HStack(spacing: 12) {
                     CardIcon("server.rack", bg: Theme.accentSoft, fg: Theme.accentInk)
                     Text(verbatim: serverName)
@@ -94,7 +103,7 @@ struct ServerSheet: View {
             .kitButtonsWide()
             .padding(.top, 16)
         } else {
-            KitGroup(footText: Text("Sodium Remote doesn’t contact any server until you add one. A server helps computers on different networks find each other, and relays the picture when they can’t connect directly.")) {
+            KitGroup("Server", footText: Text("Sodium Remote doesn’t contact any server until you add one. A server helps computers on different networks find each other, and relays the picture when they can’t connect directly.")) {
                 KitRow("No server", sub: "Computers on this network and by address still work.") {
                     EmptyView()
                 }
@@ -264,5 +273,41 @@ private struct Note: View {
         }
         .font(.subheadline)
         .foregroundColor(warn ? Theme.warning : Theme.text2)
+    }
+}
+
+/// Settings › Language: the system's language (named in itself) or one of the app's, each in its own words. A choice
+/// shows at once.
+@MainActor
+private struct LanguageMenu: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            Picker("App language", selection: Binding(get: { model.language }, set: { model.chooseLanguage($0) })) {
+                Text("System language (\(Language.endonym(Language.systemLanguage)))").tag(Language.system)
+                Divider()
+                ForEach(Language.codes, id: \.self) { code in
+                    Text(verbatim: Language.endonym(code)).tag(code)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                if model.language == Language.system {
+                    Text("System language (\(Language.endonym(Language.systemLanguage)))")
+                } else {
+                    Text(verbatim: Language.endonym(model.language))
+                }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+            }
+            .font(.subheadline)
+            .foregroundColor(Theme.accentInk)
+            .lineLimit(2)
+            .multilineTextAlignment(.trailing)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
     }
 }

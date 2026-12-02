@@ -56,6 +56,8 @@ struct StreamOverlayView: View {
         }
         .animation(.easeOut(duration: 0.15), value: model.card)
         .tint(Theme.accentInk)
+        // A hosting controller of its own: the app's language is set here too.
+        .environment(\.locale, Language.locale)
     }
 
     @ViewBuilder private func cardView(_ card: StreamCardKind) -> some View {

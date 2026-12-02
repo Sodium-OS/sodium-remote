@@ -32,6 +32,8 @@ struct HostListView: View {
                 content(width: geo.size.width)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            // A new language: the bar and the list are built again, so every word is looked up in it.
+            .id(model.language)
         }
         .background(Theme.ground.ignoresSafeArea())
         .tint(Theme.accentInk)
@@ -80,7 +82,8 @@ struct HostListView: View {
         }
     }
 
-    /// The server sheet opens from the gear, and by itself for a server link someone sent.
+    /// The settings sheet (the language and the server) opens from the gear, and by itself for a server link someone
+    /// sent.
     private var serverShown: Binding<Bool> {
         Binding(get: { serverSheet || model.pendingServer != nil }, set: { shown in
             if !shown {
