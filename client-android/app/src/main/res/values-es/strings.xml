@@ -104,6 +104,7 @@
     <string name="disconnect">Desconectar</string>
     <string name="reconnecting">Reconectando…</string>
     <string name="off">Desactivado</string>
+    <string name="game_mode">Modo juego</string>
     <string name="touch_trackpad">Trackpad</string>
     <string name="touch_direct">Táctil</string>
     <string name="joystick">Joystick</string>
