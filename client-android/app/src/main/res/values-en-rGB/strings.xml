@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">en-GB</string>
     <string name="computers">Computers</string>
     <string name="no_computers">No computers yet</string>
     <string name="step_open_settings">On the computer, open <b>Settings › Remote</b>.</string>
@@ -113,5 +114,11 @@
     <string name="offline_body">It may be turned off or without internet.</string>
     <string name="key_saved">Its key is saved on this device: %1$s</string>
     <string name="remove_server_body">This device stops using the server. Paired computers stay paired, and computers on this network and by address still work.</string>
+    <string name="language">Language</string>
+    <string name="app_language">App language</string>
+    <string name="system_language">System language (%1$s)</string>
+    <string name="language_foot">Sodium Remote switches at once. System language follows this device’s language.</string>
+    <string name="choose_language">Choose a language</string>
+    <string name="change_later">You can change it later in Settings › Language.</string>
     <string name="copied">Copied</string>
 </resources>

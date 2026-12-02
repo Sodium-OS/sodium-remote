@@ -21,13 +21,22 @@ import org.sodiumos.remote.core.ServerLinkInfo
 import org.sodiumos.remote.core.parseServerLink
 
 /**
- * Settings › Server, the Mac's sheets in one: the server in use (or none), adding one from the link whoever runs
- * it sends, what someone else's server can see before it is added, and removing it. The core reads the server
- * when it starts, so a change applies from the app's next start.
+ * Settings, the Mac's sheets in one. Server: the server in use (or none), adding one from the link whoever runs it
+ * sends, what someone else's server can see before it is added, and removing it; the core reads the server when it
+ * starts, so a change applies from the app's next start. Language: the app's own, which applies at once.
  */
-class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerLinkInfo? = null) : Sheet(activity) {
+class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerLinkInfo? = null, atLanguage: Boolean = false) :
+    Sheet(activity) {
+    /** Settings › Language is showing (a new language recreates the screen, which opens it again). */
+    var onLanguage = false
+        private set
+
     init {
-        if (pending != null) confirm(pending) else overview()
+        when {
+            pending != null -> confirm(pending)
+            atLanguage -> language()
+            else -> overview()
+        }
     }
 
     private fun s(id: Int, vararg a: Any): String = context.getString(id, *a)
@@ -37,8 +46,10 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
     // MARK: the server in use
 
     private fun overview() {
+        onLanguage = false
         body.removeAllViews()
-        add(title(s(R.string.server)))
+        add(title(s(R.string.settings)))
+        add(kit.sectionHeader(s(R.string.server)), top = 16)
         val server = prefs.server
         if (server != null) {
             val head = LinearLayout(context).apply {
@@ -48,7 +59,7 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
                 addView(kit.text(serverName(server.url), Kit.Type.Headline, lines = 2),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = kit.dp(14) })
             }
-            add(head, top = 16)
+            add(head, top = 6)
             add(kit.group(listOf(
                 kit.row(s(R.string.address), trailing = mono(server.url)),
                 kit.row(s(R.string.certificate), trailing = end(s(if (server.caPem.isEmpty()) R.string.public_cert else R.string.pinned)))
@@ -58,10 +69,18 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
                 kit.button(s(R.string.remove), Kit.Kind.Danger) { remove(server.url) },
             ), top = 16)
         } else {
-            add(kit.group(listOf(kit.row(s(R.string.no_server), s(R.string.no_server_sub))), foot = s(R.string.no_server_foot)), top = 16)
+            add(kit.group(listOf(kit.row(s(R.string.no_server), s(R.string.no_server_sub))), foot = s(R.string.no_server_foot)), top = 6)
             add(kit.buttonRow(kit.button(s(R.string.add_server_menu), Kit.Kind.Primary, R.drawable.ic_plus) { link() }), top = 16)
         }
-        add(kit.buttonRow(kit.button(s(R.string.done), Kit.Kind.Secondary) { dismiss() }), top = 10)
+        // Android's way: the setting, and what it is set to under it.
+        val app = kit.row(s(R.string.app_language), choiceName(Language.choice(context))).apply {
+            background = kit.pressable(null, 12)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { language() }
+        }
+        add(kit.group(listOf(app), header = s(R.string.language)), top = 22)
+        add(kit.buttonRow(kit.button(s(R.string.done), Kit.Kind.Secondary) { dismiss() }), top = 16)
     }
 
     private fun mono(t: String): TextView = kit.text(t, Kit.Type.Foot, lines = 3).apply {
@@ -73,9 +92,33 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
     private fun end(t: String, color: Int = R.color.text2): TextView =
         kit.text(t, Kit.Type.Sub, color).apply { gravity = Gravity.END }
 
+    // MARK: the app's language
+
+    /** System language (with the device's own named), or one of the ten in its own words. */
+    private fun choiceName(code: String): String =
+        if (code == Language.SYSTEM) s(R.string.system_language, Language.endonym(Language.system(context))) else Language.endonym(code)
+
+    private fun language() {
+        onLanguage = true
+        body.removeAllViews()
+        add(title(s(R.string.language)))
+        val choice = Language.choice(context)
+        val rows = (listOf(Language.SYSTEM) + Language.codes).map { code ->
+            languageChoice(kit, choiceName(code), code == choice, tile = false) {
+                if (code != Language.choice(context)) {
+                    Language.set(activity, code)
+                    language()
+                }
+            }
+        }
+        add(kit.group(rows, header = s(R.string.app_language), foot = s(R.string.language_foot)), top = 16)
+        add(kit.buttonRow(kit.button(s(R.string.done), Kit.Kind.Secondary) { overview() }), top = 16)
+    }
+
     // MARK: a link
 
     private fun link() {
+        onLanguage = false
         body.removeAllViews()
         add(title(s(R.string.add_server)))
         add(kit.text(s(R.string.paste_link), Kit.Type.Sub, R.color.text2), top = 4)
@@ -124,6 +167,7 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
     // MARK: someone else's server
 
     private fun confirm(c: ServerLinkInfo) {
+        onLanguage = false
         body.removeAllViews()
         add(title(s(R.string.add_q, c.label)))
         val rows = mutableListOf<View>(
@@ -150,6 +194,7 @@ class ServerSheet(activity: Activity, private val prefs: Prefs, pending: ServerL
     // MARK: removing it
 
     private fun remove(url: String) {
+        onLanguage = false
         body.removeAllViews()
         add(title(s(R.string.remove_q, serverName(url))))
         add(kit.text(s(R.string.remove_server_body), Kit.Type.Sub, R.color.text2), top = 6)

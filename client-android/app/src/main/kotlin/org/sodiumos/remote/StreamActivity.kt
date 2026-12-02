@@ -84,6 +84,10 @@ class StreamActivity : Activity(), SurfaceHolder.Callback {
     private val onEvent: (RemoteEvent) -> Unit = { handle(it) }
     private val showConnecting = Runnable { if (!connected && !ended) show(StreamCard.Connecting) }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(Language.wrap(base))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = App.of(this)

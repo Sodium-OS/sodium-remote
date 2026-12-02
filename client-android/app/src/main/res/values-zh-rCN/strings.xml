@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">zh-Hans</string>
     <string name="computers">电脑</string>
     <string name="no_computers">还没有电脑</string>
     <string name="step_open_settings">在电脑上，打开“<b>设置 › 远程控制</b>”。</string>
@@ -113,5 +114,11 @@
     <string name="offline_body">它可能已关机或未连接互联网。</string>
     <string name="key_saved">它的密钥已保存在此设备上：%1$s</string>
     <string name="remove_server_body">此设备将不再使用该服务器。已配对的电脑保持配对，此网络上的电脑和通过地址连接的电脑仍可使用。</string>
+    <string name="language">语言</string>
+    <string name="app_language">应用语言</string>
+    <string name="system_language">系统语言（%1$s）</string>
+    <string name="language_foot">更改后立即生效。选择“系统语言”时，Sodium Remote 跟随此设备的语言。</string>
+    <string name="choose_language">选择语言</string>
+    <string name="change_later">之后也可以在“设置 › 语言”中更改。</string>
     <string name="copied">已复制</string>
 </resources>

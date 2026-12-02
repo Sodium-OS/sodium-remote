@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">ja</string>
     <string name="computers">コンピューター</string>
     <string name="no_computers">コンピューターはまだありません</string>
     <string name="step_open_settings">コンピューターで「<b>設定 › リモート</b>」を開きます。</string>
@@ -113,5 +114,11 @@
     <string name="offline_body">電源が切れているか、インターネットに接続されていない可能性があります。</string>
     <string name="key_saved">キーはこのデバイスに保存されています：%1$s</string>
     <string name="remove_server_body">このデバイスはサーバを使用しなくなります。ペアリング済みのコンピュータはそのままで、このネットワーク上やアドレス指定のコンピュータも引き続き使えます。</string>
+    <string name="language">言語</string>
+    <string name="app_language">アプリの言語</string>
+    <string name="system_language">システムの言語（%1$s）</string>
+    <string name="language_foot">すぐに切り替わります。「システムの言語」を選ぶと、このデバイスの言語に合わせます。</string>
+    <string name="choose_language">言語を選択</string>
+    <string name="change_later">あとから「設定 › 言語」で変更できます。</string>
     <string name="copied">コピーしました</string>
 </resources>

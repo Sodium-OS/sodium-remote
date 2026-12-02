@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- SPDX-FileCopyrightText: 2026 Ning Bao -->
 <resources>
+    <string name="lang_code">ko</string>
     <string name="computers">컴퓨터</string>
     <string name="no_computers">아직 컴퓨터가 없습니다</string>
     <string name="step_open_settings">컴퓨터에서 ‘<b>설정 › 원격 제어</b>’를 엽니다.</string>
@@ -113,5 +114,11 @@
     <string name="offline_body">꺼져 있거나 인터넷에 연결되어 있지 않을 수 있습니다.</string>
     <string name="key_saved">키가 이 기기에 저장되었습니다: %1$s</string>
     <string name="remove_server_body">이 기기는 더 이상 서버를 사용하지 않습니다. 페어링된 컴퓨터는 그대로 유지되며, 이 네트워크의 컴퓨터와 주소로 연결하는 컴퓨터는 계속 작동합니다.</string>
+    <string name="language">언어</string>
+    <string name="app_language">앱 언어</string>
+    <string name="system_language">시스템 언어(%1$s)</string>
+    <string name="language_foot">바로 바뀝니다. ‘시스템 언어’를 선택하면 이 기기의 언어를 따릅니다.</string>
+    <string name="choose_language">언어 선택</string>
+    <string name="change_later">나중에 ‘설정 › 언어’에서 바꿀 수 있습니다.</string>
     <string name="copied">복사됨</string>
 </resources>

@@ -6,6 +6,7 @@
 #   python3 -I client-android/tools/strings.py
 import html, json, os, re, sys
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+NNB = "\u202f"  # French: the narrow no-break space inside « »
 cat = json.load(open(f"{root}/client-mac/App/Localizable.xcstrings"))["strings"]
 # android name -> Mac source key
 REUSE = [
@@ -173,6 +174,38 @@ NEW = {
         "ko": "이 기기는 더 이상 서버를 사용하지 않습니다. 페어링된 컴퓨터는 그대로 유지되며, 이 네트워크의 컴퓨터와 주소로 연결하는 컴퓨터는 계속 작동합니다.",
         "zh-Hans": "此设备将不再使用该服务器。已配对的电脑保持配对，此网络上的电脑和通过地址连接的电脑仍可使用。",
         "zh-Hant": "此裝置將不再使用該伺服器。已配對的電腦保持配對，此網路上的電腦和透過位址連線的電腦仍可使用。"},
+    # The app's language: Settings › Language and the first launch, the Qt and Mac apps' strings with this device
+    # for this computer. Android switches at once, so there is nothing to reopen.
+    "language": {"en": "Language", "en-GB": "Language", "en-AU": "Language", "de": "Sprache", "fr": "Langue", "es": "Idioma",
+                 "ja": "言語", "ko": "언어", "zh-Hans": "语言", "zh-Hant": "語言"},
+    "app_language": {"en": "App language", "en-GB": "App language", "en-AU": "App language", "de": "App-Sprache",
+                     "fr": "Langue de l’application", "es": "Idioma de la aplicación", "ja": "アプリの言語", "ko": "앱 언어",
+                     "zh-Hans": "应用语言", "zh-Hant": "應用程式語言"},
+    # %@ is the device's own language, in its own words: "简体中文".
+    "system_language": {"en": "System language (%@)", "en-GB": "System language (%@)", "en-AU": "System language (%@)",
+                        "de": "Systemsprache (%@)", "fr": "Langue du système (%@)", "es": "Idioma del sistema (%@)",
+                        "ja": "システムの言語（%@）", "ko": "시스템 언어(%@)", "zh-Hans": "系统语言（%@）", "zh-Hant": "系統語言（%@）"},
+    "language_foot": {
+        "en": "Sodium Remote switches at once. System language follows this device’s language.",
+        "en-GB": "Sodium Remote switches at once. System language follows this device’s language.",
+        "en-AU": "Sodium Remote switches at once. System language follows this device’s language.",
+        "de": "Die Änderung gilt sofort. Mit „Systemsprache“ folgt Sodium Remote der Sprache dieses Geräts.",
+        "fr": f"Le changement est immédiat. Avec «{NNB}Langue du système{NNB}», Sodium Remote suit la langue de cet appareil.",
+        "es": "El cambio es inmediato. Con «Idioma del sistema», Sodium Remote usa el idioma de este dispositivo.",
+        "ja": "すぐに切り替わります。「システムの言語」を選ぶと、このデバイスの言語に合わせます。",
+        "ko": "바로 바뀝니다. ‘시스템 언어’를 선택하면 이 기기의 언어를 따릅니다.",
+        "zh-Hans": "更改后立即生效。选择“系统语言”时，Sodium Remote 跟随此设备的语言。",
+        "zh-Hant": "變更後立即生效。選擇「系統語言」時，Sodium Remote 會跟隨此裝置的語言。"},
+    "choose_language": {"en": "Choose a language", "en-GB": "Choose a language", "en-AU": "Choose a language",
+                        "de": "Sprache wählen", "fr": "Choisissez une langue", "es": "Elige un idioma",
+                        "ja": "言語を選択", "ko": "언어 선택", "zh-Hans": "选择语言", "zh-Hant": "選擇語言"},
+    "change_later": {
+        "en": "You can change it later in Settings › Language.", "en-GB": "You can change it later in Settings › Language.",
+        "en-AU": "You can change it later in Settings › Language.", "de": "Das lässt sich später unter „Einstellungen › Sprache“ ändern.",
+        "fr": f"Vous pourrez la modifier plus tard dans «{NNB}Réglages › Langue{NNB}».",
+        "es": "Puedes cambiarlo más tarde en «Ajustes › Idioma».", "ja": "あとから「設定 › 言語」で変更できます。",
+        "ko": "나중에 ‘설정 › 언어’에서 바꿀 수 있습니다.", "zh-Hans": "之后也可以在“设置 › 语言”中更改。",
+        "zh-Hant": "之後也可以在「設定 › 語言」中變更。"},
     # Android 12 and earlier show nothing when something is copied (13 and later show their own note).
     "copied": {"en": "Copied", "en-GB": "Copied", "en-AU": "Copied", "de": "Kopiert", "fr": "Copié", "es": "Copiado",
                "ja": "コピーしました", "ko": "복사됨", "zh-Hans": "已复制", "zh-Hant": "已拷貝"},
@@ -209,6 +242,8 @@ for lang, d in LANGS.items():
     lines.append("<resources>")
     if lang == "en":
         lines.append('    <string name="app_name" translatable="false">Sodium Remote</string>')
+        lines.append("    <!-- Which of the ten this folder is (Language.kt's codes), so the app can tell which one Android picks. -->")
+    lines.append(f'    <string name="lang_code">{lang}</string>')
     for name, key in REUSE:
         lines.append(f'    <string name="{name}">{esc(value(key, lang))}</string>')
     for name, t in NEW.items():
