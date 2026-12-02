@@ -68,6 +68,14 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
         model.settingsActions = self
         model.serverActions = self
         model.showWelcome = !store.welcomeDone
+        model.language = Language.choice
+        model.systemLanguage = Language.system
+        model.runningLanguage = Language.running
+        // Asked once; a language already set for the app (in System Settings, say) is an answer.
+        if !store.languageAsked && model.language != AppLanguage.system {
+            store.languageAsked = true
+        }
+        model.showLanguageStep = !store.languageAsked
         model.showPreviews = store.showPreviews
         model.accessibility = Permissions.accessibilityAllowed ? .allowed : .unknown
         listener.handler = { [weak self] e in self?.handle(e) }
@@ -426,6 +434,28 @@ final class AppController: NSObject, AppActions, PairingActions, SettingsActions
     func finishWelcome() {
         store.welcomeDone = true
         model.showWelcome = false
+    }
+
+    func chooseLanguage(_ code: String) {
+        Language.set(code)
+        model.language = code
+        model.systemLanguage = Language.system
+    }
+
+    /// Continue on the language step: a language other than the one showing reopens the app in it at once (the
+    /// welcome follows, in that language).
+    func finishLanguageStep(_ code: String) {
+        chooseLanguage(code)
+        store.languageAsked = true
+        if AppLanguage.effective(code, system: model.systemLanguage) != model.runningLanguage {
+            Language.reopen()
+            return
+        }
+        model.showLanguageStep = false
+    }
+
+    func reopenApp() {
+        Language.reopen()
     }
 
     // MARK: - Pairing (the code never leaves the Mac)

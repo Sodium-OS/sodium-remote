@@ -218,6 +218,56 @@
         <translation>Jetzt verbinden</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="195"/>
+        <source>%1 · Found nearby · not paired yet</source>
+        <translation>%1 · In der Nähe gefunden · noch nicht gekoppelt</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="196"/>
+        <source>Found nearby · not paired yet</source>
+        <translation>In der Nähe gefunden · noch nicht gekoppelt</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="219"/>
+        <source>Paired</source>
+        <translation>Gekoppelt</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="295"/>
+        <source>For a computer on another network, use the address shown on its This computer page.</source>
+        <translation>Für einen Computer in einem anderen Netzwerk verwenden Sie die Adresse auf seiner Seite „Dieser Computer“.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="324"/>
+        <location filename="../../app/qml/AddSheet.qml" line="397"/>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="379"/>
+        <source>Paste works too. It checks by itself at the sixth digit.</source>
+        <translation>Einfügen funktioniert ebenfalls. Bei der sechsten Ziffer wird automatisch geprüft.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="380"/>
+        <source>The code is on that computer, under This computer › Pair a device.</source>
+        <translation>Der Code steht auf diesem Computer unter „Dieser Computer › Gerät koppeln“.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/AddSheet.qml" line="467"/>
+        <location filename="../../app/qml/AddSheet.qml" line="476"/>
+        <source>Name here</source>
+        <translation>Name hier</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>CodeField</name>
@@ -323,6 +373,26 @@
         <translation>Diesen Computer vergessen…</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="178"/>
+        <source>%1 · Found nearby · not paired yet</source>
+        <extracomment>A computer found on this network. %1 is its system, for example &quot;Windows&quot;</extracomment>
+        <translation>%1 · In der Nähe gefunden · noch nicht gekoppelt</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="145"/>
+        <source>Connect by address</source>
+        <translation>Per Adresse verbinden</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ComputersPage.qml" line="211"/>
+        <source>Return</source>
+        <comment>the Return key, shown beside Connect</comment>
+        <translation>Eingabe</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>ConnectingCard</name>
@@ -360,6 +430,13 @@
         <location filename="../../app/qml/ConnectingCard.qml" line="69"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ConnectingCard.qml" line="71"/>
+        <source>From %1 · usually under 2 s</source>
+        <extracomment>Under &quot;Connecting to …&quot;: the network this computer is on, for example &quot;From Office Wi-Fi · usually under 2 s&quot;</extracomment>
+        <translation>Über %1 · meist unter 2 s</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>
@@ -706,6 +783,37 @@
         <translation>Servereinstellungen…</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="45"/>
+        <source>%1 connected at %2, so this computer was disconnected. Only one device streams at a time.</source>
+        <extracomment>%1 is the other device, %2 the time it connected (&quot;10:31&quot;)</extracomment>
+        <translation>%1 hat sich um %2 verbunden, deshalb wurde dieser Computer getrennt. Es kann immer nur ein Gerät streamen.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="60"/>
+        <source>It runs an older version of %1 that can’t talk to this one. Update it, then try again.</source>
+        <translation>Dort läuft eine ältere Version von %1, mit der diese sich nicht verständigen kann. Aktualisieren Sie sie und versuchen Sie es dann erneut.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="64"/>
+        <source>%1 doesn’t allow remote control</source>
+        <translation>%1 erlaubt keine Fernsteuerung</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="67"/>
+        <source>On that computer, turn on Allow remote control of this computer, then try again.</source>
+        <translation>Aktivieren Sie auf diesem Computer „Fernsteuerung dieses Computers erlauben“ und versuchen Sie es dann erneut.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/FailureCard.qml" line="83"/>
+        <source>On that Mac, allow Screen Recording for %1 in System Settings, then try again.</source>
+        <translation>Erlauben Sie auf diesem Mac in den Systemeinstellungen die Bildschirmaufnahme für %1 und versuchen Sie es dann erneut.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>Fmt</name>
@@ -865,6 +973,37 @@
     </message>
 </context>
 <context>
+    <name>LanguageDialog</name>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="20"/>
+        <source>Choose a language</source>
+        <translation>Sprache wählen</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="21"/>
+        <source>You can change it later in Settings › Language.</source>
+        <translation>Das lässt sich später unter „Einstellungen › Sprache“ ändern.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/LanguageDialog.qml" line="24"/>
+        <source>Continue</source>
+        <translation>Weiter</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
+    <name>LanguageMenu</name>
+    <message>
+        <location filename="../../app/qml/LanguageMenu.qml" line="16"/>
+        <source>System language (%1)</source>
+        <extracomment>Settings › Language: follow this computer's own language. %1 is that language's own name, for example “简体中文”</extracomment>
+        <translation>Systemsprache (%1)</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../../app/qml/Main.qml" line="12"/>
@@ -970,6 +1109,33 @@
         <location filename="../../app/qml/Main.qml" line="69"/>
         <source>This computer</source>
         <translation>Dieser Computer</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="129"/>
+        <source>Sodium Remote service</source>
+        <translation>Sodium-Remote-Dienst</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="135"/>
+        <source>%1 reachable</source>
+        <extracomment>The status strip: the remote server answers. %1 is its name, for example &quot;sg.example.org&quot;</extracomment>
+        <translation>%1 erreichbar</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="137"/>
+        <source>%1 unreachable</source>
+        <extracomment>The status strip: the remote server doesn&apos;t answer. %1 is its name</extracomment>
+        <translation>%1 nicht erreichbar</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/Main.qml" line="220"/>
+        <source>This computer stops trusting its key and can’t connect until you pair again. %1 still lists this computer until you remove it there.</source>
+        <extracomment>%1 is the computer&apos;s name</extracomment>
+        <translation>Dieser Computer vertraut seinem Schlüssel nicht mehr und kann sich erst nach einer erneuten Kopplung verbinden. %1 zeigt diesen Computer weiter an, bis Sie ihn dort entfernen.</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>
@@ -1756,6 +1922,77 @@
         <translation>Entfernen</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="189"/>
+        <source>Settings sections</source>
+        <translation>Bereiche der Einstellungen</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="225"/>
+        <source>SodiumOS computers, and Windows computers with Sodium Remote’s display, change their resolution to match. Others keep their own, and the picture is scaled to fit this window.</source>
+        <translation>SodiumOS-Computer und Windows-Computer mit dem Bildschirm von Sodium Remote passen ihre Auflösung an. Andere behalten ihre eigene, und das Bild wird auf dieses Fenster skaliert.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="230"/>
+        <source>Now %1 × %2 px; follows every resize</source>
+        <translation>Aktuell %1 × %2 px; folgt jeder Größenänderung</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="231"/>
+        <source>Follows every resize</source>
+        <translation>Folgt jeder Größenänderung</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="237"/>
+        <source>A fixed size</source>
+        <translation>Eine feste Größe</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="245"/>
+        <source>%1 × %2</source>
+        <comment>a resolution, width × height in pixels</comment>
+        <translation>%1 × %2</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="105"/>
+        <source>Language</source>
+        <translation>Sprache</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="368"/>
+        <source>Sodium Remote switches at once. System language follows this computer’s language.</source>
+        <translation>Die Änderung gilt sofort. Mit „Systemsprache“ folgt Sodium Remote der Sprache dieses Computers.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="371"/>
+        <source>App language</source>
+        <translation>App-Sprache</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/SettingsSheet.qml" line="373"/>
+        <source>The language Sodium Remote uses on this computer</source>
+        <extracomment>Settings › Language, under App language</extracomment>
+        <translation>Die Sprache, die Sodium Remote auf diesem Computer verwendet</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+</context>
+<context>
+    <name>StatusToast</name>
+    <message>
+        <location filename="../../app/qml/StatusToast.qml" line="55"/>
+        <source>Dismiss</source>
+        <translation>Schließen</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
 </context>
 <context>
     <name>StreamBar</name>
@@ -2512,6 +2749,12 @@
         <location filename="../../app/qml/ThisComputerPage.qml" line="573"/>
         <source>It can’t connect to this computer again until you pair it again. If it’s connected now, it’s disconnected.</source>
         <translation>Es kann sich erst nach erneuter Kopplung wieder verbinden. Falls es gerade verbunden ist, wird die Verbindung getrennt.</translation>
+        <extra-sodium-review>machine</extra-sodium-review>
+    </message>
+    <message>
+        <location filename="../../app/qml/ThisComputerPage.qml" line="328"/>
+        <source>Pairing code %1</source>
+        <translation>Kopplungscode %1</translation>
         <extra-sodium-review>machine</extra-sodium-review>
     </message>
 </context>

@@ -30,6 +30,7 @@ final class Store {
     private static let settingsKey = "RemoteSettings"
     private static let metaKey = "RemoteHosts"
     private static let welcomeKey = "RemoteWelcomeDone"
+    private static let languageAskedKey = "RemoteLanguageAsked"
     private static let hintsKey = "RemoteLanHints"
     private static let deviceNameKey = "RemoteDeviceName"
     private static let tcpNetworksKey = "RemoteTcpToastNetworks"
@@ -73,6 +74,12 @@ final class Store {
     var welcomeDone: Bool {
         get { defaults.bool(forKey: Store.welcomeKey) }
         set { defaults.set(newValue, forKey: Store.welcomeKey) }
+    }
+
+    /// The first launch's language step was answered (it shows once, existing installs included).
+    var languageAsked: Bool {
+        get { defaults.bool(forKey: Store.languageAskedKey) }
+        set { defaults.set(newValue, forKey: Store.languageAskedKey) }
     }
 
     /// `ID@IP:PORT` LAN listeners, for when mDNS can't be used on the Mac
