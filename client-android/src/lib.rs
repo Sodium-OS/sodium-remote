@@ -29,7 +29,15 @@ mod video;
 
 use remote_core::ffi::{RemoteClient, RemoteError};
 use remote_core::msg::Codec;
+use std::collections::HashMap;
 use std::sync::Arc;
+
+/// The keyboard-page HID usage for a hardware key's scan code
+/// (`KeyEvent.getScanCode()`, an evdev code on Android), or none.
+#[uniffi::export]
+pub fn usage_for_scan_code(code: u32) -> Option<u16> {
+    remote_core::hid::evdev_to_hid(code)
+}
 
 /// What the decoder is doing, for the stream screen's details.
 #[derive(uniffi::Record, Clone, Debug, Default)]
@@ -58,21 +66,21 @@ pub struct AndroidVideo {
 #[uniffi::export]
 impl AndroidVideo {
     /// Decode into `window` (from `NativeBridge.windowFromSurface`; this takes
-    /// its reference) with the decoder named `decoder`, which the app picked
-    /// with `MediaCodecList` (hardware and low latency first). An empty name
-    /// takes the system's default decoder for the stream's codec. Video frames
-    /// stop reaching `ClientListener.onEvent` until [`AndroidVideo::stop`].
+    /// its reference). `decoders` maps a MIME type ("video/hevc") to the
+    /// decoder the app picked for it with `MediaCodecList` (hardware and low
+    /// latency first); a type it leaves out takes the system's default. Video
+    /// frames stop reaching `ClientListener.onEvent` until [`AndroidVideo::stop`].
     #[uniffi::constructor]
-    pub fn new(client: Arc<RemoteClient>, window: u64, decoder: String) -> Result<Arc<Self>, RemoteError> {
+    pub fn new(client: Arc<RemoteClient>, window: u64, decoders: HashMap<String, String>) -> Result<Arc<Self>, RemoteError> {
         #[cfg(target_os = "android")]
         {
-            let dec = video::Decoder::start(client.clone(), window, decoder).map_err(|message| RemoteError::Failed { message })?;
+            let dec = video::Decoder::start(client.clone(), window, decoders).map_err(|message| RemoteError::Failed { message })?;
             client.set_video_output(Some(dec.clone()));
             Ok(Arc::new(AndroidVideo { client, dec }))
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = (client, window, decoder);
+            let _ = (client, window, decoders);
             Err(RemoteError::Failed { message: "AndroidVideo runs only on Android".into() })
         }
     }

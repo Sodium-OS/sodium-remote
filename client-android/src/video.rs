@@ -24,7 +24,7 @@ use ndk::media::media_format::MediaFormat;
 use ndk::native_window::NativeWindow;
 use remote_core::ffi::{RemoteClient, VideoFrame, VideoOutput};
 use remote_core::msg::{Codec, Msg};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -76,14 +76,14 @@ pub struct Decoder {
 }
 
 impl Decoder {
-    pub fn start(client: Arc<RemoteClient>, window: u64, name: String) -> Result<Arc<Decoder>, String> {
+    pub fn start(client: Arc<RemoteClient>, window: u64, names: HashMap<String, String>) -> Result<Arc<Decoder>, String> {
         let window = take_window(window).ok_or("no window")?;
         let stats = Arc::new(Stats::default());
         let (tx, rx) = mpsc::channel();
         let st = stats.clone();
         let thread = std::thread::Builder::new()
             .name("video-in".into())
-            .spawn(move || Input::new(client, window, name, st).run(rx))
+            .spawn(move || Input::new(client, window, names, st).run(rx))
             .map_err(|e| e.to_string())?;
         Ok(Arc::new(Decoder { tx, stats, thread: Mutex::new(Some(thread)) }))
     }
@@ -175,7 +175,7 @@ impl Drop for Running {
 struct Input {
     client: Arc<RemoteClient>,
     window: NativeWindow,
-    name: String,
+    names: HashMap<String, String>,
     stats: Arc<Stats>,
     codec: Option<Codec>,
     dec: Option<Running>,
@@ -189,11 +189,11 @@ struct Input {
 }
 
 impl Input {
-    fn new(client: Arc<RemoteClient>, window: NativeWindow, name: String, stats: Arc<Stats>) -> Input {
+    fn new(client: Arc<RemoteClient>, window: NativeWindow, names: HashMap<String, String>, stats: Arc<Stats>) -> Input {
         Input {
             client,
             window,
-            name,
+            names,
             stats,
             codec: None,
             dec: None,
@@ -341,11 +341,8 @@ impl Input {
     /// output thread running.
     fn open(&mut self, codec: Codec) -> Option<Running> {
         let mime = annexb::mime(codec);
-        let named = (!self.name.is_empty()).then(|| MediaCodec::from_codec_name(&self.name)).flatten();
-        // The decoder the app picked may not take this codec (a mid-stream
-        // switch to AV1): fall back to the system's default for it.
-        let codec_matches = named.is_some() && self.name_takes(mime);
-        let mc = if codec_matches { named } else { MediaCodec::from_decoder_type(mime) };
+        // The app's pick for this type, else the system's default for it.
+        let mc = self.names.get(mime).and_then(|n| MediaCodec::from_codec_name(n)).or_else(|| MediaCodec::from_decoder_type(mime));
         let Some(mc) = mc else {
             tracing::error!("no decoder for {mime}");
             return None;
@@ -377,18 +374,6 @@ impl Input {
         self.in_flight.lock().unwrap().clear();
         let out = std::thread::Builder::new().name("video-out".into()).spawn(move || out.run()).ok()?;
         Some(Running { codec, mime, stop, out: Some(out) })
-    }
-
-    /// Whether the app's decoder is for `mime`: its names carry the codec
-    /// ("c2.qti.hevc.decoder", "OMX.MTK.VIDEO.DECODER.AVC").
-    fn name_takes(&self, mime: &str) -> bool {
-        let n = self.name.to_ascii_lowercase();
-        match mime {
-            "video/hevc" => n.contains("hevc") || n.contains("h265"),
-            "video/avc" => n.contains("avc") || n.contains("h264"),
-            "video/av01" => n.contains("av1") || n.contains("av01"),
-            _ => false,
-        }
     }
 
     fn format(&self, mime: &str, step: u8) -> MediaFormat {
