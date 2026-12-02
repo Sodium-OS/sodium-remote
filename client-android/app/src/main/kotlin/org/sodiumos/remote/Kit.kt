@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
+import android.widget.CompoundButton
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -197,6 +198,15 @@ class Kit(val c: Context) {
             orientation = LinearLayout.VERTICAL
             addView(text(title, Type.Body))
             if (sub != null) addView(text(sub, Type.Sub, R.color.text2))
+        }
+        if (trailing is CompoundButton) {
+            // A switch keeps its own size at the end; the text has all the rest.
+            addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(trailing, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(12)
+                gravity = Gravity.CENTER_VERTICAL
+            })
+            return@apply
         }
         addView(words, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (trailing == null) 1f else 0.4f))
         if (trailing != null) {

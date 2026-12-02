@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Android: the stream's ⋯ button moves.** Drag it anywhere over the picture and it stays there, the next time too. Drop it against an edge and it tucks away, leaving a small tab; tap or drag the tab to bring it back.
 
+### Fixed
+
+- **Android: switches in Settings leave their text the whole row.** Game mode's description had only part of the row beside its switch and wrapped to seven narrow lines.
+
 ## [0.2.5] - 2026-12-03
 
 The Mac disk image is still **not signed or notarized**: macOS blocks it on first open. Open it once, then choose **Open Anyway** in System Settings › Privacy & Security.
