@@ -13,7 +13,7 @@ What Sodium Remote is and isn't, and when another program may suit you better. F
 
 ## What it isn't, yet
 
-Version 0.2.5 is a preview ([status and known limits](../README.md#status-and-known-limits)).
+Version 0.2.6 is a preview ([status and known limits](../README.md#status-and-known-limits)).
 
 - **Hosted service.** Sodium SmartRoute, our hosted solution, is in the Windows and Mac downloads. Builds from this source reach computers away from your network through a server of your own.
 - **No phone or tablet apps.** The clients are for Windows, macOS and Linux.

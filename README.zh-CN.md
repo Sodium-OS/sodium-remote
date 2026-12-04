@@ -24,7 +24,7 @@
 <p align="center">
   <a href="https://github.com/sodium-os/sodium-remote/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sodium-os/sodium-remote/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151229"></a>
   <a href="LICENSE"><img alt="许可证：AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-ffb84d?style=flat-square&labelColor=151229"></a>
-  <a href="CHANGELOG.md"><img alt="版本 0.2.5 预览版" src="https://img.shields.io/badge/version-0.2.5_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
+  <a href="CHANGELOG.md"><img alt="版本 0.2.6 预览版" src="https://img.shields.io/badge/version-0.2.6_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="#支持的平台"><img alt="Windows、macOS、Linux 和 Android" src="https://img.shields.io/badge/platforms-Windows_·_macOS_·_Linux_·_Android-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="docs/translating.md"><img alt="十种界面语言" src="https://img.shields.io/badge/languages-10-9aa8ff?style=flat-square&labelColor=151229"></a>
 </p>
@@ -136,11 +136,11 @@ Sodium Remote 是一款开源（AGPL-3.0）远程桌面软件，支持 Windows 1
 
 | 平台 | 方式 |
 |---|---|
-| Windows 11 | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.5-win64.zip`，解压后运行 `SodiumRemote.exe`。程序还没有代码签名，第一次运行时 SmartScreen 会弹出警告：点“更多信息”，再点“仍要运行” |
-| macOS | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `Sodium-Remote-0.2.5.dmg`，把应用拖进“应用程序”。程序还没有签名和公证，第一次打开会被 macOS 拦下：先打开一次，再到“系统设置 › 隐私与安全性”里点“仍要打开” |
-| Arch Linux | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `sodium-remote-0.2.5-1-x86_64.pkg.tar.zst`，用 `sudo pacman -U` 安装。也可以用 `packaging/arch/` 中的 `PKGBUILD` 自己构建软件包：应用本体、服务器，以及 SodiumOS 被控端 |
+| Windows 11 | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.6-win64.zip`，解压后运行 `SodiumRemote.exe`。程序还没有代码签名，第一次运行时 SmartScreen 会弹出警告：点“更多信息”，再点“仍要运行” |
+| macOS | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `Sodium-Remote-0.2.6.dmg`，把应用拖进“应用程序”。程序还没有签名和公证，第一次打开会被 macOS 拦下：先打开一次，再到“系统设置 › 隐私与安全性”里点“仍要打开” |
+| Arch Linux | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `sodium-remote-0.2.6-1-x86_64.pkg.tar.zst`，用 `sudo pacman -U` 安装。也可以用 `packaging/arch/` 中的 `PKGBUILD` 自己构建软件包：应用本体、服务器，以及 SodiumOS 被控端 |
 | 其他 Linux | [从源码构建](docs/building/linux.md) |
-| Android | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.5-android.apk` 并打开 |
+| Android | 从 [Releases](https://github.com/sodium-os/sodium-remote/releases) 下载 `SodiumRemote-0.2.6-android.apk` 并打开 |
 
 Windows 版会自动更新，Mac 版会在有新版本时提示你。从源码构建的版本没有更新功能。完整步骤见 [docs/install.md](docs/install.md)。
 

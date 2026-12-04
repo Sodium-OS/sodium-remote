@@ -578,7 +578,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "client-android"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "jni",
  "jni-sys 0.3.1",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "client-windows"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "png",
@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "host-desktop"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -2497,7 +2497,7 @@ dependencies = [
 
 [[package]]
 name = "remote-client"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "remote-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "base64",
  "chacha20poly1305 0.10.1",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "remote-engine"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "cc",
@@ -2567,7 +2567,7 @@ dependencies = [
 
 [[package]]
 name = "remote-linux-media"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "cc",
  "libc",
@@ -2575,7 +2575,7 @@ dependencies = [
 
 [[package]]
 name = "remote-qt"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "client-windows",
@@ -2589,7 +2589,7 @@ dependencies = [
 
 [[package]]
 name = "remote-rendezvous"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "axum",
@@ -2617,7 +2617,7 @@ dependencies = [
 
 [[package]]
 name = "remote-wlclip"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "remote-core",
@@ -2628,7 +2628,7 @@ dependencies = [
 
 [[package]]
 name = "remoted"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "anyhow",
  "ash",

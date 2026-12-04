@@ -22,8 +22,8 @@ android {
         // Android 10: AMediaCodec_getName, MediaCodecInfo.isHardwareAccelerated.
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.5"
+        versionCode = 3
+        versionName = "0.2.6"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 

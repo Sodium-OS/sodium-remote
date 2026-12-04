@@ -4,6 +4,18 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.2.6] - 2026-12-05
+
+### Security
+
+- **Relays from the rendezvous server are checked.** The app takes a bounded relay list from the server and no longer contacts a relay at a private or local network address unless the server itself is on one, as a server you run on your own network is. A tampered server could otherwise have used your computers to reach other devices on their networks.
+- **A pairing window closes on time.** An open pairing code now expires even while a device on the local network keeps a pairing connection open.
+- **Windows: the display helper writes only its own log.** The helper that **Match the display to the connecting computer** starts with administrator rights no longer writes to a file its caller names.
+- **The rendezvous server keeps paired lists and tokens safe.** It limits how often a computer may update its paired list, confirms an update only once it is saved, and an enrolment token revoked while a computer was using it stays revoked.
+- **Local network discovery is bounded.** The list of computers found on the local network holds a limited number of entries, so a device flooding the network can't grow it without end.
+
 ### Changed
 
 - **Android: the stream's ⋯ button moves.** Drag it anywhere over the picture and it stays there, the next time too. Drop it against an edge and it tucks away, leaving a small tab; tap or drag the tab to bring it back.

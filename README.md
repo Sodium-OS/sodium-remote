@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/sodium-os/sodium-remote/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sodium-os/sodium-remote/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151229"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-ffb84d?style=flat-square&labelColor=151229"></a>
-  <a href="CHANGELOG.md"><img alt="Version 0.2.5 preview" src="https://img.shields.io/badge/version-0.2.5_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
+  <a href="CHANGELOG.md"><img alt="Version 0.2.6 preview" src="https://img.shields.io/badge/version-0.2.6_preview-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="#platforms"><img alt="Windows, macOS, Linux and Android" src="https://img.shields.io/badge/platforms-Windows_·_macOS_·_Linux_·_Android-9aa8ff?style=flat-square&labelColor=151229"></a>
   <a href="docs/translating.md"><img alt="Ten languages" src="https://img.shields.io/badge/languages-10-9aa8ff?style=flat-square&labelColor=151229"></a>
 </p>
@@ -132,11 +132,11 @@ Details for each host are in [docs/hosts/](docs/hosts/).
 
 | Platform | How |
 |---|---|
-| Windows 11 | Download `SodiumRemote-0.2.5-win64.zip` from [Releases](https://github.com/sodium-os/sodium-remote/releases), unzip it and run `SodiumRemote.exe`. It isn’t code-signed yet, so SmartScreen warns on first run: choose More info, then Run anyway |
-| macOS | Download `Sodium-Remote-0.2.5.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. It isn’t signed or notarized yet, so macOS blocks it the first time: open it once, then choose Open Anyway in System Settings › Privacy & Security |
-| Arch Linux | Download `sodium-remote-0.2.5-1-x86_64.pkg.tar.zst` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and install it with `sudo pacman -U`. To build the packages yourself (the app, the server and the SodiumOS host), use the `PKGBUILD` in `packaging/arch/` |
+| Windows 11 | Download `SodiumRemote-0.2.6-win64.zip` from [Releases](https://github.com/sodium-os/sodium-remote/releases), unzip it and run `SodiumRemote.exe`. It isn’t code-signed yet, so SmartScreen warns on first run: choose More info, then Run anyway |
+| macOS | Download `Sodium-Remote-0.2.6.dmg` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and drag the app to Applications. It isn’t signed or notarized yet, so macOS blocks it the first time: open it once, then choose Open Anyway in System Settings › Privacy & Security |
+| Arch Linux | Download `sodium-remote-0.2.6-1-x86_64.pkg.tar.zst` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and install it with `sudo pacman -U`. To build the packages yourself (the app, the server and the SodiumOS host), use the `PKGBUILD` in `packaging/arch/` |
 | Other Linux | [Build it from source](docs/building/linux.md) |
-| Android | Download `SodiumRemote-0.2.5-android.apk` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and open it |
+| Android | Download `SodiumRemote-0.2.6-android.apk` from [Releases](https://github.com/sodium-os/sodium-remote/releases) and open it |
 
 The Windows app updates itself, and the Mac app tells you when a new version is out. A copy built from source has no updater. The full steps are in [docs/install.md](docs/install.md).
 
