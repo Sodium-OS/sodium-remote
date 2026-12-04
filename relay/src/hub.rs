@@ -367,9 +367,20 @@ impl Inner {
             None => BTreeSet::new(),
         };
         let new_set: BTreeSet<DeviceId> = p.clients.iter().copied().collect();
+        if !self.limits.take(Kind::Persist, Key::Device(host)) {
+            return Err(err(ErrorCode::RateLimited, "too many list updates; slow down"));
+        }
         let rec = PairedRec { seq: p.seq, list, sig, clients: new_set.iter().copied().collect() };
-        self.store.data.paired.insert(host, rec);
-        self.store.save();
+        let previous = self.store.data.paired.insert(host, rec);
+        // Acknowledged only once it is on disk; otherwise the host keeps the old list and retries.
+        if let Err(e) = self.store.save() {
+            match previous {
+                Some(old) => self.store.data.paired.insert(host, old),
+                None => self.store.data.paired.remove(&host),
+            };
+            error!(host = %host.short(), error = %e, "saving the paired list failed");
+            return Err(err(ErrorCode::ServerFull, "could not store the list; try again later"));
+        }
         self.rebuild_index();
 
         for c in old_set.difference(&new_set) {
@@ -691,7 +702,9 @@ impl Hub {
         // A registration is written at once (a host's may have spent its token); the time a
         // known device was seen can wait.
         if registered {
-            inner.store.save();
+            if let Err(e) = inner.store.save() {
+                error!(error = %e, "saving state failed");
+            }
         } else {
             inner.store.mark();
         }
@@ -836,8 +849,9 @@ impl Hub {
                     inner.rebuild_index();
                 }
                 inner.store.data.devices.remove(&me);
-                inner.store.save();
-                inner.limits.refund(Kind::Register, Key::ip(ctx.ip));
+                if let Err(e) = inner.store.save() {
+                    error!(error = %e, "saving state failed");
+                }
                 info!(device = %me.short(), role = ctx.role.as_str(), "unregistered");
                 Ok(json!({}))
             }

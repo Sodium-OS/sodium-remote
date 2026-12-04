@@ -110,6 +110,10 @@ fn truncate(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
+/// What the browser keeps: anyone on the LAN can announce names.
+const MAX_HOSTS: usize = 64;
+const MAX_ADDRS: usize = 8;
+
 /// A running mDNS browse; `hosts()` is what's on the LAN now.
 pub struct Browser {
     daemon: ServiceDaemon,
@@ -149,11 +153,15 @@ impl Browser {
                                 }
                             }
                             addrs.sort_by_key(|a| (!a.is_ipv4(), *a));
+                            addrs.truncate(MAX_ADDRS);
+                            if hosts.len() >= MAX_HOSTS && !hosts.contains_key(s.get_fullname()) {
+                                continue;
+                            }
                             hosts.insert(
                                 s.get_fullname().to_string(),
                                 LanHost {
                                     id,
-                                    name: prop("name").unwrap_or_default(),
+                                    name: truncate(&prop("name").unwrap_or_default(), 64).to_string(),
                                     addrs,
                                     port: s.get_port(),
                                     pairing: prop("pair").as_deref() == Some("1"),

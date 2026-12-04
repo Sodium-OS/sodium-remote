@@ -370,10 +370,15 @@ pub unsafe extern "C" fn rh_set_matched_display(p: *mut Arc<Rh>, on: c_int) {
     host_desktop::vdisplay::set_wanted(&unsafe { rh(p) }.data, on != 0);
 }
 
+/// The only file name the elevated helper writes its log to (the app passes `<data dir>/matched-display-setup.log`).
+#[cfg(windows)]
+const MATCHED_LOG_NAME: &str = "matched-display-setup.log";
+
 /// The elevated side of the setting (`SodiumRemote.exe --matched-display install|uninstall --log FILE`, Windows):
 /// `action` "install" checks the driver files beside the program against their pins, imports the certificate, creates the
 /// device and installs the driver; "uninstall" removes them. 0: done; 1: failed (`log`, when not empty, gets the reason in
-/// English, unless it is a link or leads elsewhere: this runs elevated); 2: not on this OS or an unknown action.
+/// English, and only when the file is named `matched-display-setup.log` and is not a link or leading elsewhere: this runs
+/// elevated, and its caller could name any file); 2: not on this OS or an unknown action.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rh_matched_display_admin(action: *const c_char, log: *const c_char) -> c_int {
     let (action, log) = (unsafe { cstr(action) }, unsafe { cstr(log) });
@@ -389,10 +394,16 @@ pub unsafe extern "C" fn rh_matched_display_admin(action: *const c_char, log: *c
             Ok(()) => format!("{action}: done\n"),
             Err(e) => format!("{action}: {e:#}\n"),
         };
-        if !log.is_empty()
-            && let Err(e) = vdd_install::write_log(std::path::Path::new(&log), &line)
-        {
-            eprintln!("sodium-remote: the log isn't written: {e:#}");
+        if !log.is_empty() {
+            let path = std::path::Path::new(&log);
+            let named = path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(MATCHED_LOG_NAME));
+            if !named {
+                eprintln!("sodium-remote: the log isn't written: its name isn't {MATCHED_LOG_NAME}");
+            } else if let Err(e) = vdd_install::write_log(path, &line) {
+                eprintln!("sodium-remote: the log isn't written: {e:#}");
+            }
         }
         return if r.is_ok() { 0 } else { 1 };
     }

@@ -16,6 +16,7 @@
 //! - The server is untrusted: everything secret travels sealed (`keys::seal`).
 
 use crate::keys::{DeviceId, DeviceKey};
+use crate::netaddr;
 use crate::path::{TurnServer, TurnTransport};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -23,7 +24,7 @@ use futures_util::{SinkExt, StreamExt};
 use rustls::pki_types::{CertificateDer, ServerName, pem::PemObject};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -43,6 +44,12 @@ const RELAY_PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
 /// The most a WebSocket message or frame from the server may take. Its replies and
 /// events are a few KiB (it takes at most 64 KiB itself); the library's default is 64 MiB.
 const MAX_SERVER_MESSAGE: usize = 256 * 1024;
+/// What the server's relay list may hold; the rest is dropped.
+const MAX_REGIONS: usize = 16;
+const MAX_URLS: usize = 8;
+const MAX_URL_LEN: usize = 256;
+const MAX_REGION_LEN: usize = 64;
+const MAX_CREDENTIAL_LEN: usize = 512;
 
 /// Error codes a server may send that the apps
 /// show words for, beyond the original set.
@@ -251,6 +258,9 @@ pub struct TurnCredentials {
     pub urls: Vec<String>,
     /// Relays in several regions (optional); the client takes the nearest by RTT.
     pub relays: Vec<Relay>,
+    /// Relays at private or local addresses are allowed: the rendezvous server
+    /// itself is at one (self-hosted on a LAN). False when in doubt.
+    pub private_ok: bool,
 }
 
 fn ws_limits() -> WebSocketConfig {
@@ -283,6 +293,12 @@ fn nearest(rtts: &[Option<Duration>]) -> usize {
     best.map_or(0, |(i, _)| i)
 }
 
+/// The first IPv4 address of `hostport` that a relay may use, if any.
+async fn relay_addr(hostport: &str, private_ok: bool) -> Option<SocketAddr> {
+    let mut found = tokio::net::lookup_host(hostport).await.ok()?;
+    found.find(|a| a.is_ipv4() && (private_ok || netaddr::is_global(a.ip())))
+}
+
 impl TurnCredentials {
     /// The URLs to use: with a region list, the relay that answers fastest (a TCP
     /// connect to its first URL's port, all at once; no picker); else `urls`.
@@ -292,8 +308,9 @@ impl TurnCredentials {
         }
         let probes = self.relays.iter().map(|r| async move {
             let hp = r.urls.iter().find_map(|u| ice_url_hostport(u))?;
+            let addr = relay_addr(hp, self.private_ok).await?;
             let t0 = Instant::now();
-            tokio::time::timeout(RELAY_PROBE_TIMEOUT, TcpStream::connect(hp)).await.ok()?.ok()?;
+            tokio::time::timeout(RELAY_PROBE_TIMEOUT, TcpStream::connect(addr)).await.ok()?.ok()?;
             Some(t0.elapsed())
         });
         let rtts = futures_util::future::join_all(probes).await;
@@ -313,7 +330,8 @@ impl TurnCredentials {
             let Some((scheme, rest)) = url.split_once(':') else { continue };
             let (hostport, query) = rest.split_once('?').unwrap_or((rest, ""));
             let Some((host, _)) = hostport.rsplit_once(':') else { continue };
-            let Ok(Some(addr)) = tokio::net::lookup_host(hostport).await.map(|mut a| a.find(|a| a.is_ipv4())) else {
+            let Some(addr) = relay_addr(hostport, self.private_ok).await else {
+                tracing::warn!("relay {url}: no usable address, skipped");
                 continue;
             };
             let tcp = query.contains("transport=tcp");
@@ -416,6 +434,8 @@ pub struct Rendezvous {
     pub notice: Option<Notice>,
     /// The URL this connection is to (after a redirect, the new one).
     pub url: String,
+    /// The address of the server this connection is to.
+    server_ip: Option<IpAddr>,
 }
 
 impl Rendezvous {
@@ -462,6 +482,7 @@ impl Rendezvous {
             .map_err(|_| RdvError::Timeout)?
             .map_err(|e| RdvError::Io(e.to_string()))?;
         let _ = tcp.set_nodelay(true);
+        let server_ip = tcp.peer_addr().ok().map(|a| a.ip());
         let tls = tokio_rustls::TlsConnector::from(tls_config(cfg.ca_pem.as_deref(), true).map_err(RdvError::Protocol)?);
         let name = ServerName::try_from(host.clone()).map_err(|e| RdvError::Protocol(e.to_string()))?;
         let stream = tls.connect(name, tcp).await.map_err(|e| RdvError::Io(format!("TLS: {e}")))?;
@@ -556,6 +577,7 @@ impl Rendezvous {
                 account,
                 notice,
                 url: url.to_string(),
+                server_ip,
             },
             ev_rx,
             registered,
@@ -640,20 +662,30 @@ impl Rendezvous {
 
     pub async fn turn_credentials(&self) -> Result<TurnCredentials, RdvError> {
         let r = self.request("turn_credentials", json!({})).await?;
+        let username = str_field(&r, "username")?;
+        let credential = str_field(&r, "credential")?;
+        if username.len() > MAX_CREDENTIAL_LEN || credential.len() > MAX_CREDENTIAL_LEN {
+            return Err(RdvError::Protocol("turn credentials too long".into()));
+        }
         Ok(TurnCredentials {
-            username: str_field(&r, "username")?,
-            credential: str_field(&r, "credential")?,
+            username,
+            credential,
             ttl: r["ttl"].as_u64().unwrap_or(0),
-            urls: strings(&r["urls"]),
+            urls: relay_urls(&r["urls"]),
             relays: r["relays"]
                 .as_array()
                 .map(|a| {
                     a.iter()
-                        .filter_map(|x| Some(Relay { region: x["region"].as_str()?.to_string(), urls: strings(&x["urls"]) }))
+                        .filter_map(|x| {
+                            let region = x["region"].as_str().filter(|s| s.len() <= MAX_REGION_LEN)?;
+                            Some(Relay { region: region.to_string(), urls: relay_urls(&x["urls"]) })
+                        })
                         .filter(|r| !r.urls.is_empty())
+                        .take(MAX_REGIONS)
                         .collect()
                 })
                 .unwrap_or_default(),
+            private_ok: self.server_ip.is_some_and(|ip| !netaddr::is_global(ip)),
         })
     }
 
@@ -728,6 +760,14 @@ where
 
 fn strings(v: &Value) -> Vec<String> {
     v.as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// The server's relay URLs, bounded: short ones only, at most `MAX_URLS`.
+fn relay_urls(v: &Value) -> Vec<String> {
+    let mut u = strings(v);
+    u.retain(|u| u.len() <= MAX_URL_LEN);
+    u.truncate(MAX_URLS);
+    u
 }
 
 fn server_error(v: &Value) -> RdvError {
@@ -823,6 +863,13 @@ mod tests {
         assert_eq!(refusal("rate_limited", Some(10)).rate_limit_wait(), Some(RATE_LIMITED_BACKOFF));
         assert_eq!(refusal("rate_limited", Some(1800)).rate_limit_wait(), Some(Duration::from_secs(1800)));
         assert_eq!(refusal("server_full", None).rate_limit_wait(), None);
+    }
+
+    #[tokio::test]
+    async fn a_relay_at_a_local_address_needs_a_local_server() {
+        assert_eq!(relay_addr("127.0.0.1:3478", false).await, None);
+        assert!(relay_addr("127.0.0.1:3478", true).await.is_some());
+        assert!(relay_addr("203.0.113.5:3478", false).await.is_some());
     }
 
     #[test]

@@ -30,6 +30,7 @@ pub mod keys;
 pub mod lanlimit;
 pub mod mdns;
 pub mod msg;
+pub mod netaddr;
 pub mod mtu;
 pub mod os_release;
 pub mod pairing;
