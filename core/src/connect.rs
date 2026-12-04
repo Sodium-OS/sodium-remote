@@ -1275,13 +1275,16 @@ async fn lan_pairing(stream: TcpStream, brain: mpsc::UnboundedSender<HostIn>, sl
         }
     });
     let _ = brain.send(HostIn::LanPairOpen { conn: id, writer: wtx });
-    loop {
+    // M1, M3 and an abort are all the protocol needs.
+    let mut pairs = 0;
+    while pairs < 8 {
         let f = tokio::select! {
             r = tokio::time::timeout(SIGNAL_TIMEOUT, mdns::read_frame(&mut rd)) => r.ok().flatten(),
             _ = &mut done => None,
         };
         let Some(f) = f else { break };
         if let LanFrame::Pair(data) = f {
+            pairs += 1;
             let _ = brain.send(HostIn::LanPair { conn: id, data });
         }
     }
@@ -1539,8 +1542,9 @@ impl HostBrain {
             }
         }
         if let Some(w) = &self.window {
-            // A used window closes as "paired" once M4 is out (pair_step).
-            if !w.w.is_open(now) && w.lan_conn.is_none() && !w.w.is_used() {
+            // A used window closes as "paired" once M4 is out (pair_step). An expired one closes
+            // even with a LAN connection attached, so that cannot hold it open.
+            if !w.w.is_used() && (now >= w.w.expires() || (!w.w.is_open(now) && w.lan_conn.is_none())) {
                 let reason = if now >= w.w.expires() { "expired" } else { "attempts_used" };
                 self.close_window(reason);
             }

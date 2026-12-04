@@ -72,11 +72,10 @@ impl Store {
     }
 
     /// Writes the state to a temporary file, syncs it and renames it over the old one.
-    pub fn save(&mut self) {
-        match self.try_save() {
-            Ok(()) => self.dirty_since = None,
-            Err(e) => tracing::error!(error = %e, "saving state failed"),
-        }
+    pub fn save(&mut self) -> anyhow::Result<()> {
+        self.write()?;
+        self.dirty_since = None;
+        Ok(())
     }
 
     /// Notes a change that can wait for the next [`flush`](Self::flush).
@@ -90,16 +89,29 @@ impl Store {
             .dirty_since
             .is_some_and(|t| all || t.elapsed() >= FLUSH_AFTER)
         {
-            self.save();
+            if let Err(e) = self.save() {
+                tracing::error!(error = %e, "saving state failed");
+            }
         }
     }
 
-    fn try_save(&self) -> anyhow::Result<()> {
+    fn write(&self) -> anyhow::Result<()> {
         let tmp = self.path.with_extension("json.tmp");
-        let mut f = fs::File::create(&tmp)?;
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
         f.write_all(&serde_json::to_vec(&self.data)?)?;
         f.sync_all()?;
         fs::rename(&tmp, &self.path)?;
+        #[cfg(unix)]
+        if let Some(dir) = self.path.parent() {
+            fs::File::open(dir)?.sync_all()?;
+        }
         Ok(())
     }
 }

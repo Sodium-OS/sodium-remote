@@ -58,6 +58,30 @@ fn path_for(dir: &Path, hash: &str) -> PathBuf {
     dir.join(format!("{}.json", &hash[..12]))
 }
 
+/// Holds an exclusive lock on `<dir>/.lock` until dropped, so the CLI and the running
+/// server never read-modify-write the tokens at the same time.
+fn lock(dir: &Path) -> anyhow::Result<fs::File> {
+    let path = dir.join(".lock");
+    // Read-only when it exists: a lock file another user made (the CLI run as root) still locks.
+    let f = match fs::File::open(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)
+        }
+        r => r,
+    }
+    .with_context(|| format!("opening {}", path.display()))?;
+    f.lock().with_context(|| format!("locking {}", path.display()))?;
+    Ok(f)
+}
+
+fn sync_dir(dir: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
 fn write_atomic(path: &Path, rec: &TokenRec) -> anyhow::Result<()> {
     let tmp = path.with_extension("json.tmp");
     let mut opts = fs::OpenOptions::new();
@@ -71,7 +95,7 @@ fn write_atomic(path: &Path, rec: &TokenRec) -> anyhow::Result<()> {
     f.write_all(&serde_json::to_vec(rec)?)?;
     f.sync_all()?;
     fs::rename(&tmp, path)?;
-    Ok(())
+    sync_dir(path.parent().unwrap_or(Path::new(".")))
 }
 
 /// Mint a token. `uses`: `None` for unlimited. Returns the token (shown once) and its record.
@@ -81,6 +105,7 @@ pub fn mint(dir: &Path, uses: Option<u32>, expires: Option<u64>, account: Option
     rand::thread_rng().fill_bytes(&mut b);
     let token = b64(&b);
     let rec = TokenRec { hash: hash(&token), uses_left: uses, expires, account, created: now };
+    let _lock = lock(dir)?;
     write_atomic(&path_for(dir, &rec.hash), &rec)?;
     Ok((token, rec))
 }
@@ -107,10 +132,12 @@ pub fn list(dir: &Path) -> anyhow::Result<Vec<TokenRec>> {
 
 /// Delete a token by its ID (or a unique prefix of it).
 pub fn revoke(dir: &Path, id: &str) -> anyhow::Result<TokenRec> {
+    let _lock = lock(dir)?;
     let found: Vec<TokenRec> = list(dir)?.into_iter().filter(|r| !id.is_empty() && r.hash.starts_with(id)).collect();
     match found.as_slice() {
         [rec] => {
             fs::remove_file(path_for(dir, &rec.hash))?;
+            sync_dir(dir)?;
             Ok(rec.clone())
         }
         [] => bail!("no token with ID {id}"),
@@ -126,6 +153,16 @@ pub fn redeem(dir: &Path, token: &str, now: u64) -> Result<Option<String>, Token
     }
     let h = hash(token);
     let path = path_for(dir, &h);
+    if !path.exists() {
+        return Err(TokenError::Invalid);
+    }
+    let _lock = match lock(dir) {
+        Ok(l) => l,
+        Err(e) => {
+            tracing::error!(error = %e, "locking the tokens failed; refusing the token");
+            return Err(TokenError::Invalid);
+        }
+    };
     let mut rec: TokenRec = fs::read(&path)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -164,6 +201,17 @@ pub fn parse_duration(s: &str) -> anyhow::Result<Option<u64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_revoked_token_is_gone_and_the_lock_file_is_not_a_token() {
+        let dir = std::env::temp_dir().join(format!("remote-tokens-lock-{}", std::process::id()));
+        let (token, rec) = mint(&dir, Some(2), None, None, 0).unwrap();
+        assert_eq!(redeem(&dir, &token, 0), Ok(None));
+        assert_eq!(list(&dir).unwrap().len(), 1, "the lock file is not listed");
+        revoke(&dir, rec.id()).unwrap();
+        assert_eq!(redeem(&dir, &token, 0), Err(TokenError::Invalid));
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn durations() {

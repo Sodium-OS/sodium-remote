@@ -24,6 +24,8 @@ pub enum Kind {
     PairJoinIp,
     /// Looking for open pairing windows, per address: 30 a minute, since homes and offices share one.
     PairDiscover,
+    /// Durable updates (a paired list) per device; hosts change the list only on pair and unpair.
+    Persist,
     /// TURN credential requests per device.
     Turn,
 }
@@ -39,6 +41,7 @@ impl Kind {
             Kind::PairJoin => (5.0, 5.0 / 60.0),
             Kind::PairJoinIp => (10.0, 10.0 / 600.0),
             Kind::PairDiscover => (30.0, 30.0 / 60.0),
+            Kind::Persist => (10.0, 10.0 / 60.0),
             Kind::Turn => (10.0, 10.0 / 60.0),
         }
     }
@@ -111,7 +114,7 @@ impl Limits {
         }
     }
 
-    /// Gives one token back (an unregistered device frees its registration).
+    /// Gives one token back (a registration the service hook refused).
     pub fn refund(&mut self, kind: Kind, key: Key) {
         let burst = kind.rule().0;
         let b = self.refill(kind, key);
