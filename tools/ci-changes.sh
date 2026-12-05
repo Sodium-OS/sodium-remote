@@ -1,31 +1,58 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Ning Bao
-# Which CI jobs a pull request's changes can affect (.github/workflows/ci.yml).
-#
-#   tools/ci-changes.sh BASE HEAD    prints linux=, windows= and arch= (true or false) for the files changed from
-#                                    the merge base of BASE and HEAD to HEAD
-#
-# No job builds the Android, iOS or Mac apps, the docs or the other workflows, so edits there run none of them;
-# client-android/Cargo.toml still counts, as cargo reads every workspace member's manifest. Each job also leaves
-# out what only another platform builds. A deleted or renamed file, a change to this script or to ci.yml, or a
-# diff that fails runs every job.
-set -uo pipefail
+# Select the heavy jobs for .github/workflows/ci.yml. PRs compare against their
+# merge base; pushes compare the exact old/new trees (including a multi-commit push).
+# Missing history or an unfamiliar file must not silently skip a required build.
+set -euo pipefail
 
-all() { printf 'linux=true\nwindows=true\narch=true\n'; exit 0; }
+linux=false windows=false arch=false macos=false
+emit() { printf 'linux=%s\nwindows=%s\narch=%s\nmacos=%s\n' "$linux" "$windows" "$arch" "$macos"; }
+all_native() { linux=true; windows=true; arch=true; } # macOS is explicitly manual.
 
-changes=$(git diff --no-renames --name-status "$1...$2") || all
-linux=false windows=false arch=false
-while IFS=$'\t' read -r status path; do
-  [ -n "$path" ] || continue
-  case "$status" in D*) all ;; esac
-  case "$path" in
-    .github/workflows/ci.yml | tools/ci-changes.sh) all ;;
-    client-android/Cargo.toml) ;;
-    client-android/* | client-ios/* | client-mac/* | docs/* | *.md | llms.txt | .github/*) continue ;;
+event=${1-} base=${2-} head=${3-} requested=${4:-all}
+if [[ $event == workflow_dispatch ]]; then
+  case "$requested" in
+    all) all_native; macos=true ;;
+    linux) linux=true ;;
+    windows) windows=true ;;
+    arch) arch=true ;;
+    macos) macos=true ;;
+    *) echo "Unknown manual build target: $requested" >&2; exit 2 ;;
   esac
-  case "$path" in packaging/windows/* | packaging/arch/*) ;; *) linux=true ;; esac
-  case "$path" in relay/* | host/* | fcitx5-remote/* | packaging/arch/*) ;; *) windows=true ;; esac
-  case "$path" in packaging/windows/*) ;; *) arch=true ;; esac
-done <<< "$changes"
-printf 'linux=%s\nwindows=%s\narch=%s\n' "$linux" "$windows" "$arch"
+  emit; exit 0
+fi
+
+# All-zero 'before' (new ref), stale force-push history, or missing objects:
+# there is no trustworthy list of changes. Run all automatic build jobs.
+if [[ -z $base || -z $head || $base =~ ^0+$ || $head =~ ^0+$ ]]; then all_native; emit; exit 0; fi
+case "$event" in
+  pull_request) range="$base...$head" ;;
+  push) range="$base..$head" ;;
+  *) all_native; emit; exit 0 ;;
+esac
+paths=$(mktemp)
+trap 'rm -f "$paths"' EXIT
+if ! git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$paths"; then
+  all_native; emit; exit 0
+fi
+
+# --no-renames exposes both the old and new path; -z preserves unusual filenames.
+while IFS= read -r -d '' path; do
+  case "$path" in
+    .github/workflows/ci.yml | tools/ci-changes.sh | tools/test-ci-changes.sh | Cargo.toml | */Cargo.toml)
+      all_native; break ;; # cargo needs workspace manifests even for unselected members.
+    LICENSING.md | TRADEMARKS.md) all_native; break ;; # shipped packaging inputs
+    client-android/* | client-ios/* | client-mac/* | host-desktop/src/mac/* | host-desktop/tests/mac/* | \
+    host-desktop/build-opus-mac.sh | host-desktop/build-swift.sh | core/build-swift.sh | tests/e2e/mac_stages.py)
+      continue ;;
+    packaging/windows/*) windows=true ;;
+    packaging/arch/*) arch=true ;;
+    docs/* | README.md | README.*.md | CHANGELOG.md | AGENTS.md | CLA.md | CODE_OF_CONDUCT.md | CONTRIBUTING.md | SECURITY.md | llms.txt | .github/*)
+      continue ;;
+    relay/* | host/* | fcitx5-remote/* | wlclip/* | linux-media/* | client-linux/* | host-desktop/src/linux/*)
+      linux=true; arch=true ;;
+    *) all_native ;; # includes shared code, unknown directories and tooling
+  esac
+done < "$paths"
+emit

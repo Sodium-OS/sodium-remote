@@ -8,8 +8,7 @@
 #   windows  the mingw-w64 cross build of the engine and the Qt app, then the "no msvcrt" gate. Heavy: FFmpeg, ICU and Qt are
 #            built once and cached by the hash of their build scripts.
 #   macos    manual only.
-# On a pull request, linux, windows and arch-package run only when its changes can affect them (tools/ci-changes.sh); on main
-# and manual runs they always run.
+# On pull requests and pushes, tools/ci-changes.sh selects affected builds. Manual runs can select a single platform.
 # Actions are pinned to full commit SHAs; the version is in the comment.
 name: CI
 
@@ -18,13 +17,21 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      builds:
+        description: Platform builds to run
+        type: choice
+        default: all
+        options: [all, linux, windows, arch, macos]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A PR diff covers the branch cumulatively. Push diffs only cover that push:
+  # a later Mac-only push must not cancel an earlier Windows build.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -39,6 +46,7 @@ jobs:
       linux: ${{ steps.areas.outputs.linux }}
       windows: ${{ steps.areas.outputs.windows }}
       arch: ${{ steps.areas.outputs.arch }}
+      macos: ${{ steps.areas.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,11 +55,11 @@ jobs:
       - name: The jobs these changes can affect
         id: areas
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ -n "$BASE" ]; then tools/ci-changes.sh "$BASE" "$HEAD"; else printf 'linux=true\nwindows=true\narch=true\n'; fi \
-            | tee -a "$GITHUB_OUTPUT"
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.after }}
+          BUILDS: ${{ inputs.builds }}
+        run: bash tools/ci-changes.sh "$EVENT" "$BASE" "$HEAD" "$BUILDS" >> "$GITHUB_OUTPUT"
 
   checks:
     name: Checks (REUSE, SPDX, translations)
@@ -66,6 +74,8 @@ jobs:
           persist-credentials: false
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: CI platform selection regression tests
+        run: bash tools/test-ci-changes.sh
       - name: REUSE
         run: reuse lint
       - name: SPDX headers
@@ -284,7 +294,8 @@ jobs:
   # has all ten languages, builds the app and runs RemoteKit's tests.
   macos:
     name: macOS (manual)
-    if: github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
