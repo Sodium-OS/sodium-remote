@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Ning Bao
+#
+# The Windows native viewer's standalone tools (docs/windows-native-viewer-migration.md): the Media Foundation probe in
+# tools/native-viewer-prototype and the frame-compare script in tools/native-viewer-bench. Neither is part of the Rust
+# workspace or the shipped app, so ci.yml doesn't build them. This runs on any branch that changes them.
+# Linux only: tools/verify-cross.sh checks formatting, runs the probe's tests and portable inspector, cross-builds the
+# Windows exe and checks its direct imports. Decoding needs real Windows (tools/windows-smoke.ps1).
+name: Windows viewer tools
+
+on:
+  push:
+    paths:
+      - "tools/native-viewer-prototype/**"
+      - "tools/native-viewer-bench/**"
+      - ".github/workflows/native-viewer-tools.yml"
+  pull_request:
+    paths:
+      - "tools/native-viewer-prototype/**"
+      - "tools/native-viewer-bench/**"
+      - ".github/workflows/native-viewer-tools.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-viewer-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  tools:
+    name: Probe and frame compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 file
+          rustup toolchain install stable --profile minimal --component rustfmt --target x86_64-pc-windows-gnu
+          rustup default stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probe (tests, inspector, Windows cross build and imports)
+        run: bash tools/native-viewer-prototype/tools/verify-cross.sh
+      - name: Frame compare tests
+        working-directory: tools/native-viewer-bench
+        run: python3 -m unittest -v test_compare_frames.py
