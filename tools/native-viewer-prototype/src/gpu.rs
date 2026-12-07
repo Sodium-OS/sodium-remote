@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Ning Bao
 //! Strict, optional surface smoke: no WARP fallback, no locks/readback, no swap chain.
+//! Each output texture must be shader-readable, and its luma and chroma planes must take shader views.
 use super::{Step, R};
 use sodium_mf_probe::{H, W};
 use windows::{
@@ -8,7 +9,11 @@ use windows::{
     Win32::{
         Foundation::HMODULE,
         Graphics::{
-            Direct3D::D3D_DRIVER_TYPE_HARDWARE, Direct3D11::*, Dxgi::Common::DXGI_FORMAT_NV12,
+            Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_SRV_DIMENSION_TEXTURE2DARRAY},
+            Direct3D11::*,
+            Dxgi::Common::{
+                DXGI_FORMAT, DXGI_FORMAT_NV12, DXGI_FORMAT_R8G8_UNORM, DXGI_FORMAT_R8_UNORM,
+            },
         },
         Media::MediaFoundation::*,
     },
@@ -16,8 +21,11 @@ use windows::{
 
 pub(super) struct Gpu {
     manager: IMFDXGIDeviceManager,
+    device: ID3D11Device,
     identity: IUnknown,
 }
+/// What the presenter needs: decoder output it can sample as luma and chroma planes.
+const BIND: u32 = (D3D11_BIND_DECODER.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32;
 impl Gpu {
     pub(super) unsafe fn new() -> R<Self> {
         let mut dev = None;
@@ -52,6 +60,7 @@ impl Gpu {
         Ok(Self {
             manager,
             identity: dev.cast::<IUnknown>().at("D3D device identity")?,
+            device: dev,
         })
     }
     pub(super) unsafe fn attach(&self, mft: &IMFTransform) -> R<()> {
@@ -63,7 +72,52 @@ impl Gpu {
             return Err("this H.264 MFT is not D3D11-aware".into());
         }
         mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, self.manager.as_raw() as usize)
-            .at("attach D3D manager before negotiation")
+            .at("attach D3D manager before negotiation")?;
+        // Without this the decoder may allocate decoder-only textures, which a shader can't read.
+        mft.GetOutputStreamAttributes(0)
+            .and_then(|a| a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, BIND))
+            .at("ask for shader-readable output textures")
+    }
+    /// Create the views the presenter would sample: luma as R8 and interleaved chroma as R8G8.
+    unsafe fn sample_planes(
+        &self,
+        tex: &ID3D11Texture2D,
+        d: &D3D11_TEXTURE2D_DESC,
+        slice: u32,
+    ) -> R<()> {
+        for (format, plane) in [
+            (DXGI_FORMAT_R8_UNORM, "luma"),
+            (DXGI_FORMAT_R8G8_UNORM, "chroma"),
+        ] {
+            self.plane_view(tex, d, slice, format)
+                .map_err(|e| format!("{plane} shader view: {e}"))?;
+        }
+        Ok(())
+    }
+    unsafe fn plane_view(
+        &self,
+        tex: &ID3D11Texture2D,
+        d: &D3D11_TEXTURE2D_DESC,
+        slice: u32,
+        format: DXGI_FORMAT,
+    ) -> R<()> {
+        let mut desc = D3D11_SHADER_RESOURCE_VIEW_DESC {
+            Format: format,
+            ViewDimension: D3D_SRV_DIMENSION_TEXTURE2DARRAY,
+            ..Default::default()
+        };
+        // D3D11CalcSubresource: subresource = mip + array slice * mip levels.
+        desc.Anonymous.Texture2DArray = D3D11_TEX2D_ARRAY_SRV {
+            MostDetailedMip: slice % d.MipLevels,
+            MipLevels: 1,
+            FirstArraySlice: slice / d.MipLevels,
+            ArraySize: 1,
+        };
+        let mut view = None;
+        self.device
+            .CreateShaderResourceView(tex, Some(&desc), Some(&mut view))
+            .at("CreateShaderResourceView")?;
+        view.map(drop).ok_or_else(|| "null view".into())
     }
     pub(super) unsafe fn surface(&self, s: &IMFSample, i: usize) -> R<()> {
         if s.GetBufferCount().at("DXGI buffer count")? != 1 {
@@ -95,15 +149,18 @@ impl Gpu {
             || d.Height < H as u32
             || d.Usage == D3D11_USAGE_STAGING
             || d.CPUAccessFlags != 0
+            || d.BindFlags & BIND != BIND
             || d.MipLevels
                 .checked_mul(d.ArraySize)
                 .is_none_or(|n| slice >= n)
         {
             return Err(format!(
-                "frame {i}: unexpected texture ({}x{}, format {}, usage {}, slice {})",
-                d.Width, d.Height, d.Format.0, d.Usage.0, slice
+                "frame {i}: unexpected texture ({}x{}, format {}, usage {}, bind 0x{:x}, slice {})",
+                d.Width, d.Height, d.Format.0, d.Usage.0, d.BindFlags, slice
             ));
         }
+        self.sample_planes(&tex, &d, slice)
+            .map_err(|e| format!("frame {i}: {e}"))?;
         if i == 0 {
             println!(
                 "DXGI first output: {}x{} format=NV12 array={} slice={} bind=0x{:x}",
