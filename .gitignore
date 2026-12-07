@@ -1,3 +1,5 @@
 /target
 /build/
 /build-app/
+/tools/native-viewer-prototype/target/
+__pycache__/
