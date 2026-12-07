@@ -8,11 +8,14 @@ target=x86_64-pc-windows-gnu
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 target_dir="${CARGO_TARGET_DIR:-target}"
 # No host CPU features; zero PE timestamp and hide private builder paths in Rust panic strings.
-export RUSTFLAGS="--remap-path-prefix=$PWD=. --remap-path-prefix=$cargo_home=vendor"
+# CARGO_ENCODED_RUSTFLAGS splits on 0x1f, not spaces, so a path with a space stays one flag.
+sep=$'\x1f'
+flags="--remap-path-prefix=$PWD=.${sep}--remap-path-prefix=$cargo_home=vendor"
+export CARGO_ENCODED_RUSTFLAGS="$flags"
 cargo fmt --all --check
 cargo test --release --locked
 cargo run --locked --release -- --inspect
-export RUSTFLAGS="$RUSTFLAGS -C link-arg=-Wl,--no-insert-timestamp"
+export CARGO_ENCODED_RUSTFLAGS="$flags${sep}-Clink-arg=-Wl,--no-insert-timestamp"
 cargo build --locked --release --target "$target"
 exe="$target_dir/$target/release/sodium-mf-probe.exe"
 objdump="${OBJDUMP:-x86_64-w64-mingw32-objdump}"
